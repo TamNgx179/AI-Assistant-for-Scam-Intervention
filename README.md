@@ -22,4 +22,23 @@ Detects unusual checkout behavior that may signal scam pressure and triggers an 
 | `stubs/ai-stub` | Stub AI để dev và test platform |
 | `deploy` | Docker Compose, Caddy, Prometheus, Grafana, RabbitMQ |
 
-Trạng thái: mới có khung thư mục và tài liệu thiết kế, chưa có source.
+## Chạy hạ tầng local
+
+Cần Docker Desktop. Hạ tầng gồm PostgreSQL 16, Redis 7 và RabbitMQ 4.2 (có giao diện quản trị).
+
+```bash
+cp .env.example .env          # rồi điền POSTGRES_PASSWORD, REDIS_PASSWORD, RABBITMQ_PASSWORD
+docker compose -f deploy/compose.yaml --env-file .env up -d
+bash deploy/scripts/verify-infra.sh   # kiểm tra healthy, hàng đợi, cấu hình Redis, cổng (Git Bash trên Windows)
+```
+
+| Dịch vụ | Địa chỉ trên máy |
+| --- | --- |
+| PostgreSQL | `127.0.0.1:55432` |
+| Redis | `127.0.0.1:56379` |
+| RabbitMQ (AMQP) | `127.0.0.1:55672` |
+| RabbitMQ UI | http://127.0.0.1:55673 |
+
+Cổng khác mặc định để không đụng PostgreSQL/Redis cài sẵn trên máy; đổi trong `.env` nếu cần. Exchange và queue của RabbitMQ được nạp sẵn từ `deploy/rabbitmq/definitions.json` mỗi lần khởi động. Dừng: `docker compose -f deploy/compose.yaml --env-file .env down` (thêm `-v` để xoá dữ liệu).
+
+Trạng thái: mới có hạ tầng local và tài liệu thiết kế, chưa có source ứng dụng.
