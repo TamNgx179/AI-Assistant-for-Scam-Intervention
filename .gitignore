@@ -1,0 +1,29 @@
+# Build
+build/
+.gradle/
+out/
+target/
+*.class
+
+# Node / Expo
+node_modules/
+dist/
+.expo/
+web-build/
+
+# Env và bí mật
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# IDE / OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Log
+*.log

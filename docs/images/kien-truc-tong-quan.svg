@@ -1,0 +1,127 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1000" viewBox="0 0 1800 1000" xmlns:c2pa="http://c2pa.org/manifest">
+<title>Kiến trúc tổng quan AI Assistant for Scam Intervention</title><desc>Clients, proxy Caddy, platform service gồm api và worker, AI service riêng, data, messaging và monitoring tách thành từng vùng.</desc>
+<defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse"><path d="M0 0L8 4L0 8Z" fill="#245e82"/></marker></defs>
+<rect width="1800" height="1000" fill="#faf8f5"/><g font-family="Segoe UI, Inter, Arial, sans-serif" fill="#263b4b">
+<text x="24" y="56" font-size="34" font-weight="700" fill="#185577">SYSTEM ARCHITECTURE · AI ASSISTANT FOR SCAM INTERVENTION</text>
+<text x="24" y="91" font-size="20" fill="#617384">AI theo dõi hành vi liên tục, chấm nền · bấm chuyển chỉ đọc điểm có sẵn · Platform (api + worker) và AI là 2 service · không replica</text>
+<rect x="24" y="135" width="260" height="425" rx="13" fill="none" stroke="#bccbd4" stroke-width="2" stroke-dasharray="6 5"/>
+<rect x="36" y="123" width="81.2" height="26" fill="#faf8f5"/>
+<text x="42" y="142" font-size="16" font-weight="700" fill="#245e82">CLIENTS</text>
+<rect x="320" y="135" width="240" height="425" rx="13" fill="none" stroke="#bccbd4" stroke-width="2" stroke-dasharray="6 5"/>
+<rect x="332" y="123" width="62.0" height="26" fill="#faf8f5"/>
+<text x="338" y="142" font-size="16" font-weight="700" fill="#245e82">PROXY</text>
+<rect x="596" y="135" width="440" height="745" rx="13" fill="none" stroke="#245e82" stroke-width="2"/>
+<rect x="608" y="123" width="407.59999999999997" height="26" fill="#faf8f5"/>
+<text x="614" y="142" font-size="16" font-weight="700" fill="#245e82">PLATFORM SERVICE · 1 CODEBASE · 2 PROCESS</text>
+<rect x="1100" y="135" width="268" height="205" rx="13" fill="none" stroke="#bccbd4" stroke-width="2" stroke-dasharray="6 5"/>
+<rect x="1112" y="123" width="196.4" height="26" fill="#faf8f5"/>
+<text x="1118" y="142" font-size="16" font-weight="700" fill="#924b19">AI SERVICE · ĐỘI AI</text>
+<rect x="1100" y="375" width="268" height="265" rx="13" fill="none" stroke="#bccbd4" stroke-width="2" stroke-dasharray="6 5"/>
+<rect x="1112" y="363" width="206.0" height="26" fill="#faf8f5"/>
+<text x="1118" y="382" font-size="16" font-weight="700" fill="#344555">DATA · KHÔNG REPLICA</text>
+<rect x="1100" y="675" width="268" height="205" rx="13" fill="none" stroke="#bccbd4" stroke-width="2" stroke-dasharray="6 5"/>
+<rect x="1112" y="663" width="100.39999999999999" height="26" fill="#faf8f5"/>
+<text x="1118" y="682" font-size="16" font-weight="700" fill="#344555">MESSAGING</text>
+<rect x="1430" y="135" width="346" height="745" rx="13" fill="none" stroke="#bccbd4" stroke-width="2" stroke-dasharray="6 5"/>
+<rect x="1442" y="123" width="110.0" height="26" fill="#faf8f5"/>
+<text x="1448" y="142" font-size="16" font-weight="700" fill="#1f5e3a">MONITORING</text>
+<rect x="24" y="600" width="536" height="280" rx="13" fill="none" stroke="#bccbd4" stroke-width="2" stroke-dasharray="6 5"/>
+<rect x="36" y="588" width="100.39999999999999" height="26" fill="#faf8f5"/>
+<text x="42" y="607" font-size="16" font-weight="700" fill="#245e82">CHÚ THÍCH</text>
+<rect x="40" y="165" width="228" height="175" rx="9" fill="#e6f0f7" stroke="#abc5d8"/>
+<text x="56" y="196" font-size="22" font-weight="700" fill="#185577">Mobile app</text>
+<text x="56" y="227" font-size="17">React Native (Expo)</text>
+<text x="56" y="253" font-size="17">Gửi hành vi liên tục</text>
+<text x="56" y="279" font-size="17">Chuyển tiền · xác minh</text>
+<rect x="40" y="365" width="228" height="175" rx="9" fill="#e6f0f7" stroke="#abc5d8"/>
+<text x="56" y="396" font-size="22" font-weight="700" fill="#185577">Review web</text>
+<text x="56" y="427" font-size="17">React build tĩnh</text>
+<text x="56" y="453" font-size="17">Hold · transcript</text>
+<text x="56" y="479" font-size="17">REVIEWER, chỉ đọc</text>
+<rect x="336" y="235" width="208" height="240" rx="9" fill="#e6f0f7" stroke="#abc5d8"/>
+<text x="352" y="266" font-size="22" font-weight="700" fill="#185577">Caddy</text>
+<text x="352" y="297" font-size="17">HTTPS :443</text>
+<text x="352" y="323" font-size="17">TLS tự động</text>
+<text x="352" y="349" font-size="17">/v1/* → api</text>
+<text x="352" y="375" font-size="17">Web review tĩnh</text>
+<text x="352" y="401" font-size="17">Chặn trang nội bộ</text>
+<rect x="612" y="165" width="408" height="355" rx="9" fill="#e6f0f7" stroke="#abc5d8"/>
+<text x="628" y="196" font-size="22" font-weight="700" fill="#185577">platform-api</text>
+<text x="628" y="227" font-size="17">Guard → DTO → Controller</text>
+<text x="628" y="255" font-size="17">→ Service → Repository</text>
+<text x="628" y="283" font-size="17"></text>
+<text x="628" y="311" font-size="17">Session: nhận tín hiệu → chấm nền</text>
+<text x="628" y="339" font-size="17">Transfer: làn xanh / xám / đỏ</text>
+<text x="628" y="367" font-size="17">Intervention · Review · Auth</text>
+<text x="628" y="395" font-size="17">Idempotency · rate limit · outbox</text>
+<text x="628" y="423" font-size="17">Quyết định p95 &lt; 150 ms</text>
+<rect x="612" y="640" width="408" height="220" rx="9" fill="#fff5dd" stroke="#dfc481"/>
+<text x="628" y="671" font-size="22" font-weight="700" fill="#765114">platform-worker</text>
+<text x="628" y="702" font-size="17">Cùng JAR, profile worker</text>
+<text x="628" y="730" font-size="17">Consumer RabbitMQ: 1–2</text>
+<text x="628" y="758" font-size="17">Hold expiry · stale · cleanup</text>
+<text x="628" y="786" font-size="17">ShedLock · tắt an toàn 20 s</text>
+<text x="632" y="585" font-size="15" fill="#617384">Hai process chạy cùng một file JAR</text>
+<rect x="1116" y="160" width="236" height="160" rx="9" fill="#fff0e4" stroke="#e1b48f"/>
+<text x="1132" y="191" font-size="22" font-weight="700" fill="#924b19">ai-service</text>
+<text x="1132" y="222" font-size="16">ScoreSession (nền, 300 ms)</text>
+<text x="1132" y="248" font-size="16">Assess (800 ms) · Converse</text>
+<text x="1132" y="274" font-size="16">Lỗi → giữ lệnh</text>
+<rect x="1116" y="400" width="236" height="100" rx="9" fill="#eff1f4" stroke="#b4beca"/>
+<text x="1132" y="431" font-size="22" font-weight="700" fill="#344555">Redis</text>
+<text x="1132" y="458" font-size="16">Tín hiệu · điểm rủi ro phiên</text>
+<text x="1132" y="480" font-size="16">Idem · lock · rate limit</text>
+<rect x="1116" y="515" width="236" height="110" rx="9" fill="#eff1f4" stroke="#b4beca"/>
+<text x="1132" y="546" font-size="22" font-weight="700" fill="#344555">PostgreSQL</text>
+<text x="1132" y="573" font-size="16">Nguồn chuẩn duy nhất</text>
+<text x="1132" y="595" font-size="16">Transfer · ledger · outbox</text>
+<rect x="1116" y="700" width="236" height="160" rx="9" fill="#eff1f4" stroke="#b4beca"/>
+<text x="1132" y="731" font-size="22" font-weight="700" fill="#344555">RabbitMQ</text>
+<text x="1132" y="762" font-size="17">transfer.events</text>
+<text x="1132" y="788" font-size="17">queue read-model</text>
+<text x="1132" y="814" font-size="17">DLQ · persistent</text>
+<rect x="1446" y="165" width="314" height="330" rx="9" fill="#eaf5ee" stroke="#9cc9ac"/>
+<text x="1462" y="196" font-size="22" font-weight="700" fill="#1f5e3a">Prometheus</text>
+<text x="1462" y="227" font-size="17">Scrape mỗi 15 s:</text>
+<text x="1462" y="255" font-size="17">· platform-api</text>
+<text x="1462" y="283" font-size="17">· platform-worker</text>
+<text x="1462" y="311" font-size="17">· RabbitMQ</text>
+<text x="1462" y="339" font-size="17">· Redis · PostgreSQL</text>
+<text x="1462" y="367" font-size="17">Alert rules · giữ 3 ngày</text>
+<text x="1462" y="395" font-size="17">Không mở ra ngoài</text>
+<rect x="1446" y="560" width="314" height="180" rx="9" fill="#eaf5ee" stroke="#9cc9ac"/>
+<text x="1462" y="591" font-size="22" font-weight="700" fill="#1f5e3a">Grafana</text>
+<text x="1462" y="622" font-size="17">4 dashboard provision</text>
+<text x="1462" y="650" font-size="17">Platform · AI</text>
+<text x="1462" y="678" font-size="17">Async pipeline · Infra</text>
+<rect x="1446" y="765" width="314" height="95" rx="9" fill="#eff1f4" stroke="#b4beca"/>
+<text x="1462" y="796" font-size="22" font-weight="700" fill="#344555">Truy cập vận hành</text>
+<text x="1462" y="825" font-size="16">Chỉ qua SSH tunnel</text>
+<path d="M48 655H118" stroke="#245e82" stroke-width="2" marker-end="url(#arrow)"/>
+<text x="134" y="661" font-size="17">Gọi đồng bộ (REST, gRPC, SQL, Redis)</text>
+<path d="M48 700H118" stroke="#245e82" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#arrow)"/>
+<text x="134" y="706" font-size="17">Bất đồng bộ qua hàng đợi hoặc giám sát</text>
+<rect x="48" y="730" width="70" height="30" rx="6" fill="#fff5dd" stroke="#dfc481"/><text x="134" y="752" font-size="17">Process chạy nền (worker)</text>
+<rect x="48" y="775" width="70" height="30" rx="6" fill="#fff0e4" stroke="#e1b48f"/><text x="134" y="797" font-size="17">Service do đội AI sở hữu</text>
+<text x="48" y="845" font-size="17">Chỉ Caddy mở ra ngoài. Mọi cổng khác nằm trong mạng nội bộ.</text>
+<path d="M268 300H336" fill="none" stroke="#245e82" stroke-width="2" marker-end="url(#arrow)"/>
+<text x="302" y="290" text-anchor="middle" font-size="15" fill="#245e82">HTTPS</text>
+<path d="M268 430H336" fill="none" stroke="#245e82" stroke-width="2" marker-end="url(#arrow)"/>
+<text x="302" y="420" text-anchor="middle" font-size="15" fill="#245e82">HTTPS</text>
+<path d="M544 340H612" fill="none" stroke="#245e82" stroke-width="2" marker-end="url(#arrow)"/>
+<text x="578" y="330" text-anchor="middle" font-size="15" fill="#245e82">/v1</text>
+<path d="M1020 240H1116" fill="none" stroke="#245e82" stroke-width="2" marker-end="url(#arrow)"/>
+<text x="1068" y="230" text-anchor="middle" font-size="15" fill="#245e82">gRPC</text>
+<path d="M1020 450H1116" fill="none" stroke="#245e82" stroke-width="2" marker-end="url(#arrow)"/>
+<path d="M1020 505H1116" fill="none" stroke="#245e82" stroke-width="2" marker-end="url(#arrow)"/>
+<path d="M1020 360H1396V780H1352" fill="none" stroke="#245e82" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#arrow)"/>
+<text x="1414" y="575" text-anchor="middle" font-size="15" fill="#245e82" transform="rotate(-90 1414 575)">publish + confirm</text>
+<path d="M1116 780H1020" fill="none" stroke="#245e82" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#arrow)"/>
+<text x="1068" y="770" text-anchor="middle" font-size="15" fill="#245e82">consume</text>
+<path d="M1020 690H1068V570H1116" fill="none" stroke="#245e82" stroke-width="2" marker-end="url(#arrow)"/>
+<text x="1058" y="630" text-anchor="middle" font-size="15" fill="#245e82" transform="rotate(-90 1058 630)">read model</text>
+<path d="M1603 560V495" fill="none" stroke="#245e82" stroke-width="2" marker-end="url(#arrow)"/>
+<text x="1613" y="532" text-anchor="start" font-size="15" fill="#245e82">query</text>
+<text x="24" y="925" font-size="19" font-weight="600">Platform là một codebase chạy 2 process (api, worker); AI là service riêng. Data, messaging và monitoring tách vùng rõ ràng.</text>
+<text x="24" y="957" font-size="18" fill="#617384">Sơ đồ là thiết kế mục tiêu, chưa có source; chi tiết luồng và điều kiện nghiệm thu xem architecture.md / spec.md.</text>
+</g><metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYTo3NTdlODZlNS03N2YyLTQ3MzgtOTljOS00Y2ZiN2IzZjI3ZGQAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaF5TuPw32pkOu5vLnu7E5GMAAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDpkMzM3NjgzZC05MWYyLTQzYWQtOGNjZS1jNDM1MTcxMzIxM2VscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNoc0iwuHtiMF/w5TExq0HWtAAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFggx6EcKz/dvnLtRPJlcURBRTGSVZTo37CQSG764mRTjqqkZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaMMpsBrZkHqFT6cDalDqkk4AAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYIFfcvi/DOagWVXwJlEdRnPeSPdFukZZ1cM9p9wJ9iJfcZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GS0mZmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOjc1N2U4NmU1LTc3ZjItNDczOC05OWM5LTRjZmI3YjNmMjdkZC9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOjk1ZDAxYzEwLTg1NTgtNDMwZS04MzZiLTExMzgzNDhkNjBkMnJjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCDHoRwrP92+cu1E8mVxREFFMZJVlOjfsJBIbvriZFOOqqJjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFgg3oyxbuijbI5dVSQPTg6N0RLpNdIIGI5e8aSx3wcpiBmiY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFggvBgG6jVhJ2ad2+JK/T7MitxjnUbpDW+TnIG5c6ZOKBB0Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQGL3UdrJr0wCNMZfv0RFrJ+1/+nuGy26VLJp0C70TWfSNS2BGETy6Cr3FGBiPqmnHENWCYUcn5n/kq0hw3pNqIU=</c2pa:manifest></metadata></svg>
