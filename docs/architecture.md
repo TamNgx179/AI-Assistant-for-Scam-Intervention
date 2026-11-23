@@ -60,7 +60,7 @@ Không dựng thêm API gateway, service registry, user service hay notification
 | Dữ liệu | Spring Data JPA (Hibernate), Flyway, PostgreSQL 16 | Tiền lưu `bigint` theo đồng |
 | Cache / trạng thái tạm | Spring Data Redis (Lettuce), Redis 7 | Không bật persistence |
 | Messaging | Spring AMQP, RabbitMQ 3.13+ | Publisher confirm, manual ack, DLX |
-| Gọi AI | grpc-java, Resilience4j (TimeLimiter, CircuitBreaker, Bulkhead) | Contract ở `proto/` |
+| Gọi AI | gRPC + **Protocol Buffers (proto3)**, grpc-java, Resilience4j (TimeLimiter, CircuitBreaker, Bulkhead) | Contract ở `proto/ai/v1/*.proto`; code Java sinh tự động khi build bằng `protobuf-gradle-plugin`, không viết tay message |
 | Job định kỳ | `@Scheduled` + ShedLock (JDBC) | Chạy một nơi dù có nhiều worker |
 | Quan sát | Micrometer, Actuator, Prometheus, Grafana | Metric không gắn userId |
 | Test | JUnit 5, Testcontainers (PostgreSQL, Redis, RabbitMQ), ArchUnit, k6 cho load test | Test ghi tiền chạy DB thật |
@@ -111,10 +111,26 @@ AI-Assistant-for-Scam-Intervention/
           auth/
             AuthController.java
             AuthService.java
+            RefreshTokenService.java       # xoay vòng, phát hiện dùng lại
+            PhoneNumbers.java              # chuẩn hoá E.164
+            dto/RegisterRequest.java
             dto/LoginRequest.java
+            dto/RefreshRequest.java
+            dto/TokenResponse.java
+            dto/MeResponse.java
+            dto/UpdateMeRequest.java
+            schema/RefreshTokenEntity.java
+            schema/RefreshTokenRepository.java
             dto/LoginResponse.java
             schema/UserEntity.java
             schema/UserRepository.java
+          payee/
+            PayeeController.java           # danh bạ người nhận
+            PayeeService.java
+            dto/CreatePayeeRequest.java
+            dto/PayeeResponse.java
+            schema/PayeeEntity.java
+            schema/PayeeRepository.java
           session/
             SessionController.java         # POST /v1/sessions, /signals
             SessionSignalService.java      # lưu lô tín hiệu vào Redis, kiểm seq
@@ -137,7 +153,6 @@ AI-Assistant-for-Scam-Intervention/
             dto/TransferResponse.java
             schema/TransferEntity.java
             schema/TransferRepository.java
-            schema/PayeeEntity.java
             schema/LedgerEntryEntity.java  # unique(transfer_id): ghi sổ một lần
             events/TransferEventFactory.java
           intervention/
@@ -244,8 +259,15 @@ Tất cả route có tiền tố `/v1`, JSON, lỗi theo `application/problem+js
 
 | Route | Quyền | Hợp đồng tối thiểu |
 | --- | --- | --- |
-| `POST /v1/auth/login` | public | email, password → `accessToken` (60 phút), `role`. Sai thông tin trả lỗi chung |
-| `GET /v1/me` | USER/REVIEWER | Hồ sơ và số dư (giả lập) |
+| `POST /v1/auth/register` | public | `phone`, `password`, `displayName` → `accessToken` (15 phút), `refreshToken` (30 ngày). Role luôn `USER`, số dư giả lập cấp sẵn |
+| `POST /v1/auth/login` | public | `phone`, `password` → token như trên. Sai số hay sai mật khẩu đều trả cùng một lỗi 401 |
+| `POST /v1/auth/refresh` | public | `refreshToken` → cặp token mới (xoay vòng) |
+| `POST /v1/auth/logout` | USER/REVIEWER | Thu hồi refresh token hiện tại |
+| `GET /v1/me` | USER/REVIEWER | Tên, số điện thoại che một phần, role, số dư giả lập |
+| `PATCH /v1/me` | USER/REVIEWER | Chỉ sửa tên hiển thị |
+| `GET /v1/payees` | USER | Danh bạ người nhận của chính mình |
+| `POST /v1/payees` | USER | `bankCode`, `accountNumber`, `name` |
+| `DELETE /v1/payees/{id}` | USER | Xoá khỏi danh bạ (lịch sử chuyển vẫn giữ) |
 | `POST /v1/sessions` | USER | Mở phiên khi vào màn chuyển tiền → `sessionId`, `expiresAt` (15 phút) |
 | `POST /v1/sessions/{id}/signals` | USER (chủ phiên) | Lô tín hiệu có `seq` tăng dần, tối đa 50 sự kiện/lô. Trả **202** ngay kèm `risk` hiện tại (`level`, `interrupt`, câu hỏi đầu nếu cần can thiệp sớm). Không chờ AI |
 | `POST /v1/transfers` | USER | Header `Idempotency-Key` (UUID, bắt buộc). Body: `sessionId`, `payeeAccount`, `payeeName`, `amountMinor`, `note`, `signals` (tín hiệu lúc bấm). Trả 201 kèm `status` (`RELEASED` hoặc `HELD`) và câu hỏi đầu nếu bị giữ. Gửi lại cùng key và body trả 200 với kết quả cũ |
@@ -370,8 +392,9 @@ Mỗi job ghi `worker_job_last_success_timestamp_seconds{job}` để Prometheus 
 
 | Bảng / key | Nơi lưu | Ghi chú |
 | --- | --- | --- |
-| `app_user` | PostgreSQL | email unique, `password_hash` (BCrypt), `role`, `balance_minor` |
-| `payee` | PostgreSQL | unique(owner_id, account_number), `first_used_at` để tính người nhận mới |
+| `app_user` | PostgreSQL | `phone_e164` unique, `password_hash` (BCrypt), `display_name`, `role`, `balance_minor`, `failed_login_count`, `locked_until` |
+| `refresh_token` | PostgreSQL | `token_hash` unique (SHA-256), `family_id`, `expires_at`, `revoked_at`, `replaced_by` |
+| `payee` | PostgreSQL | danh bạ: unique(owner_id, bank_code, account_number). "Người nhận quen" tính từ lệnh `RELEASED` trong bảng `transfer`, không từ danh bạ |
 | `transfer` | PostgreSQL | **nguồn chuẩn trạng thái**. `amount_minor bigint check > 0`, `status`, `risk_level`, `hold_reason`, `signals jsonb`, `expires_at`, `version`, unique(user_id, idempotency_key), index (status, expires_at), (user_id, created_at) |
 | `ledger_entry` | PostgreSQL | unique(transfer_id): mỗi lệnh ghi sổ đúng một lần |
 | `intervention`, `dialogue_turn` | PostgreSQL | unique(intervention_id, seq), giữ để audit |
@@ -401,7 +424,7 @@ Mỗi job ghi `worker_job_last_success_timestamp_seconds{job}` để Prometheus 
 | Chấm nền có giới hạn | Executor 32 việc, hàng chờ 100, đầy thì bỏ lượt; tối đa 1 lần/3 s và 20 lần/phiên |
 | Circuit breaker | Cửa sổ 20 lần gọi, mở khi lỗi ≥ 50% hoặc chậm ≥ 80%, mở 30 s, half-open 3 lần |
 | Bulkhead | Tối đa 20 lời gọi AI đồng thời, không chờ; đầy thì fallback |
-| Rate limit | Tạo lệnh 10/phút/user, trả lời 30/phút/user, lô tín hiệu 60/phút/phiên, mở phiên 20/phút/user, đăng nhập 5/phút/email |
+| Rate limit | Tạo lệnh 10/phút/user, trả lời 30/phút/user, lô tín hiệu 60/phút/phiên, mở phiên 20/phút/user, đăng ký 5/phút/IP, đăng nhập 5/phút/số điện thoại và 20/phút/IP, refresh 30/phút/user |
 | Idempotency | Redis + unique DB, so sánh `request_hash` |
 | Optimistic lock | `@Version` trên `transfer` và `intervention` |
 | Fail closed | Mọi lỗi phía AI hoặc Redis rate limit đều dẫn tới `HELD`, không bao giờ `RELEASED` |
@@ -424,6 +447,7 @@ Prometheus giữ dữ liệu 3 ngày và tối đa 1 GB, alert rule nằm trong 
 
 - HTTPS qua Caddy (chứng chỉ tự động, cần domain hoặc hostname trỏ về Elastic IP).
 - Caddy chỉ mở `/v1/*` (sang API) và web static. Actuator, Prometheus, Grafana, RabbitMQ management, PostgreSQL và Redis không mở ra internet. Truy cập vận hành qua SSH tunnel.
+- Đăng nhập bằng số điện thoại + mật khẩu, không dùng nhà cung cấp đăng nhập bên ngoài. Access token JWT 15 phút; refresh token 30 ngày, lưu dạng băm, xoay vòng mỗi lần dùng và thu hồi cả chuỗi khi bị dùng lại. Sai mật khẩu 5 lần liên tiếp khoá 15 phút.
 - JWT ký bằng secret lấy từ biến môi trường. Secret, mật khẩu DB và RabbitMQ không nằm trong git. `env.prod.example` chỉ có tên biến.
 - Server không tin quyết định rủi ro từ client, tự tính người nhận mới và baseline.
 - Log không chứa token, mật khẩu, số tài khoản đầy đủ hay nội dung câu trả lời. Log có `correlationId`, `transferId`, mã lỗi an toàn.

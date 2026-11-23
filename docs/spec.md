@@ -26,7 +26,8 @@ Xây phần platform giúp tạm giữ lệnh chuyển tiền có dấu hiệu b
 
 ### In scope
 
-- Đăng nhập tài khoản demo (USER, REVIEWER) bằng JWT.
+- Đăng ký và đăng nhập bằng **số điện thoại + mật khẩu** (JWT access token + refresh token xoay vòng), đăng xuất. Tài khoản REVIEWER được tạo sẵn bằng seed.
+- Hồ sơ tối thiểu (tên hiển thị, số điện thoại, số dư giả lập cấp khi đăng ký) và danh bạ người nhận đã lưu.
 - Phiên theo dõi hành vi: mở phiên, nhận lô tín hiệu liên tục, chấm điểm nền qua `ScoreSession`, can thiệp sớm, phân làn xanh/xám/đỏ khi bấm chuyển.
 - Tạo lệnh chuyển có idempotency, luật rủi ro cố định, gọi `Assess` có deadline, quyết định `RELEASED` hoặc `HELD`.
 - Hội thoại xác minh qua `Converse`, câu hỏi dự phòng khi AI lỗi, thả hoặc huỷ lệnh bị giữ, ghi sổ một lần.
@@ -41,7 +42,8 @@ Xây phần platform giúp tạm giữ lệnh chuyển tiền có dấu hiệu b
 
 - Mô hình AI, prompt, chất lượng phân loại rủi ro và nội dung câu hỏi (đội AI sở hữu).
 - Người duyệt thả hoặc huỷ lệnh từ dashboard. Nếu thêm sau này phải đi qua `TransferStateMachine`.
-- Chuyển tiền thật, kết nối ngân hàng, đăng ký tài khoản, quên mật khẩu, refresh token, push notification.
+- Chuyển tiền thật, kết nối ngân hàng, push notification.
+- Đăng nhập bằng Google, Apple hay bất kỳ nhà cung cấp bên ngoài nào; OTP SMS; quên mật khẩu; đổi số điện thoại; avatar; xoá tài khoản.
 - Alertmanager gửi thông báo ra ngoài, ALB, RDS, Amazon MQ, ElastiCache, read replica, multi-AZ.
 - Chi tiết UI mobile và web (chỉ cần gọi đúng hợp đồng API).
 
@@ -61,7 +63,7 @@ Xây phần platform giúp tạm giữ lệnh chuyển tiền có dấu hiệu b
 
 1. Mọi `POST /v1/transfers` phải có header `Idempotency-Key` dạng UUID. Thiếu hoặc sai dạng trả 400.
 2. Cùng user và cùng key: body giống hệt (so `request_hash`) trả lại đúng kết quả lần đầu với 200. Body khác trả 409 `IDEMPOTENCY_KEY_REUSED`. Unique `(user_id, idempotency_key)` trong PostgreSQL là chuẩn, key Redis `idem:*` (TTL 24 giờ) chỉ là đường kiểm tra nhanh.
-3. `isNewPayee` và `amountVsBaseline` do server tính. Lô tín hiệu phiên chỉ nhận loại sự kiện trong danh sách cho phép của `architecture.md` và không chứa nội dung gõ phím, tin nhắn hay danh bạ; sự kiện lạ bị bỏ qua. Giá trị client gửi cho các trường này bị bỏ qua. Signal từ client bị chặn khoảng giá trị: `msFromOpenToConfirm` 0–3.600.000, `backgroundCount` 0–100, `confirmAttempts` 0–20.
+3. `isNewPayee` và `amountVsBaseline` do server tính; giá trị client gửi cho các trường này bị bỏ qua. Lô tín hiệu phiên chỉ nhận loại sự kiện trong danh sách cho phép của `architecture.md` và không chứa nội dung gõ phím, tin nhắn hay danh bạ; sự kiện lạ bị bỏ qua. Signal từ client bị chặn khoảng giá trị: `msFromOpenToConfirm` 0–3.600.000, `backgroundCount` 0–100, `confirmAttempts` 0–20.
 4. Luật cố định đánh dấu **cần giữ** khi có ít nhất một điều kiện: người nhận mới và (dán số tài khoản hoặc xác nhận dưới 5 giây hoặc app xuống nền từ 2 lần); số tiền lớn hơn 3 lần baseline; xác nhận từ 3 lần trở lên. Ngưỡng nằm trong cấu hình, không hard-code.
 5. Khi bấm chuyển, lệnh được phân làn. **Xanh** (luật không bắt gì, người nhận quen, số tiền trong baseline, và điểm phiên nếu có là `LOW` còn mới ≤ 5 giây) thì `RELEASED` ngay, không gọi AI. **Đỏ** (luật bắt dấu hiệu rõ, hoặc điểm phiên `HIGH`/`interrupt=true`) thì `HELD` ngay. **Xám** (còn lại) dùng điểm phiên nếu còn mới; thiếu hoặc cũ thì gọi `Assess`, chỉ `RELEASED` khi `Assess` trả `LOW` và `interrupt=false` trong deadline.
 6. Ở làn xám, AI timeout (quá 800 ms với `Assess`), lỗi, circuit mở, bulkhead đầy hoặc user hết rate limit AI đều dẫn tới `HELD` với câu hỏi dự phòng (mode `SCRIPTED`). Không có lỗi nào dẫn tới `RELEASED`.
@@ -73,7 +75,7 @@ Xây phần platform giúp tạm giữ lệnh chuyển tiền có dấu hiệu b
 12. Mỗi lần chỉ xử lý một câu trả lời cho một transfer (khoá `lock:converse:{transferId}` trên Redis, dự phòng `SELECT … FOR UPDATE`). `turnSeq` trùng lượt vừa xử lý trả lại kết quả cũ. `turnSeq` lệch khác trả 409.
 13. `Converse` có deadline 4.000 ms. Lỗi hoặc timeout trong hội thoại chuyển intervention sang mode `SCRIPTED` cho các lượt còn lại, không quay lại AI trong cùng intervention.
 14. Lệnh `HELD` quá 15 phút kể từ lúc giữ (`expires_at`) bị worker chuyển sang `EXPIRED`. Lệnh kẹt `ASSESSING` quá 30 giây bị worker chuyển sang `HELD` mode `SCRIPTED`. Worker thực hiện qua `TransferService`, không update SQL trực tiếp.
-15. Rate limit cửa sổ cố định trên Redis: tạo lệnh 10/phút/user, trả lời 30/phút/user, mở phiên 20/phút/user, lô tín hiệu 60/phút/phiên, đăng nhập 5/phút/email. Vượt trả 429 kèm `Retry-After`.
+15. Rate limit cửa sổ cố định trên Redis: tạo lệnh 10/phút/user, trả lời 30/phút/user, mở phiên 20/phút/user, lô tín hiệu 60/phút/phiên, đăng ký 5/phút/IP, đăng nhập 5/phút/số điện thoại và 20/phút/IP, refresh 30/phút/user. Vượt trả 429 kèm `Retry-After`.
 16. Khi Redis không dùng được: idempotency dựa vào unique DB; session hội thoại dựng lại từ `dialogue_turn`; khoá lượt dùng `SELECT … FOR UPDATE`; baseline tính từ 30 lệnh gần nhất; rate limit tạo lệnh và đăng nhập được bỏ qua và tăng `redis_degraded_total`; **không gọi AI** (vì không kiểm được quota AI và không có điểm phiên); lô tín hiệu vẫn trả 202 nhưng `risk` là `UNKNOWN`; lệnh ở làn xanh vẫn được thả theo luật, các làn khác thành `HELD` mode `SCRIPTED`. Không dùng bộ đếm trong RAM để thay.
 17. Outbox event được ghi trong cùng transaction với thay đổi nghiệp vụ. Publisher chỉ đánh dấu `SENT` sau khi RabbitMQ confirm. Lỗi publish thì lùi lần thử theo backoff 1 s nhân đôi, tối đa 60 s, và không bao giờ xoá event chưa gửi.
 18. Message RabbitMQ là persistent, `message_id` bằng id outbox. Exchange, queue và DLX được khai báo sẵn trong `definitions.json` và khai báo lại (idempotent) khi ứng dụng khởi động.
@@ -95,6 +97,14 @@ Xây phần platform giúp tạm giữ lệnh chuyển tiền có dấu hiệu b
 34. Chấm điểm nền: mỗi phiên tối đa 1 lần mỗi 3 giây và 20 lần; executor tối đa 32 việc đồng thời và hàng chờ 100, đầy thì bỏ lượt và tăng `session_scoring_dropped_total`. `ScoreSession` có deadline 300 ms; lỗi giữ snapshot cũ.
 35. Snapshot có `interrupt=true` khiến lô tín hiệu kế tiếp trả cờ can thiệp và câu hỏi đầu. Can thiệp sớm không tự tạo lệnh và không trừ tiền.
 36. Điểm phiên cũ hơn 5 giây hoặc chấm trên `seq` thấp hơn sự kiện cuối có ý nghĩa (ví dụ vừa `field_paste`) thì coi là cũ ở làn xám.
+37. Số điện thoại được chuẩn hoá về dạng E.164 (`0912 345 678`, `+84912345678`, `84912345678` đều thành `+84912345678`) và là duy nhất. Chỉ nhận số di động Việt Nam hợp lệ (10 chữ số sau khi đổi về đầu `0`).
+38. Đăng ký nhận số điện thoại, mật khẩu, tên hiển thị (1–80 ký tự). Mật khẩu 8–72 ký tự, có cả chữ và số, lưu bằng BCrypt. Đăng ký thành công trả token ngay (không OTP trong bản demo), role luôn là `USER`, số dư khởi tạo 50.000.000 đ (cấu hình được). Số đã tồn tại trả 409.
+39. Đăng nhập sai số hoặc sai mật khẩu đều trả cùng một lỗi 401 `INVALID_CREDENTIALS`. Sai 5 lần liên tiếp thì khoá đăng nhập số đó 15 phút (trả 429 kèm `Retry-After`); đăng nhập đúng đặt lại bộ đếm.
+40. Access token là JWT hạn 15 phút, chứa `sub` (userId) và `role`. Refresh token là chuỗi ngẫu nhiên 256 bit, chỉ lưu bản băm SHA-256 trong PostgreSQL, hạn 30 ngày, **xoay vòng** mỗi lần refresh. Dùng lại một refresh token đã bị xoay thì thu hồi cả chuỗi token đó (phát hiện bị đánh cắp). Đăng xuất thu hồi refresh token hiện tại.
+41. Tài khoản `REVIEWER` chỉ được tạo bằng seed/migration. API đăng ký không nhận và không đặt được role.
+42. `GET /v1/me` trả tên, số điện thoại đã che một phần, role và số dư. `PATCH /v1/me` chỉ sửa được tên hiển thị; không sửa số điện thoại, role hay số dư qua API.
+43. Danh bạ người nhận: thêm, xem, xoá. Số tài khoản 6–20 chữ số, mã ngân hàng thuộc danh sách cho phép, tên ≤ 80 ký tự, tối đa 50 người nhận/user, không trùng `(bankCode, accountNumber)` trong cùng user.
+44. Người nhận được coi là **quen** chỉ khi đã có ít nhất một lệnh `RELEASED` tới đúng tài khoản đó trước đây. Chỉ lưu vào danh bạ thì chưa tính là quen (kẻ lừa đảo hay bảo nạn nhân "lưu số này trước").
 
 ## Edge cases
 
@@ -175,6 +185,18 @@ Xây phần platform giúp tạm giữ lệnh chuyển tiền có dấu hiệu b
 - **EC-57.** AI báo `interrupt` giữa chừng nhưng người dùng đóng app → lần mở lại phiên mới bắt đầu sạch; lệnh chưa tạo thì không có gì bị giữ. Nếu đã bấm chuyển thì lệnh đi làn đỏ.
 - **EC-58.** Snapshot ghi muộn từ lượt chấm cũ đè lên lượt mới → chỉ ghi khi `seq` đã chấm lớn hơn `seq` của snapshot đang có.
 
+### Đăng ký, đăng nhập, hồ sơ và người nhận
+
+- **EC-59.** Hai request đăng ký cùng số điện thoại đến song song → unique DB cho đúng một tài khoản, request còn lại nhận 409.
+- **EC-60.** Cùng một số nhập theo nhiều dạng (`0912…`, `+84912…`, có dấu cách) → chuẩn hoá về một số, không tạo hai tài khoản.
+- **EC-61.** Số không phải di động Việt Nam hoặc mật khẩu yếu → 400 với mã lỗi rõ ràng, không tạo tài khoản.
+- **EC-62.** Thử mật khẩu liên tục → lần sai thứ 5 khoá 15 phút; trong thời gian khoá, nhập đúng mật khẩu vẫn bị 429.
+- **EC-63.** Dùng lại refresh token đã xoay → 401 và toàn bộ chuỗi token bị thu hồi; người dùng phải đăng nhập lại.
+- **EC-64.** Access token hết hạn giữa lúc đang chuyển tiền → 401, app refresh một lần rồi gửi lại cùng `Idempotency-Key`, không tạo lệnh trùng.
+- **EC-65.** Gửi `role: REVIEWER` trong body đăng ký → field bị bỏ qua, tài khoản vẫn là `USER`.
+- **EC-66.** Kẻ lừa đảo bảo nạn nhân lưu người nhận vào danh bạ rồi mới chuyển → người nhận vẫn là "mới" (rule 44), luật giữ lệnh vẫn áp dụng.
+- **EC-67.** Xoá người nhận khỏi danh bạ rồi chuyển lại cho chính tài khoản đó → vẫn là "quen" nếu đã có lệnh `RELEASED` trước đó, vì lịch sử nằm ở bảng transfer.
+
 ### Host, deploy và bảo mật
 
 - **EC-45.** Máy hết RAM → container vượt `mem_limit` bị OOM-kill và tự khởi động lại (`restart: unless-stopped`). Swap 2 GB giảm khả năng kill. Alert `JvmHeapHigh` báo trước.
@@ -214,6 +236,11 @@ Chỉ đánh dấu đạt khi có lệnh chạy, revision và kết quả thật
 - **AC-25.** When restart máy EC2, then mọi container tự lên lại và kịch bản tạo lệnh, hội thoại, thả chạy thành công không cần thao tác tay (EC-46).
 - **AC-26.** When chạy `ModuleBoundaryTest`, then build thất bại nếu worker hoặc feature khác ghi `TransferRepository` hay import controller (architecture).
 - **AC-27.** When kiểm Cost Explorer ngày 03/12/2026 và 11/12/2026, then chi phí lũy kế dự kiến không vượt $20 và CPU credit mode là Standard.
+- **AC-33.** When đăng ký song song 10 request cùng một số điện thoại viết theo nhiều dạng, then chỉ có 1 tài khoản, 9 request còn lại nhận 409 (EC-59, EC-60).
+- **AC-34.** When đăng nhập sai 5 lần liên tiếp, then lần thứ 6 nhận 429 dù mật khẩu đúng, và sau 15 phút đăng nhập đúng thành công (EC-62).
+- **AC-35.** When dùng lại một refresh token đã xoay, then nhận 401 và refresh token mới nhất của chuỗi đó cũng không dùng được nữa (EC-63).
+- **AC-36.** When đăng ký với body có `role: REVIEWER` hoặc `PATCH /v1/me` gửi `balance`, then role vẫn là `USER` và số dư không đổi (EC-65, rule 41, 42).
+- **AC-37.** When lưu một người nhận mới vào danh bạ rồi chuyển ngay, then lệnh vẫn được tính là người nhận mới; When chuyển lần hai sau khi lần một đã `RELEASED`, then người nhận được tính là quen (rule 44, EC-66).
 - **AC-28.** When AI stub đặt `interrupt=true` cho một phiên, then lô tín hiệu kế tiếp trả cờ can thiệp và câu hỏi đầu, và lệnh tạo sau đó trong phiên đi làn đỏ (rule 35).
 - **AC-29.** When `ScoreSession` của stub chậm 2 giây hoặc trả lỗi, then endpoint tín hiệu vẫn trả 202 với p95 dưới 30 ms và không có lệnh nào `RELEASED` ở làn xám mà không có `Assess` thành công (EC-51).
 - **AC-30.** When gửi 30 lô tín hiệu trong 10 giây cho một phiên, then số lần gọi `ScoreSession` không vượt 4, lô lặp `seq` không được chấm, và snapshot cuối mang `seq` lớn nhất (rule 33, 34, EC-54, EC-58).
