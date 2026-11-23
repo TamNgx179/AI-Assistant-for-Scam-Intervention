@@ -1,0 +1,12 @@
+# Role "worker": no business endpoints. Its single HTTP port serves Actuator only.
+# Migrations belong to the api role, so Flyway is off here.
+server:
+  port: ${PLATFORM_WORKER_PORT:8091}
+
+spring:
+  datasource:
+    hikari:
+      pool-name: worker
+      maximum-pool-size: 4
+  flyway:
+    enabled: false

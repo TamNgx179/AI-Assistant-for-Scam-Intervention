@@ -41,4 +41,23 @@ bash deploy/scripts/verify-infra.sh   # kiểm tra healthy, hàng đợi, cấu 
 
 Cổng khác mặc định để không đụng PostgreSQL/Redis cài sẵn trên máy; đổi trong `.env` nếu cần. Exchange và queue của RabbitMQ được nạp sẵn từ `deploy/rabbitmq/definitions.json` mỗi lần khởi động. Dừng: `docker compose -f deploy/compose.yaml --env-file .env down` (thêm `-v` để xoá dữ liệu).
 
-Trạng thái: mới có hạ tầng local và tài liệu thiết kế, chưa có source ứng dụng.
+## Chạy platform
+
+Cần JDK 21. Platform (`apps/platform`, Spring Boot) là một JAR chạy hai vai trò bằng profile: `api` hoặc `worker`, phải chọn đúng một. Nó đọc thẳng `.env` ở gốc repo, nên chỉ cần hạ tầng ở trên đang chạy.
+
+```bash
+cd apps/platform
+./gradlew build                      # unit test, ArchUnit, test tích hợp (Testcontainers, cần Docker)
+./gradlew bootRun --args='--spring.profiles.active=api'
+./gradlew bootRun --args='--spring.profiles.active=worker'
+# hoặc: java -jar build/libs/platform.jar --spring.profiles.active=api
+```
+
+| Vai trò | Cổng | Health |
+| --- | --- | --- |
+| api | 8080 (REST), 8081 (Actuator) | http://127.0.0.1:8081/actuator/health |
+| worker | 8091 (chỉ Actuator) | http://127.0.0.1:8091/actuator/health |
+
+Chỉ `api` chạy migration Flyway. Chạy JAR từ thư mục khác thì trỏ tới file env bằng `PLATFORM_ENV_FILE`. Đổi cổng bằng `PLATFORM_API_PORT`, `PLATFORM_MANAGEMENT_PORT`, `PLATFORM_WORKER_PORT`.
+
+Trạng thái: có hạ tầng local và khung platform (chưa có endpoint nghiệp vụ).
