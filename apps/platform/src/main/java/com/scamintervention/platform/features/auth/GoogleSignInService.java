@@ -1,0 +1,130 @@
+package com.scamintervention.platform.features.auth;
+
+import java.security.SecureRandom;
+import java.time.Instant;
+import java.util.Base64;
+import java.util.Optional;
+import java.util.UUID;
+
+import com.scamintervention.platform.common.web.ApiException;
+import com.scamintervention.platform.config.AppProperties;
+import com.scamintervention.platform.features.auth.GoogleIdTokenVerifier.GoogleIdentity;
+import com.scamintervention.platform.features.auth.dto.GoogleChallengeResponse;
+import com.scamintervention.platform.features.auth.dto.TokenResponse;
+import com.scamintervention.platform.features.auth.schema.OAuthChallengeEntity;
+import com.scamintervention.platform.features.auth.schema.OAuthChallengeRepository;
+import com.scamintervention.platform.features.auth.schema.UserEntity;
+import com.scamintervention.platform.features.auth.schema.UserRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.context.annotation.Profile;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * Google sign-in in two calls: {@code start} hands out a one-time nonce, then the app sends the
+ * Google ID token that carries it. The nonce stops a token captured elsewhere from being replayed.
+ */
+@Service
+@Profile("api")
+class GoogleSignInService {
+
+    private static final Logger log = LoggerFactory.getLogger(GoogleSignInService.class);
+    private static final SecureRandom RANDOM = new SecureRandom();
+
+    private final GoogleIdTokenVerifier verifier;
+    private final OAuthChallengeRepository challenges;
+    private final UserRepository users;
+    private final RefreshTokenService refreshTokens;
+    private final AuthService auth;
+    private final TransactionTemplate transaction;
+    private final AppProperties.Auth config;
+
+    GoogleSignInService(GoogleIdTokenVerifier verifier, OAuthChallengeRepository challenges, UserRepository users,
+            RefreshTokenService refreshTokens, AuthService auth, TransactionTemplate transaction, AppProperties properties) {
+        this.verifier = verifier;
+        this.challenges = challenges;
+        this.users = users;
+        this.refreshTokens = refreshTokens;
+        this.auth = auth;
+        this.transaction = transaction;
+        this.config = properties.auth();
+    }
+
+    /** The result of a sign-in: {@code created} is true when a new account was made. */
+    record SignIn(boolean created, TokenResponse tokens) {
+    }
+
+    GoogleChallengeResponse start(String clientIp) {
+        auth.limit("google-ip", clientIp, config.rateLimit().googlePerIp());
+        byte[] bytes = new byte[32];
+        RANDOM.nextBytes(bytes);
+        String nonce = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        Instant now = Instant.now();
+        Instant expiresAt = now.plus(config.google().challengeTtl());
+        OAuthChallengeEntity challenge = challenges.save(
+                new OAuthChallengeEntity(RefreshTokenService.sha256(nonce), expiresAt, now));
+        return new GoogleChallengeResponse(challenge.getId(), nonce, expiresAt);
+    }
+
+    SignIn signIn(UUID challengeId, String idToken, String clientIp) {
+        auth.limit("google-ip", clientIp, config.rateLimit().googlePerIp());
+        GoogleIdentity identity = verifier.verify(idToken).orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED,
+                "GOOGLE_TOKEN_INVALID", "The Google sign-in could not be verified. Try again."));
+        if (identity.nonce() == null || identity.nonce().isBlank()) {
+            throw challengeInvalid();
+        }
+        String nonceHash = RefreshTokenService.sha256(identity.nonce());
+        try {
+            return link(challengeId, nonceHash, identity);
+        } catch (DataIntegrityViolationException concurrentSignUp) {
+            // Another request created or linked the same account first: the second pass finds it.
+            return link(challengeId, nonceHash, identity);
+        }
+    }
+
+    private SignIn link(UUID challengeId, String nonceHash, GoogleIdentity identity) {
+        Optional<SignIn> result = transaction.execute(status -> {
+            Instant now = Instant.now();
+            if (challenges.consume(challengeId, nonceHash, now) == 0) {
+                return Optional.<SignIn>empty();
+            }
+            Optional<UserEntity> bySub = users.findByGoogleSub(identity.subject());
+            if (bySub.isPresent()) {
+                return Optional.of(new SignIn(false, auth.issueTokens(bySub.get())));
+            }
+            Optional<UserEntity> byEmail = users.findByEmail(identity.email());
+            if (byEmail.isPresent()) {
+                UserEntity user = byEmail.get();
+                if (user.getGoogleSub() != null) {
+                    throw new ApiException(HttpStatus.CONFLICT, "GOOGLE_ACCOUNT_CONFLICT",
+                            "This email is already linked to another Google account.");
+                }
+                if (user.linkGoogle(identity.subject(), now)) {
+                    int revoked = refreshTokens.revokeAllForUser(user.getId(), "GOOGLE_TAKEOVER");
+                    log.warn("google_takeover user={} unverifiedPasswordRemoved=true sessionsRevoked={}", user.getId(), revoked);
+                }
+                users.saveAndFlush(user);
+                return Optional.of(new SignIn(false, auth.issueTokens(user)));
+            }
+            UserEntity created = users.saveAndFlush(UserEntity.withGoogle(identity.email(), identity.subject(),
+                    displayName(identity), config.initialBalanceMinor(), now));
+            return Optional.of(new SignIn(true, auth.issueTokens(created)));
+        });
+        return result.orElseThrow(GoogleSignInService::challengeInvalid);
+    }
+
+    /** The Google profile name if it is an acceptable display name, else the part before {@code @}. */
+    static String displayName(GoogleIdentity identity) {
+        return DisplayNames.normalize(identity.name())
+                .or(() -> DisplayNames.normalize(identity.email().substring(0, identity.email().indexOf('@'))))
+                .orElse("Người dùng");
+    }
+
+    private static ApiException challengeInvalid() {
+        return new ApiException(HttpStatus.UNAUTHORIZED, "GOOGLE_CHALLENGE_INVALID",
+                "The sign-in request expired or was already used. Start again.");
+    }
+}

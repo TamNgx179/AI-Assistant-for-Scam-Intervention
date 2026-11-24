@@ -26,7 +26,8 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 @EnableMethodSecurity
 public class SecurityConfig implements WebMvcConfigurer {
 
-    static final String[] PUBLIC_POST = {"/v1/auth/register", "/v1/auth/login", "/v1/auth/refresh"};
+    static final String[] PUBLIC_POST = {"/v1/auth/register", "/v1/auth/login", "/v1/auth/refresh",
+            "/v1/auth/password/otp", "/v1/auth/password/reset", "/v1/auth/google/start", "/v1/auth/google"};
 
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, JwtDecoder jwtDecoder) throws Exception {

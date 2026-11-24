@@ -14,9 +14,9 @@ import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Component;
 
 /**
- * Locks a phone number after N consecutive failed logins. Kept in Redis keyed by a hash of the
- * number, so numbers without an account are counted and locked exactly like real ones and the
- * lock cannot be used to discover which numbers are registered. Redis down: no lock (rule 16).
+ * Locks an email after N consecutive failed logins. Kept in Redis keyed by a hash of the
+ * address, so emails without an account are counted and locked exactly like real ones and the
+ * lock cannot be used to discover which emails are registered. Redis down: no lock (rule 16).
  */
 @Component
 class LoginLockout {
@@ -43,10 +43,10 @@ class LoginLockout {
         this.config = properties.auth().lockout();
     }
 
-    /** Remaining lock time for this number, empty when it may try to log in. */
-    Optional<Duration> lockedFor(String phoneKey) {
+    /** Remaining lock time for this email, empty when it may try to log in. */
+    Optional<Duration> lockedFor(String emailKey) {
         try {
-            Long ttl = redis.getExpire(lockKey(phoneKey), java.util.concurrent.TimeUnit.MILLISECONDS);
+            Long ttl = redis.getExpire(lockKey(emailKey), java.util.concurrent.TimeUnit.MILLISECONDS);
             return ttl != null && ttl > 0 ? Optional.of(Duration.ofMillis(ttl)) : Optional.empty();
         } catch (DataAccessException e) {
             degraded(e);
@@ -54,9 +54,9 @@ class LoginLockout {
         }
     }
 
-    void recordFailure(String phoneKey) {
+    void recordFailure(String emailKey) {
         try {
-            redis.execute(RECORD_FAILURE, List.of(failuresKey(phoneKey), lockKey(phoneKey)),
+            redis.execute(RECORD_FAILURE, List.of(failuresKey(emailKey), lockKey(emailKey)),
                     Integer.toString(config.maxFailures()), Long.toString(config.duration().toMillis()));
         } catch (DataAccessException e) {
             degraded(e);
@@ -64,20 +64,29 @@ class LoginLockout {
     }
 
     /** A successful login resets the consecutive-failure count. */
-    void clear(String phoneKey) {
+    void clear(String emailKey) {
         try {
-            redis.delete(failuresKey(phoneKey));
+            redis.delete(failuresKey(emailKey));
         } catch (DataAccessException e) {
             degraded(e);
         }
     }
 
-    private static String failuresKey(String phoneKey) {
-        return "login:fail:" + RedisRateLimiter.hash(phoneKey);
+    /** A password reset proves ownership: drop both the failure count and any lock. */
+    void unlock(String emailKey) {
+        try {
+            redis.delete(List.of(failuresKey(emailKey), lockKey(emailKey)));
+        } catch (DataAccessException e) {
+            degraded(e);
+        }
     }
 
-    private static String lockKey(String phoneKey) {
-        return "login:lock:" + RedisRateLimiter.hash(phoneKey);
+    private static String failuresKey(String emailKey) {
+        return "login:fail:" + RedisRateLimiter.hash(emailKey);
+    }
+
+    private static String lockKey(String emailKey) {
+        return "login:lock:" + RedisRateLimiter.hash(emailKey);
     }
 
     private static void degraded(DataAccessException e) {

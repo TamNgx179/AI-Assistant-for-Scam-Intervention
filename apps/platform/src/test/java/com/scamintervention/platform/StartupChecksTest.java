@@ -62,9 +62,52 @@ class StartupChecksTest {
         assertThatCode(() -> StartupChecks.check(environment)).doesNotThrowAnyException();
     }
 
+    // ---- P4c EC-14 ----
+
+    @Test
+    void apiWithoutGoogleWebClientIdDoesNotStart() {
+        MockEnvironment environment = environment("api", "pg", "redis", "rabbit");
+        environment.setProperty("app.auth.google.web-client-id", "");
+
+        assertThatThrownBy(() -> StartupChecks.check(environment)).hasMessageContaining("GOOGLE_WEB_CLIENT_ID");
+    }
+
+    @Test
+    void unknownMailProviderDoesNotStart() {
+        MockEnvironment environment = environment("api", "pg", "redis", "rabbit");
+        environment.setProperty("app.mail.provider", "smtp");
+
+        assertThatThrownBy(() -> StartupChecks.check(environment)).hasMessageContaining("MAIL_PROVIDER");
+    }
+
+    @Test
+    void brevoNeedsBothApiKeyAndSender() {
+        MockEnvironment environment = environment("api", "pg", "redis", "rabbit");
+        environment.setProperty("app.mail.provider", "brevo");
+
+        assertThatThrownBy(() -> StartupChecks.check(environment))
+                .hasMessageContaining("BREVO_API_KEY")
+                .hasMessageContaining("MAIL_FROM");
+
+        environment.setProperty("app.mail.brevo-api-key", "configured");
+        environment.setProperty("app.mail.from", "sender@example.com");
+        assertThatCode(() -> StartupChecks.check(environment)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void workerNeedsNeitherGoogleNorMail() {
+        MockEnvironment environment = environment("worker", "pg", "redis", "rabbit");
+        environment.setProperty("app.auth.google.web-client-id", "");
+        environment.setProperty("app.mail.provider", "");
+
+        assertThatCode(() -> StartupChecks.check(environment)).doesNotThrowAnyException();
+    }
+
     private static MockEnvironment environment(String role, String pg, String redis, String rabbit) {
         MockEnvironment environment = new MockEnvironment();
         environment.setProperty("app.auth.jwt-secret", java.util.Base64.getEncoder().encodeToString(new byte[48]));
+        environment.setProperty("app.auth.google.web-client-id", "web.apps.googleusercontent.com");
+        environment.setProperty("app.mail.provider", "log");
         if (role != null) {
             environment.setActiveProfiles(role);
         }

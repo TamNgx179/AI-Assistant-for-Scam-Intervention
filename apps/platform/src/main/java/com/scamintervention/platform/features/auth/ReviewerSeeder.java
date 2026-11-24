@@ -1,8 +1,6 @@
 package com.scamintervention.platform.features.auth;
 
 import java.time.Instant;
-import java.util.UUID;
-
 import com.scamintervention.platform.common.security.Role;
 import com.scamintervention.platform.config.AppProperties;
 import com.scamintervention.platform.features.auth.schema.UserRepository;
@@ -17,7 +15,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The only way a REVIEWER exists: on api startup, REVIEWER_PHONE + REVIEWER_PASSWORD create that
+ * The only way a REVIEWER exists: on api startup, REVIEWER_EMAIL + REVIEWER_PASSWORD create that
  * account (or reset its password and role). Kept out of migrations so no password hash lives in
  * git. Both unset: nothing happens. Invalid values stop startup.
  */
@@ -41,20 +39,25 @@ class ReviewerSeeder implements ApplicationRunner {
     @Transactional
     public void run(ApplicationArguments args) {
         if (!reviewer.configured()) {
-            log.info("Reviewer seed skipped: REVIEWER_PHONE / REVIEWER_PASSWORD not set");
+            log.info("Reviewer seed skipped: REVIEWER_EMAIL / REVIEWER_PASSWORD not set");
             return;
         }
-        String phone = PhoneNumbers.normalize(reviewer.phone())
-                .orElseThrow(() -> new IllegalStateException("REVIEWER_PHONE is not a valid Vietnamese mobile number"));
+        String email = EmailAddresses.normalize(reviewer.email())
+                .orElseThrow(() -> new IllegalStateException("REVIEWER_EMAIL is not a valid email address"));
         PasswordPolicy.violation(reviewer.password()).ifPresent(code -> {
             throw new IllegalStateException("REVIEWER_PASSWORD does not meet the password policy: " + code);
         });
         Instant now = Instant.now();
         String hash = passwords.encode(reviewer.password());
-        users.findByPhoneE164(phone).ifPresentOrElse(existing -> {
+        users.findByEmail(email).ifPresentOrElse(existing -> {
             existing.changePassword(hash, now);
             existing.changeRole(Role.REVIEWER, now);
-        }, () -> users.save(new UserEntity(UUID.randomUUID(), phone, hash, "Reviewer", Role.REVIEWER, 0, now)));
-        log.info("Reviewer account seeded ({})", PhoneNumbers.mask(phone));
+            existing.markEmailVerified(now);
+        }, () -> {
+            UserEntity created = UserEntity.withPassword(email, hash, "Reviewer", Role.REVIEWER, 0, now);
+            created.markEmailVerified(now);
+            users.save(created);
+        });
+        log.info("Reviewer account seeded ({})", EmailAddresses.mask(email));
     }
 }

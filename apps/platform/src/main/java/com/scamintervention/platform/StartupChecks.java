@@ -12,7 +12,8 @@ import org.springframework.core.env.ConfigurableEnvironment;
 
 /**
  * Fails startup before any bean is created when the process role is missing or ambiguous, or
- * a required password is missing or blank, or the JWT secret is missing or too short.
+ * a required password is missing or blank, the JWT secret is weak, or (api role) Google or mail
+ * settings are missing.
  *
  * <p>Spring's property binding leaves an unresolvable {@code ${POSTGRES_PASSWORD}} as literal
  * text, so without this check the app would try to log in with that text and fail later with an
@@ -35,7 +36,7 @@ final class StartupChecks implements ApplicationListener<ApplicationEnvironmentP
     }
 
     static void check(ConfigurableEnvironment environment) {
-        ProcessRole.from(environment);
+        ProcessRole role = ProcessRole.from(environment);
         List<String> missing = new ArrayList<>();
         REQUIRED_SECRETS.forEach((property, key) -> {
             if (isBlank(environment, property)) {
@@ -44,6 +45,23 @@ final class StartupChecks implements ApplicationListener<ApplicationEnvironmentP
         });
         if (!strongJwtSecret(environment)) {
             missing.add("JWT_SECRET (app.auth.jwt-secret, base64 of at least " + MIN_JWT_SECRET_BYTES + " random bytes)");
+        }
+        if (role == ProcessRole.API) {
+            if (isBlank(environment, "app.auth.google.web-client-id")) {
+                missing.add("GOOGLE_WEB_CLIENT_ID (app.auth.google.web-client-id, the Web OAuth client id)");
+            }
+            String provider = isBlank(environment, "app.mail.provider") ? "" : environment.getProperty("app.mail.provider").trim();
+            if (!provider.equals("log") && !provider.equals("brevo")) {
+                missing.add("MAIL_PROVIDER (app.mail.provider must be log or brevo)");
+            }
+            if (provider.equals("brevo")) {
+                if (isBlank(environment, "app.mail.brevo-api-key")) {
+                    missing.add("BREVO_API_KEY (app.mail.brevo-api-key)");
+                }
+                if (isBlank(environment, "app.mail.from")) {
+                    missing.add("MAIL_FROM (app.mail.from, a sender address verified in Brevo)");
+                }
+            }
         }
         if (!missing.isEmpty()) {
             throw new IllegalStateException("Missing required settings: " + String.join(", ", missing)

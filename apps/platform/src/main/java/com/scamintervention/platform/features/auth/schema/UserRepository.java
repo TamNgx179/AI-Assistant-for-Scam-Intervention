@@ -7,7 +7,10 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface UserRepository extends JpaRepository<UserEntity, UUID> {
 
-    Optional<UserEntity> findByPhoneE164(String phoneE164);
+    /** {@code email} must already be normalised (see EmailAddresses). */
+    Optional<UserEntity> findByEmail(String email);
 
-    boolean existsByPhoneE164(String phoneE164);
+    boolean existsByEmail(String email);
+
+    Optional<UserEntity> findByGoogleSub(String googleSub);
 }

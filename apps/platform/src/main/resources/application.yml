@@ -76,9 +76,31 @@ app:
     rate-limit:
       window: 1m
       register-per-ip: 5
-      login-per-phone: 5
+      login-per-email: 5
       login-per-ip: 20
       refresh-per-user: 30
+      otp-per-ip: 5
+      otp-per-email: 3
+      otp-email-window: 10m
+      reset-per-ip: 5
+      google-per-ip: 20
     reviewer:
-      phone: ${REVIEWER_PHONE:}
+      email: ${REVIEWER_EMAIL:}
       password: ${REVIEWER_PASSWORD:}
+    otp:
+      ttl: 10m
+      max-attempts: 5
+      resend-cooldown: 60s
+      max-per-day: 10
+    # Google sign-in: ID tokens are verified with Google's public keys; client ids are not secrets.
+    google:
+      web-client-id: ${GOOGLE_WEB_CLIENT_ID:}
+      allowed-client-ids: ${GOOGLE_ALLOWED_CLIENT_IDS:}
+      jwk-set-uri: https://www.googleapis.com/oauth2/v3/certs
+      challenge-ttl: 5m
+  # Outgoing mail over HTTPS (no SMTP). provider: log (dev) | brevo.
+  mail:
+    provider: ${MAIL_PROVIDER:log}
+    from: ${MAIL_FROM:}
+    brevo-api-key: ${BREVO_API_KEY:}
+    brevo-base-url: https://api.brevo.com

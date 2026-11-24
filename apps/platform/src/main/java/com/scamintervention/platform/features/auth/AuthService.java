@@ -12,12 +12,14 @@ import com.scamintervention.platform.common.security.Role;
 import com.scamintervention.platform.common.web.ApiException;
 import com.scamintervention.platform.config.AppProperties;
 import com.scamintervention.platform.features.auth.dto.LoginRequest;
+import com.scamintervention.platform.features.auth.dto.PasswordResetRequest;
 import com.scamintervention.platform.features.auth.dto.RegisterRequest;
 import com.scamintervention.platform.features.auth.dto.TokenResponse;
 import com.scamintervention.platform.features.auth.schema.UserEntity;
 import com.scamintervention.platform.features.auth.schema.UserRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.annotation.Profile;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -25,30 +27,34 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Phone + password authentication. Login answers the same way, in about the same time, for an
- * unknown number and a wrong password, so it never tells which numbers have an account.
+ * Email + password authentication and the forgotten-password flow. Login answers the same way, in
+ * about the same time, for an unknown email, a wrong password and a Google-only account, so it
+ * never tells which emails have an account.
  */
 @Service
+@Profile("api")
 public class AuthService {
 
     private static final Logger log = LoggerFactory.getLogger(AuthService.class);
 
     private final UserRepository users;
     private final RefreshTokenService refreshTokens;
+    private final PasswordResetService passwordReset;
     private final JwtService jwt;
     private final PasswordEncoder passwords;
     private final RedisRateLimiter rateLimiter;
     private final LoginLockout lockout;
     private final TransactionTemplate transaction;
     private final AppProperties.Auth config;
-    /** Hash checked when the number is unknown, so both paths spend one BCrypt comparison. */
+    /** Hash checked when there is no password to compare, so every path spends one BCrypt comparison. */
     private final String dummyHash;
 
-    AuthService(UserRepository users, RefreshTokenService refreshTokens, JwtService jwt, PasswordEncoder passwords,
-            RedisRateLimiter rateLimiter, LoginLockout lockout, TransactionTemplate transaction,
-            AppProperties properties) {
+    AuthService(UserRepository users, RefreshTokenService refreshTokens, PasswordResetService passwordReset,
+            JwtService jwt, PasswordEncoder passwords, RedisRateLimiter rateLimiter, LoginLockout lockout,
+            TransactionTemplate transaction, AppProperties properties) {
         this.users = users;
         this.refreshTokens = refreshTokens;
+        this.passwordReset = passwordReset;
         this.jwt = jwt;
         this.passwords = passwords;
         this.rateLimiter = rateLimiter;
@@ -61,49 +67,67 @@ public class AuthService {
     public TokenResponse register(RegisterRequest request, String clientIp) {
         limit("register-ip", clientIp, config.rateLimit().registerPerIp());
         // The DTO validators already accepted these values; normalising again cannot fail.
-        String phone = PhoneNumbers.normalize(request.phone()).orElseThrow();
+        String email = EmailAddresses.normalize(request.email()).orElseThrow();
         String displayName = DisplayNames.normalize(request.displayName()).orElseThrow();
-        if (users.existsByPhoneE164(phone)) {
-            throw phoneTaken();
+        if (users.existsByEmail(email)) {
+            throw emailTaken();
         }
         String hash = passwords.encode(request.password());
         try {
             return transaction.execute(status -> {
-                UserEntity user = users.saveAndFlush(new UserEntity(UUID.randomUUID(), phone, hash, displayName,
-                        Role.USER, config.initialBalanceMinor(), Instant.now()));
-                return tokens(user, refreshTokens.issueNewFamily(user.getId()));
+                UserEntity user = users.saveAndFlush(UserEntity.withPassword(email, hash, displayName, Role.USER,
+                        config.initialBalanceMinor(), Instant.now()));
+                return issueTokens(user);
             });
         } catch (DataIntegrityViolationException concurrentDuplicate) {
-            // Two sign-ups for the same number raced past the check; the unique index chose one.
-            throw phoneTaken();
+            // Two sign-ups for the same email raced past the check; the unique index chose one.
+            throw emailTaken();
         }
     }
 
     public TokenResponse login(LoginRequest request, String clientIp) {
-        String phoneKey = PhoneNumbers.normalize(request.phone()).orElse(request.phone().strip());
-        Optional<Duration> locked = lockout.lockedFor(phoneKey);
+        Optional<String> email = EmailAddresses.normalize(request.email());
+        String emailKey = email.orElse(request.email().strip().toLowerCase(java.util.Locale.ROOT));
+        Optional<Duration> locked = lockout.lockedFor(emailKey);
         if (locked.isPresent()) {
             throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "LOGIN_LOCKED",
-                    "Too many failed logins for this number. Try again later.", locked.get());
+                    "Too many failed logins for this email. Try again later.", locked.get());
         }
         limit("login-ip", clientIp, config.rateLimit().loginPerIp());
-        limit("login-phone", phoneKey, config.rateLimit().loginPerPhone());
+        limit("login-email", emailKey, config.rateLimit().loginPerEmail());
 
-        Optional<UserEntity> user = PhoneNumbers.normalize(request.phone()).flatMap(users::findByPhoneE164);
+        Optional<UserEntity> user = email.flatMap(users::findByEmail);
+        String storedHash = user.map(UserEntity::getPasswordHash).orElse(null);
         boolean comparable = request.password().getBytes(StandardCharsets.UTF_8).length <= PasswordPolicy.MAX_BYTES;
-        boolean matches = comparable
-                && user.isPresent()
-                && passwords.matches(request.password(), user.get().getPasswordHash());
+        boolean matches = comparable && storedHash != null && passwords.matches(request.password(), storedHash);
         if (!matches) {
-            if (user.isEmpty() || !comparable) {
+            if (storedHash == null || !comparable) {
                 passwords.matches("timing-equaliser", dummyHash);
             }
-            lockout.recordFailure(phoneKey);
-            throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "Phone number or password is incorrect.");
+            lockout.recordFailure(emailKey);
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "Email or password is incorrect.");
         }
-        lockout.clear(phoneKey);
+        lockout.clear(emailKey);
         UserEntity account = user.get();
-        return transaction.execute(status -> tokens(account, refreshTokens.issueNewFamily(account.getId())));
+        return transaction.execute(status -> issueTokens(account));
+    }
+
+    /** Always succeeds (202): the code is created and mailed in the background when the email has an account. */
+    public void requestPasswordOtp(String rawEmail, String clientIp) {
+        limit("otp-ip", clientIp, config.rateLimit().otpPerIp());
+        String email = EmailAddresses.normalize(rawEmail).orElseThrow();
+        rateLimiter.hit("otp-email", email, config.rateLimit().otpPerEmail(), config.rateLimit().otpEmailWindow())
+                .ifPresent(wait -> {
+                    log.info("rate_limited bucket=otp-email");
+                    throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMITED",
+                            "Too many requests. Try again later.", wait);
+                });
+        passwordReset.requestCode(email);
+    }
+
+    public void resetPassword(PasswordResetRequest request, String clientIp) {
+        limit("reset-ip", clientIp, config.rateLimit().resetPerIp());
+        passwordReset.reset(EmailAddresses.normalize(request.email()).orElseThrow(), request.otp(), request.newPassword());
     }
 
     public TokenResponse refresh(String refreshToken) {
@@ -126,14 +150,12 @@ public class AuthService {
         refreshTokens.revokeFamilyOf(refreshToken, userId);
     }
 
-    private TokenResponse tokens(UserEntity user, RefreshTokenService.Issued refresh) {
-        JwtService.IssuedAccessToken access = jwt.issue(user.getId(), user.getRole());
-        return new TokenResponse("Bearer", access.value(), access.expiresInSeconds(), refresh.value(),
-                refresh.expiresAt(), new TokenResponse.UserSummary(user.getId(), user.getDisplayName(),
-                        PhoneNumbers.mask(user.getPhoneE164()), user.getRole().name()));
+    /** A new session (token family) for {@code user}; call inside a transaction. */
+    TokenResponse issueTokens(UserEntity user) {
+        return tokens(user, refreshTokens.issueNewFamily(user.getId()));
     }
 
-    private void limit(String bucket, String subject, int perWindow) {
+    void limit(String bucket, String subject, int perWindow) {
         rateLimiter.hit(bucket, subject, perWindow, config.rateLimit().window()).ifPresent(wait -> {
             log.info("rate_limited bucket={}", bucket);
             throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMITED",
@@ -141,8 +163,15 @@ public class AuthService {
         });
     }
 
-    private static ApiException phoneTaken() {
-        return new ApiException(HttpStatus.CONFLICT, "PHONE_TAKEN", "This phone number is already registered.");
+    private TokenResponse tokens(UserEntity user, RefreshTokenService.Issued refresh) {
+        JwtService.IssuedAccessToken access = jwt.issue(user.getId(), user.getRole());
+        return new TokenResponse("Bearer", access.value(), access.expiresInSeconds(), refresh.value(),
+                refresh.expiresAt(), new TokenResponse.UserSummary(user.getId(), user.getDisplayName(),
+                        user.getEmail(), user.getEmailVerifiedAt() != null, user.getRole().name()));
+    }
+
+    private static ApiException emailTaken() {
+        return new ApiException(HttpStatus.CONFLICT, "EMAIL_TAKEN", "This email is already registered.");
     }
 
     private static ApiException invalidRefresh() {

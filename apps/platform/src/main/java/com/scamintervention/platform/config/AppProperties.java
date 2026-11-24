@@ -17,7 +17,7 @@ import org.springframework.validation.annotation.Validated;
  */
 @ConfigurationProperties("app")
 @Validated
-public record AppProperties(@Valid @NotNull Ai ai, @Valid @NotNull Auth auth) {
+public record AppProperties(@Valid @NotNull Ai ai, @Valid @NotNull Auth auth, @Valid @NotNull Mail mail) {
 
     /** Calls to ai-service (docs/architecture.md, "Bảo vệ đường quyết định"). */
     public record Ai(
@@ -51,8 +51,8 @@ public record AppProperties(@Valid @NotNull Ai ai, @Valid @NotNull Auth auth) {
     }
 
     /**
-     * Phone + password authentication (P4). {@code jwtSecret} is checked for presence and length
-     * by StartupChecks (env JWT_SECRET) before this binds; secrets are masked in toString.
+     * Email + password and Google authentication (P4c). {@code jwtSecret} is checked for presence
+     * and length by StartupChecks (env JWT_SECRET) before this binds; secrets are masked in toString.
      */
     public record Auth(
             String jwtSecret,
@@ -61,17 +61,20 @@ public record AppProperties(@Valid @NotNull Ai ai, @Valid @NotNull Auth auth) {
             @Min(0) long initialBalanceMinor,
             @Valid @NotNull Lockout lockout,
             @Valid @NotNull RateLimit rateLimit,
-            @Valid @NotNull Reviewer reviewer) {
+            @Valid @NotNull Reviewer reviewer,
+            @Valid @NotNull Otp otp,
+            @Valid @NotNull Google google) {
 
         @Override
         public String toString() {
             return "Auth[accessTokenTtl=" + accessTokenTtl + ", refreshTokenTtl=" + refreshTokenTtl
                     + ", initialBalanceMinor=" + initialBalanceMinor + ", lockout=" + lockout
-                    + ", rateLimit=" + rateLimit + ", jwtSecret=***, reviewer=" + reviewer + "]";
+                    + ", rateLimit=" + rateLimit + ", jwtSecret=***, reviewer=" + reviewer
+                    + ", otp=" + otp + ", google=" + google + "]";
         }
     }
 
-    /** Consecutive failed logins per phone number before it is locked, and for how long. */
+    /** Consecutive failed logins per email before it is locked, and for how long. */
     public record Lockout(@Min(1) int maxFailures, @NotNull @DurationMin(seconds = 1) Duration duration) {
     }
 
@@ -79,21 +82,58 @@ public record AppProperties(@Valid @NotNull Ai ai, @Valid @NotNull Auth auth) {
     public record RateLimit(
             @NotNull @DurationMin(seconds = 1) Duration window,
             @Min(1) int registerPerIp,
-            @Min(1) int loginPerPhone,
+            @Min(1) int loginPerEmail,
             @Min(1) int loginPerIp,
-            @Min(1) int refreshPerUser) {
+            @Min(1) int refreshPerUser,
+            @Min(1) int otpPerIp,
+            @Min(1) int otpPerEmail,
+            @NotNull @DurationMin(seconds = 1) Duration otpEmailWindow,
+            @Min(1) int resetPerIp,
+            @Min(1) int googlePerIp) {
+    }
+
+    /** Password-reset codes sent by email. */
+    public record Otp(
+            @NotNull @DurationMin(minutes = 1) Duration ttl,
+            @Min(1) int maxAttempts,
+            @NotNull Duration resendCooldown,
+            @Min(1) int maxPerDay) {
+    }
+
+    /**
+     * Google sign-in. {@code webClientId} (env GOOGLE_WEB_CLIENT_ID) is the ID token audience and is
+     * required for the api role (StartupChecks). {@code allowedClientIds} are the iOS/Android client
+     * ids accepted as {@code azp}. Client ids are not secrets.
+     */
+    public record Google(
+            String webClientId,
+            java.util.List<String> allowedClientIds,
+            @NotNull String jwkSetUri,
+            @NotNull @DurationMin(seconds = 30) Duration challengeTtl) {
     }
 
     /** Seeded REVIEWER account; both blank means no reviewer is created. */
-    public record Reviewer(String phone, String password) {
+    public record Reviewer(String email, String password) {
 
         public boolean configured() {
-            return phone != null && !phone.isBlank() && password != null && !password.isBlank();
+            return email != null && !email.isBlank() && password != null && !password.isBlank();
         }
 
         @Override
         public String toString() {
             return "Reviewer[configured=" + configured() + "]";
+        }
+    }
+
+    /**
+     * Outgoing mail. {@code provider} is {@code log} (development: mail written to the log) or
+     * {@code brevo} (HTTPS API, no SMTP). The Brevo key is a secret and is masked in toString.
+     */
+    public record Mail(@NotNull String provider, String from, String brevoApiKey, @NotNull String brevoBaseUrl) {
+
+        @Override
+        public String toString() {
+            return "Mail[provider=" + provider + ", brevoApiKey=***]";
         }
     }
 }

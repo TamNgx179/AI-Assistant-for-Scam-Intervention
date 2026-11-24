@@ -31,7 +31,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * P4 over real HTTP against PostgreSQL and Redis containers: register, login, refresh, logout,
+ * P4/P4c over real HTTP against PostgreSQL and Redis containers: register, login, refresh, logout,
  * validation, reuse detection, token tampering, reviewer seed. Rate limits are relaxed in this
  * context; they and the lockout timing are in AuthLimitsIT.
  */
@@ -54,8 +54,8 @@ class AuthFlowIT {
 
     @Test
     void registerCreatesAUserAndReturnsATokenPair() {
-        String local = newPhone();
-        HttpResponse<String> response = register(local, PASSWORD, "  Nguyễn Văn A  ");
+        String email = newEmail();
+        HttpResponse<String> response = register("  " + email.toUpperCase(java.util.Locale.ROOT) + " ", PASSWORD, "  Nguyễn Văn A  ");
 
         assertThat(response.statusCode()).isEqualTo(201);
         String body = response.body();
@@ -66,11 +66,14 @@ class AuthFlowIT {
                 .isBetween(Instant.now().plus(Duration.ofDays(30)).minusSeconds(60), Instant.now().plus(Duration.ofDays(30)).plusSeconds(60));
         assertThat(JsonPath.<String>read(body, "$.user.role")).isEqualTo("USER");
         assertThat(JsonPath.<String>read(body, "$.user.displayName")).isEqualTo("Nguyễn Văn A");
-        assertThat(JsonPath.<String>read(body, "$.user.phoneMasked")).isEqualTo(local.substring(0, 4) + "***" + local.substring(7));
+        assertThat(JsonPath.<String>read(body, "$.user.email")).isEqualTo(email);
+        assertThat(JsonPath.<Boolean>read(body, "$.user.emailVerified")).isFalse();
         assertThat(body).doesNotContain(PASSWORD).doesNotContain("password");
 
         Map<String, Object> row = jdbc.queryForMap(
-                "select phone_e164, role, balance_minor, password_hash from app_user where phone_e164 = ?", e164(local));
+                "select email, email_verified_at, google_sub, role, balance_minor, password_hash from app_user where email = ?", email);
+        assertThat(row.get("email_verified_at")).as("sign-up does not prove the address").isNull();
+        assertThat(row.get("google_sub")).isNull();
         assertThat(row.get("role")).isEqualTo("USER");
         assertThat(row.get("balance_minor")).isEqualTo(50_000_000L);
         assertThat((String) row.get("password_hash")).startsWith("$2a$10$").doesNotContain(PASSWORD);
@@ -83,37 +86,50 @@ class AuthFlowIT {
 
     @Test
     void roleAndBalanceInTheBodyAreIgnored() {
-        String local = newPhone();
-        HttpResponse<String> response = post("/v1/auth/register", "{\"phone\":\"" + local + "\",\"password\":\"" + PASSWORD
+        String email = newEmail();
+        HttpResponse<String> response = post("/v1/auth/register", "{\"email\":\"" + email + "\",\"password\":\"" + PASSWORD
                 + "\",\"displayName\":\"Hacker\",\"role\":\"REVIEWER\",\"balance\":999999999999,\"balanceMinor\":1}");
 
         assertThat(response.statusCode()).isEqualTo(201);
         assertThat(JsonPath.<String>read(response.body(), "$.user.role")).isEqualTo("USER");
-        assertThat(jdbc.queryForObject("select role from app_user where phone_e164 = ?", String.class, e164(local))).isEqualTo("USER");
-        assertThat(jdbc.queryForObject("select balance_minor from app_user where phone_e164 = ?", Long.class, e164(local)))
+        assertThat(jdbc.queryForObject("select role from app_user where email = ?", String.class, email)).isEqualTo("USER");
+        assertThat(jdbc.queryForObject("select balance_minor from app_user where email = ?", Long.class, email))
                 .isEqualTo(50_000_000L);
     }
 
-    // ---- EC-1 / EC-2 / EC-3 / EC-11 ----
+    // ---- P4c EC-1 / EC-2 ----
 
     @Test
-    void theSameNumberWrittenDifferentlyCannotRegisterTwice() {
-        String local = newPhone();
-        assertThat(register(local, PASSWORD, "A").statusCode()).isEqualTo(201);
+    void theSameEmailInAnotherCaseCannotRegisterTwice() {
+        String email = newEmail();
+        assertThat(register(email, PASSWORD, "A").statusCode()).isEqualTo(201);
 
-        HttpResponse<String> again = register("+84 " + local.substring(1, 4) + " " + local.substring(4), PASSWORD, "B");
+        HttpResponse<String> again = register(" " + email.toUpperCase(java.util.Locale.ROOT) + "  ", PASSWORD, "B");
 
-        assertProblem(again, 409, "PHONE_TAKEN");
+        assertProblem(again, 409, "EMAIL_TAKEN");
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"02438251234", "+14155552671", "091234567", "0912abc678", ""})
-    void invalidPhoneIsRejectedWithItsCode(String phone) {
-        HttpResponse<String> response = register(phone, PASSWORD, "A");
+    @ValueSource(strings = {"no-at-sign.example.com", "two@@example.com", "a@b@example.com", "user@localhost",
+        "user name@example.com", "user@exa mple.com", ".user@example.com", "user..x@example.com", "user@-example.com",
+        "user@example.c"})
+    void invalidEmailIsRejectedWithItsCode(String email) {
+        HttpResponse<String> response = register(email, PASSWORD, "A");
 
         assertProblem(response, 400, "VALIDATION_FAILED");
-        assertThat(JsonPath.<List<String>>read(response.body(), "$.errors[?(@.field=='phone')].code"))
-                .containsAnyOf("PHONE_INVALID", "REQUIRED");
+        assertThat(JsonPath.<List<String>>read(response.body(), "$.errors[?(@.field=='email')].code")).containsExactly("EMAIL_INVALID");
+    }
+
+    @Test
+    void tooLongEmailOrLocalPartIsInvalid() {
+        String longLocal = "a".repeat(65) + "@example.com";
+        String longTotal = "a".repeat(60) + "@" + "b".repeat(60) + "." + "c".repeat(60) + "." + "d".repeat(60) + "." + "e".repeat(10) + ".com";
+        assertThat(longTotal.length()).isGreaterThan(254);
+        for (String email : List.of(longLocal, longTotal)) {
+            HttpResponse<String> response = register(email, PASSWORD, "A");
+            assertThat(JsonPath.<List<String>>read(response.body(), "$.errors[?(@.field=='email')].code"))
+                    .containsExactly("EMAIL_INVALID");
+        }
     }
 
     @ParameterizedTest
@@ -124,7 +140,7 @@ class AuthFlowIT {
         "' abcdefg1'   | PASSWORD_INVALID_CHARACTERS"
     })
     void weakPasswordIsRejectedWithTheRuleItBreaksAndIsNeverEchoed(String password, String code) {
-        HttpResponse<String> response = register(newPhone(), password, "A");
+        HttpResponse<String> response = register(newEmail(), password, "A");
 
         assertProblem(response, 400, "VALIDATION_FAILED");
         assertThat(JsonPath.<List<String>>read(response.body(), "$.errors[?(@.field=='password')].code")).containsExactly(code);
@@ -134,7 +150,7 @@ class AuthFlowIT {
 
     @Test
     void vietnamesePasswordOverSeventyTwoBytesIsTooLong() {
-        HttpResponse<String> response = register(newPhone(), "ặ".repeat(30) + "1", "A");
+        HttpResponse<String> response = register(newEmail(), "ặ".repeat(30) + "1", "A");
 
         assertThat(JsonPath.<List<String>>read(response.body(), "$.errors[?(@.field=='password')].code"))
                 .containsExactly("PASSWORD_TOO_LONG");
@@ -142,7 +158,7 @@ class AuthFlowIT {
 
     @Test
     void badDisplayNameAndMissingFieldsAreReported() {
-        HttpResponse<String> response = post("/v1/auth/register", "{\"phone\":\"" + newPhone() + "\",\"displayName\":\"   \"}");
+        HttpResponse<String> response = post("/v1/auth/register", "{\"email\":\"" + newEmail() + "\",\"displayName\":\"   \"}");
 
         assertProblem(response, 400, "VALIDATION_FAILED");
         assertThat(JsonPath.<List<String>>read(response.body(), "$.errors[?(@.field=='displayName')].code"))
@@ -153,28 +169,27 @@ class AuthFlowIT {
 
     @Test
     void malformedJsonOrWrongTypesAreMalformedRequest() {
-        assertProblem(post("/v1/auth/register", "{\"phone\": \"0912"), 400, "MALFORMED_REQUEST");
-        assertProblem(post("/v1/auth/login", "{\"phone\":[1,2],\"password\":{}}"), 400, "MALFORMED_REQUEST");
+        assertProblem(post("/v1/auth/register", "{\"email\": \"a@b"), 400, "MALFORMED_REQUEST");
+        assertProblem(post("/v1/auth/login", "{\"email\":[1,2],\"password\":{}}"), 400, "MALFORMED_REQUEST");
         HttpResponse<String> response = post("/v1/auth/login", "not json at all");
         assertProblem(response, 400, "MALFORMED_REQUEST");
         assertThat(response.body()).doesNotContain("Exception").doesNotContain("at com.");
     }
 
-    // ---- EC-4 ----
+    // ---- concurrency ----
 
     @Test
-    void tenConcurrentSignUpsForOneNumberCreateExactlyOneAccount() throws Exception {
-        String local = newPhone();
-        String[] formats = {local, "+84" + local.substring(1), "84" + local.substring(1),
-            local.substring(0, 4) + " " + local.substring(4, 7) + " " + local.substring(7)};
+    void tenConcurrentSignUpsForOneEmailCreateExactlyOneAccount() throws Exception {
+        String email = newEmail();
+        String[] formats = {email, email.toUpperCase(java.util.Locale.ROOT), " " + email, email + " "};
         CountDownLatch start = new CountDownLatch(1);
         List<Future<Integer>> results = new ArrayList<>();
         try (ExecutorService pool = Executors.newFixedThreadPool(10)) {
             for (int i = 0; i < 10; i++) {
-                String phone = formats[i % formats.length];
+                String variant = formats[i % formats.length];
                 results.add(pool.submit(() -> {
                     start.await();
-                    return register(phone, PASSWORD, "Racer").statusCode();
+                    return register(variant, PASSWORD, "Racer").statusCode();
                 }));
             }
             start.countDown();
@@ -185,40 +200,40 @@ class AuthFlowIT {
             assertThat(Collections.frequency(statuses, 201)).isEqualTo(1);
             assertThat(Collections.frequency(statuses, 409)).isEqualTo(9);
         }
-        assertThat(jdbc.queryForObject("select count(*) from app_user where phone_e164 = ?", Integer.class, e164(local))).isOne();
+        assertThat(jdbc.queryForObject("select count(*) from app_user where email = ?", Integer.class, email)).isOne();
     }
 
     // ---- AC-2 / R-4 ----
 
     @Test
-    void loginWorksWithAnyFormatAndFailuresLookIdentical() {
-        String local = newPhone();
-        register(local, PASSWORD, "A");
+    void loginWorksInAnyCaseAndFailuresLookIdentical() {
+        String email = newEmail();
+        register(email, PASSWORD, "A");
 
-        HttpResponse<String> ok = post("/v1/auth/login", login("+84" + local.substring(1), PASSWORD));
+        HttpResponse<String> ok = post("/v1/auth/login", login(email.toUpperCase(java.util.Locale.ROOT), PASSWORD));
         assertThat(ok.statusCode()).isEqualTo(200);
         assertThat(JsonPath.<String>read(ok.body(), "$.accessToken")).isNotBlank();
 
-        HttpResponse<String> wrongPassword = post("/v1/auth/login", login(local, "wrong-pass-1"));
-        HttpResponse<String> unknownNumber = post("/v1/auth/login", login(newPhone(), PASSWORD));
-        HttpResponse<String> notAPhone = post("/v1/auth/login", login("hello", PASSWORD));
-        for (HttpResponse<String> failure : List.of(wrongPassword, unknownNumber, notAPhone)) {
+        HttpResponse<String> wrongPassword = post("/v1/auth/login", login(email, "wrong-pass-1"));
+        HttpResponse<String> unknownEmail = post("/v1/auth/login", login(newEmail(), PASSWORD));
+        HttpResponse<String> notAnEmail = post("/v1/auth/login", login("hello", PASSWORD));
+        for (HttpResponse<String> failure : List.of(wrongPassword, unknownEmail, notAnEmail)) {
             assertProblem(failure, 401, "INVALID_CREDENTIALS");
             assertThat(withoutVolatileFields(failure.body())).isEqualTo(withoutVolatileFields(wrongPassword.body()));
         }
     }
 
     @Test
-    void anUnknownNumberIsNotMeasurablyFasterThanAWrongPassword() {
-        String local = newPhone();
-        register(local, PASSWORD, "A");
+    void anUnknownEmailIsNotMeasurablyFasterThanAWrongPassword() {
+        String email = newEmail();
+        register(email, PASSWORD, "A");
         List<Long> wrong = new ArrayList<>();
         List<Long> unknown = new ArrayList<>();
         for (int i = 0; i < 4; i++) { // 4 < lockout threshold of 5
-            wrong.add(timeMillis(() -> post("/v1/auth/login", login(local, "wrong-pass-" + 1))));
-            unknown.add(timeMillis(() -> post("/v1/auth/login", login(newPhone(), PASSWORD))));
+            wrong.add(timeMillis(() -> post("/v1/auth/login", login(email, "wrong-pass-" + 1))));
+            unknown.add(timeMillis(() -> post("/v1/auth/login", login(newEmail(), PASSWORD))));
         }
-        // Without the dummy BCrypt an unknown number answers in a few ms versus ~50-100 ms.
+        // Without the dummy BCrypt an unknown email answers in a few ms versus ~50-100 ms.
         assertThat(median(unknown)).isGreaterThanOrEqualTo(median(wrong) / 2);
     }
 
@@ -226,7 +241,7 @@ class AuthFlowIT {
 
     @Test
     void refreshRotatesAndReuseRevokesTheWholeFamily() {
-        String first = JsonPath.read(register(newPhone(), PASSWORD, "A").body(), "$.refreshToken");
+        String first = JsonPath.read(register(newEmail(), PASSWORD, "A").body(), "$.refreshToken");
 
         HttpResponse<String> rotated = post("/v1/auth/refresh", refresh(first));
         assertThat(rotated.statusCode()).isEqualTo(200);
@@ -249,7 +264,7 @@ class AuthFlowIT {
 
     @Test
     void anExpiredRefreshTokenIsInvalid() {
-        String token = JsonPath.read(register(newPhone(), PASSWORD, "A").body(), "$.refreshToken");
+        String token = JsonPath.read(register(newEmail(), PASSWORD, "A").body(), "$.refreshToken");
         int updated = jdbc.update("update refresh_token set expires_at = now() - interval '1 second' where token_hash = ?",
                 sha256(token));
         assertThat(updated).isOne();
@@ -261,7 +276,7 @@ class AuthFlowIT {
 
     @Test
     void accessTokenOpensProtectedRoutesAndIdentifiesTheCaller() {
-        String body = register(newPhone(), PASSWORD, "A").body();
+        String body = register(newEmail(), PASSWORD, "A").body();
         String access = JsonPath.read(body, "$.accessToken");
         String userId = JsonPath.read(body, "$.user.id");
 
@@ -273,7 +288,7 @@ class AuthFlowIT {
 
     @Test
     void tamperedExpiredOrMissingTokensAreUnauthorized() {
-        String access = JsonPath.read(register(newPhone(), PASSWORD, "A").body(), "$.accessToken");
+        String access = JsonPath.read(register(newEmail(), PASSWORD, "A").body(), "$.accessToken");
         String[] parts = access.split("\\.");
         String tampered = parts[0] + "." + parts[1] + "." + (parts[2].charAt(0) == 'A' ? "B" : "A") + parts[2].substring(1);
         String noneAlg = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString("{\"alg\":\"none\"}".getBytes())
@@ -288,14 +303,14 @@ class AuthFlowIT {
 
     @Test
     void userTokenOnAReviewerRouteIsForbidden() {
-        String access = JsonPath.read(register(newPhone(), PASSWORD, "A").body(), "$.accessToken");
+        String access = JsonPath.read(register(newEmail(), PASSWORD, "A").body(), "$.accessToken");
 
         assertProblem(Http.send(Http.bearer(Http.get(port, "/test-probe/reviewer"), access)), 403, "FORBIDDEN");
     }
 
     @Test
     void logoutEndsTheSession() {
-        String body = register(newPhone(), PASSWORD, "A").body();
+        String body = register(newEmail(), PASSWORD, "A").body();
         String access = JsonPath.read(body, "$.accessToken");
         String refreshToken = JsonPath.read(body, "$.refreshToken");
 
@@ -311,8 +326,8 @@ class AuthFlowIT {
 
     @Test
     void logoutCannotRevokeAnotherUsersSession() {
-        String victimRefresh = JsonPath.read(register(newPhone(), PASSWORD, "Victim").body(), "$.refreshToken");
-        String attacker = JsonPath.read(register(newPhone(), PASSWORD, "Attacker").body(), "$.accessToken");
+        String victimRefresh = JsonPath.read(register(newEmail(), PASSWORD, "Victim").body(), "$.refreshToken");
+        String attacker = JsonPath.read(register(newEmail(), PASSWORD, "Attacker").body(), "$.accessToken");
 
         assertThat(Http.send(Http.authedPostJson(port, attacker, "/v1/auth/logout", refresh(victimRefresh))).statusCode())
                 .isEqualTo(204);
@@ -324,10 +339,11 @@ class AuthFlowIT {
     @Test
     void seededReviewerLogsInAsReviewer() {
         HttpResponse<String> response = post("/v1/auth/login",
-                login(TestProperties.REVIEWER_PHONE_VALUE, TestProperties.REVIEWER_PASSWORD_VALUE));
+                login(TestProperties.REVIEWER_EMAIL_VALUE, TestProperties.REVIEWER_PASSWORD_VALUE));
 
         assertThat(response.statusCode()).isEqualTo(200);
         assertThat(JsonPath.<String>read(response.body(), "$.user.role")).isEqualTo("REVIEWER");
+        assertThat(JsonPath.<Boolean>read(response.body(), "$.user.emailVerified")).isTrue();
         String access = JsonPath.read(response.body(), "$.accessToken");
         assertThat(jwt.decoder().decode(access).getClaimAsString("role")).isEqualTo("REVIEWER");
         assertThat(Http.send(Http.bearer(Http.get(port, "/test-probe/reviewer"), access)).statusCode()).isEqualTo(200);
@@ -337,27 +353,40 @@ class AuthFlowIT {
 
     @Test
     void databaseConstraintsRejectWhatTheCodeShouldNeverWrite() {
-        assertThatThrownBy(() -> jdbc.update("insert into app_user values (?, '0912345678', 'x', 'A', 'USER', 0, now(), now(), 0)",
-                UUID.randomUUID())).isInstanceOf(DataIntegrityViolationException.class);
-        assertThatThrownBy(() -> jdbc.update("insert into app_user values (?, '+84900000001', 'x', 'A', 'ADMIN', 0, now(), now(), 0)",
-                UUID.randomUUID())).isInstanceOf(DataIntegrityViolationException.class);
-        assertThatThrownBy(() -> jdbc.update("insert into app_user values (?, '+84900000002', 'x', 'A', 'USER', -1, now(), now(), 0)",
-                UUID.randomUUID())).isInstanceOf(DataIntegrityViolationException.class);
+        String insert = "insert into app_user (id, email, password_hash, google_sub, display_name, role, balance_minor,"
+                + " created_at, updated_at, version) values (?, ?, ?, ?, 'A', ?, ?, now(), now(), 0)";
+        // upper case, not an address, no credential at all, unknown role, negative balance
+        Object[][] bad = {
+            {"Upper@Example.com", "x", null, "USER", 0L},
+            {"not-an-email", "x", null, "USER", 0L},
+            {newEmail(), null, null, "USER", 0L},
+            {newEmail(), "x", null, "ADMIN", 0L},
+            {newEmail(), "x", null, "USER", -1L}
+        };
+        for (Object[] row : bad) {
+            assertThatThrownBy(() -> jdbc.update(insert, UUID.randomUUID(), row[0], row[1], row[2], row[3], row[4]))
+                    .as("row %s", java.util.Arrays.toString(row))
+                    .isInstanceOf(DataIntegrityViolationException.class);
+        }
+        String taken = newEmail();
+        jdbc.update(insert, UUID.randomUUID(), taken, "x", null, "USER", 0L);
+        assertThatThrownBy(() -> jdbc.update(insert, UUID.randomUUID(), taken, "x", null, "USER", 0L))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        String sub = "google-sub-" + UUID.randomUUID();
+        jdbc.update(insert, UUID.randomUUID(), newEmail(), null, sub, "USER", 0L);
+        assertThatThrownBy(() -> jdbc.update(insert, UUID.randomUUID(), newEmail(), null, sub, "USER", 0L))
+                .isInstanceOf(DataIntegrityViolationException.class);
     }
 
     // ---- helpers ----
 
-    /** A fresh, valid Vietnamese mobile number (090 + 7 digits) unique within the run. */
-    static String newPhone() {
-        return "090" + String.format("%07d", SEQUENCE.incrementAndGet() % 10_000_000);
+    /** A fresh, valid, normalised email unique within the run. */
+    static String newEmail() {
+        return "user" + SEQUENCE.incrementAndGet() + "-" + UUID.randomUUID().toString().substring(0, 8) + "@example.com";
     }
 
-    private static String e164(String local) {
-        return "+84" + local.substring(1);
-    }
-
-    private HttpResponse<String> register(String phone, String password, String name) {
-        return post("/v1/auth/register", "{\"phone\":\"" + phone + "\",\"password\":\"" + password
+    private HttpResponse<String> register(String email, String password, String name) {
+        return post("/v1/auth/register", "{\"email\":\"" + email + "\",\"password\":\"" + password
                 + "\",\"displayName\":\"" + name + "\"}");
     }
 
@@ -365,11 +394,11 @@ class AuthFlowIT {
         return Http.send(Http.postJson(port, path, json));
     }
 
-    private static String login(String phone, String password) {
-        return "{\"phone\":\"" + phone + "\",\"password\":\"" + password + "\"}";
+    static String login(String email, String password) {
+        return "{\"email\":\"" + email + "\",\"password\":\"" + password + "\"}";
     }
 
-    private static String refresh(String token) {
+    static String refresh(String token) {
         return "{\"refreshToken\":\"" + token + "\"}";
     }
 

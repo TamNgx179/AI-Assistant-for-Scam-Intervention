@@ -7,6 +7,7 @@ Detects unusual checkout behavior that may signal scam pressure and triggers an 
 - [Kiến trúc](docs/architecture.md)
 - [Đặc tả yêu cầu platform](docs/spec.md)
 - [Ghi chú cho đội AI-service](docs/ai-service-handoff.md)
+- [Cài thông báo đẩy và đăng nhập Google cho app (Android / iOS)](docs/mobile-setup.md)
 
 ![Kiến trúc tổng quan](docs/images/kien-truc-tong-quan.png)
 
@@ -62,16 +63,22 @@ Chỉ `api` chạy migration Flyway. Chạy JAR từ thư mục khác thì trỏ
 
 ## Đăng nhập (API)
 
-Đăng ký / đăng nhập bằng số di động Việt Nam + mật khẩu (≥ 8 ký tự, có chữ và số). Trước khi chạy platform, thêm `JWT_SECRET` vào `.env` (xem cách tạo trong `.env.example`).
+Đăng ký / đăng nhập bằng email + mật khẩu (≥ 8 ký tự, có chữ và số), hoặc bằng Google. Quên mật khẩu thì nhận mã OTP 6 số qua email. Trước khi chạy `api`, điền trong `.env`: `JWT_SECRET`, `GOOGLE_WEB_CLIENT_ID`, `GOOGLE_ALLOWED_CLIENT_IDS`, `MAIL_PROVIDER` (và với `brevo`: `BREVO_API_KEY`, `MAIL_FROM`). Thiếu biến nào thì `api` không khởi động và báo tên biến. Xem `.env.example`.
 
 | Route | Body | Kết quả |
 | --- | --- | --- |
-| `POST /v1/auth/register` | `phone`, `password`, `displayName` | 201 + cặp token |
-| `POST /v1/auth/login` | `phone`, `password` | 200 + cặp token |
+| `POST /v1/auth/register` | `email`, `password`, `displayName` | 201 + cặp token (email chưa xác minh) |
+| `POST /v1/auth/login` | `email`, `password` | 200 + cặp token |
+| `POST /v1/auth/password/otp` | `email` | luôn 202; chỉ email có tài khoản mới nhận mã |
+| `POST /v1/auth/password/reset` | `email`, `otp`, `newPassword` | 204; đăng xuất mọi thiết bị |
+| `POST /v1/auth/google/start` | — | `challengeId`, `nonce` (dùng một lần, 5 phút) |
+| `POST /v1/auth/google` | `challengeId`, `idToken` | 201 tạo tài khoản / 200 đăng nhập |
 | `POST /v1/auth/refresh` | `refreshToken` | 200 + cặp token mới (token cũ hết dùng) |
 | `POST /v1/auth/logout` | `refreshToken` (kèm `Authorization: Bearer`) | 204 |
 
-Access token sống 15 phút; refresh token 30 ngày, mỗi lần refresh được làm mới nên người dùng còn mở app thì không phải đăng nhập lại. App lưu refresh token bằng `expo-secure-store` (Keychain / Keystore), access token chỉ giữ trong RAM, và chỉ gọi refresh một luồng. Dùng lại refresh token cũ sẽ thu hồi cả phiên. Sai mật khẩu 5 lần khoá số đó 15 phút.
+Mã OTP sống 10 phút, sai 5 lần thì huỷ, gửi lại sau 60 giây, tối đa 10 mã / ngày. Mail đi qua API HTTPS của Brevo nên không cần cổng SMTP hay tên miền riêng; thư có thể vào mục Spam vì người gửi là địa chỉ Gmail đã xác minh. Đăng nhập Google bằng email trùng một tài khoản chưa xác minh sẽ gỡ mật khẩu cũ của tài khoản đó (có thể do người khác đặt) và thu hồi mọi phiên cũ.
+
+Access token sống 15 phút; refresh token 30 ngày, mỗi lần refresh được làm mới nên người dùng còn mở app thì không phải đăng nhập lại. App lưu refresh token bằng `expo-secure-store` (Keychain / Keystore), access token chỉ giữ trong RAM, và chỉ gọi refresh một luồng. Dùng lại refresh token cũ sẽ thu hồi cả phiên. Sai mật khẩu 5 lần khoá email đó 15 phút.
 
 ## Chạy stub AI
 

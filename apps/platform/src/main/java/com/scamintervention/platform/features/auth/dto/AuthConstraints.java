@@ -13,7 +13,7 @@ import jakarta.validation.Payload;
 
 import com.scamintervention.platform.features.auth.DisplayNames;
 import com.scamintervention.platform.features.auth.PasswordPolicy;
-import com.scamintervention.platform.features.auth.PhoneNumbers;
+import com.scamintervention.platform.features.auth.EmailAddresses;
 
 /**
  * Bean Validation constraints for the auth DTOs. Each message is the stable error code the API
@@ -26,11 +26,11 @@ public final class AuthConstraints {
     }
 
     @Documented
-    @Constraint(validatedBy = VietnamMobileValidator.class)
+    @Constraint(validatedBy = EmailValidator.class)
     @Target({ElementType.FIELD, ElementType.RECORD_COMPONENT, ElementType.PARAMETER})
     @Retention(RetentionPolicy.RUNTIME)
-    public @interface VietnamMobile {
-        String message() default "PHONE_INVALID";
+    public @interface Email {
+        String message() default "EMAIL_INVALID";
 
         Class<?>[] groups() default {};
 
@@ -50,6 +50,18 @@ public final class AuthConstraints {
     }
 
     @Documented
+    @Constraint(validatedBy = OtpCodeValidator.class)
+    @Target({ElementType.FIELD, ElementType.RECORD_COMPONENT, ElementType.PARAMETER})
+    @Retention(RetentionPolicy.RUNTIME)
+    public @interface OtpCode {
+        String message() default "OTP_INVALID";
+
+        Class<?>[] groups() default {};
+
+        Class<? extends Payload>[] payload() default {};
+    }
+
+    @Documented
     @Constraint(validatedBy = DisplayNameValidator.class)
     @Target({ElementType.FIELD, ElementType.RECORD_COMPONENT, ElementType.PARAMETER})
     @Retention(RetentionPolicy.RUNTIME)
@@ -61,10 +73,10 @@ public final class AuthConstraints {
         Class<? extends Payload>[] payload() default {};
     }
 
-    public static final class VietnamMobileValidator implements ConstraintValidator<VietnamMobile, String> {
+    public static final class EmailValidator implements ConstraintValidator<Email, String> {
         @Override
         public boolean isValid(String value, ConstraintValidatorContext context) {
-            return value == null || PhoneNumbers.normalize(value).isPresent();
+            return value == null || EmailAddresses.normalize(value).isPresent();
         }
     }
 
@@ -87,6 +99,14 @@ public final class AuthConstraints {
         @Override
         public boolean isValid(String value, ConstraintValidatorContext context) {
             return value == null || DisplayNames.normalize(value).isPresent();
+        }
+    }
+
+    /** Exactly six ASCII digits. */
+    public static final class OtpCodeValidator implements ConstraintValidator<OtpCode, String> {
+        @Override
+        public boolean isValid(String value, ConstraintValidatorContext context) {
+            return value == null || value.matches("[0-9]{6}");
         }
     }
 }

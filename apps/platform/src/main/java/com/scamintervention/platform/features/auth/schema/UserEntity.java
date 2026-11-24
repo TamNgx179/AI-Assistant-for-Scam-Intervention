@@ -21,11 +21,20 @@ public class UserEntity {
     @Id
     private UUID id;
 
-    @Column(name = "phone_e164", nullable = false, updatable = false, length = 16)
-    private String phoneE164;
+    /** Normalised (trimmed, lower case) address; unique. */
+    @Column(nullable = false, updatable = false, length = 254)
+    private String email;
 
-    @Column(name = "password_hash", nullable = false, length = 100)
+    /** When the owner proved this address (reset OTP, Google, seed); null until then. */
+    @Column(name = "email_verified_at")
+    private Instant emailVerifiedAt;
+
+    /** BCrypt hash; null for an account that only signs in with Google. */
+    @Column(name = "password_hash", length = 100)
     private String passwordHash;
+
+    @Column(name = "google_sub", length = 255)
+    private String googleSub;
 
     @Column(name = "display_name", nullable = false, length = 80)
     private String displayName;
@@ -49,11 +58,25 @@ public class UserEntity {
     protected UserEntity() {
     }
 
-    public UserEntity(UUID id, String phoneE164, String passwordHash, String displayName, Role role,
+    /** An account created with a password (email not yet proven). */
+    public static UserEntity withPassword(String email, String passwordHash, String displayName, Role role,
             long balanceMinor, Instant now) {
-        this.id = id;
-        this.phoneE164 = phoneE164;
-        this.passwordHash = passwordHash;
+        UserEntity user = new UserEntity(email, displayName, role, balanceMinor, now);
+        user.passwordHash = passwordHash;
+        return user;
+    }
+
+    /** An account created by Google sign-in: no password, email proven by Google. */
+    public static UserEntity withGoogle(String email, String googleSub, String displayName, long balanceMinor, Instant now) {
+        UserEntity user = new UserEntity(email, displayName, Role.USER, balanceMinor, now);
+        user.googleSub = googleSub;
+        user.emailVerifiedAt = now;
+        return user;
+    }
+
+    private UserEntity(String email, String displayName, Role role, long balanceMinor, Instant now) {
+        this.id = UUID.randomUUID();
+        this.email = email;
         this.displayName = displayName;
         this.role = role;
         this.balanceMinor = balanceMinor;
@@ -71,16 +94,48 @@ public class UserEntity {
         this.updatedAt = now;
     }
 
+    public void markEmailVerified(Instant now) {
+        if (emailVerifiedAt == null) {
+            this.emailVerifiedAt = now;
+            this.updatedAt = now;
+        }
+    }
+
+    /**
+     * Links a Google account. When the email was never proven, the existing password may have been
+     * set by someone else, so it is removed: Google has just proven who owns the address.
+     *
+     * @return true when an unproven password was removed (caller must also end every session)
+     */
+    public boolean linkGoogle(String sub, Instant now) {
+        boolean takeOver = emailVerifiedAt == null && passwordHash != null;
+        if (takeOver) {
+            this.passwordHash = null;
+        }
+        this.googleSub = sub;
+        this.emailVerifiedAt = emailVerifiedAt == null ? now : emailVerifiedAt;
+        this.updatedAt = now;
+        return takeOver;
+    }
+
     public UUID getId() {
         return id;
     }
 
-    public String getPhoneE164() {
-        return phoneE164;
+    public String getEmail() {
+        return email;
+    }
+
+    public Instant getEmailVerifiedAt() {
+        return emailVerifiedAt;
     }
 
     public String getPasswordHash() {
         return passwordHash;
+    }
+
+    public String getGoogleSub() {
+        return googleSub;
     }
 
     public String getDisplayName() {

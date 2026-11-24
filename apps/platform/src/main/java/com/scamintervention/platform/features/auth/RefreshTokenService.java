@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
@@ -31,6 +32,8 @@ class RefreshTokenService {
     private static final Logger log = LoggerFactory.getLogger(RefreshTokenService.class);
     private static final Pattern FORMAT = Pattern.compile("[A-Za-z0-9_-]{43}");
     private static final SecureRandom RANDOM = new SecureRandom();
+    /** Revocations made on purpose by the account owner: replaying such a token is not theft. */
+    private static final Set<String> ENDED_BY_OWNER = Set.of("LOGOUT", "PASSWORD_RESET", "GOOGLE_TAKEOVER");
 
     private final RefreshTokenRepository tokens;
     private final Duration ttl;
@@ -85,7 +88,8 @@ class RefreshTokenService {
         }
         RefreshTokenEntity current = found.get();
         Instant now = Instant.now();
-        if (current.getRotatedAt() == null && "LOGOUT".equals(current.getRevokeReason())) {
+        if (current.getRotatedAt() == null && current.getRevokeReason() != null
+                && ENDED_BY_OWNER.contains(current.getRevokeReason())) {
             // Ended on purpose by its owner, not replayed by a thief: just invalid.
             return new Rotation.Invalid();
         }
@@ -113,6 +117,12 @@ class RefreshTokenService {
         tokens.findByTokenHash(sha256(raw))
                 .filter(token -> token.getUserId().equals(userId))
                 .ifPresent(token -> tokens.revokeFamily(token.getFamilyId(), "LOGOUT", Instant.now()));
+    }
+
+    /** Ends every session of a user; {@code reason} must be one of ENDED_BY_OWNER. Joins the caller's transaction. */
+    @Transactional
+    int revokeAllForUser(UUID userId, String reason) {
+        return tokens.revokeAllForUser(userId, reason, Instant.now());
     }
 
     private Rotation reused(RefreshTokenEntity token, Instant now) {

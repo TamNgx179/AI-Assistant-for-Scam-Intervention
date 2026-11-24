@@ -19,15 +19,22 @@ import org.springframework.test.context.ActiveProfiles;
             TestProperties.REDIS_PASSWORD,
             TestProperties.RABBITMQ_PASSWORD,
             TestProperties.JWT_SECRET,
-            TestProperties.REVIEWER_PHONE,
+            TestProperties.REVIEWER_EMAIL,
             TestProperties.REVIEWER_PASSWORD,
             TestProperties.RELAXED_REGISTER,
             TestProperties.RELAXED_LOGIN_IP,
-            TestProperties.RELAXED_LOGIN_PHONE,
+            TestProperties.RELAXED_LOGIN_EMAIL,
             TestProperties.RELAXED_REFRESH,
+            TestProperties.RELAXED_OTP_IP,
+            TestProperties.RELAXED_OTP_EMAIL,
+            TestProperties.RELAXED_RESET,
+            TestProperties.RELAXED_GOOGLE,
+            TestProperties.GOOGLE_WEB_CLIENT_ID,
+            TestProperties.GOOGLE_ALLOWED_CLIENT_IDS,
+            TestProperties.MAIL_PROVIDER,
             TestProperties.RANDOM_MANAGEMENT_PORT
         })
 @ActiveProfiles("api")
-@Import({TestcontainersConfiguration.class, ProbeController.class})
+@Import({TestcontainersConfiguration.class, ProbeController.class, CapturingMailSender.class})
 public @interface ApiIntegrationTest {
 }
