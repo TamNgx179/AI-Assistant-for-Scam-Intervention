@@ -18,6 +18,13 @@ import org.springframework.test.context.ActiveProfiles;
             TestProperties.POSTGRES_PASSWORD,
             TestProperties.REDIS_PASSWORD,
             TestProperties.RABBITMQ_PASSWORD,
+            TestProperties.JWT_SECRET,
+            TestProperties.REVIEWER_PHONE,
+            TestProperties.REVIEWER_PASSWORD,
+            TestProperties.RELAXED_REGISTER,
+            TestProperties.RELAXED_LOGIN_IP,
+            TestProperties.RELAXED_LOGIN_PHONE,
+            TestProperties.RELAXED_REFRESH,
             TestProperties.RANDOM_MANAGEMENT_PORT
         })
 @ActiveProfiles("api")

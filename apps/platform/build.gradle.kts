@@ -23,6 +23,7 @@ repositories {
 // Versions come from the Spring Boot BOM; only libraries it does not manage are pinned here.
 val archunitVersion = "1.5.1"
 val resilience4jVersion = "2.4.0"
+val libphonenumberVersion = "9.0.44"
 
 dependencies {
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
@@ -33,6 +34,8 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-data-redis")
     implementation("org.springframework.boot:spring-boot-starter-amqp")
     implementation("org.flywaydb:flyway-database-postgresql")
+    implementation("org.springframework.boot:spring-boot-starter-security-oauth2-resource-server")
+    implementation("com.googlecode.libphonenumber:libphonenumber:$libphonenumberVersion")
     implementation("org.springframework.boot:spring-boot-starter-grpc-client")
     implementation("com.google.protobuf:protobuf-java")
     implementation("io.grpc:grpc-protobuf")
@@ -43,6 +46,7 @@ dependencies {
 
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
+    testImplementation("org.springframework.boot:spring-boot-starter-security-test")
     testImplementation("org.springframework.boot:spring-boot-testcontainers")
     testImplementation("org.testcontainers:testcontainers-junit-jupiter")
     testImplementation("org.testcontainers:testcontainers-postgresql")

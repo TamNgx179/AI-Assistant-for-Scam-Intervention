@@ -60,6 +60,19 @@ cd apps/platform
 
 Chỉ `api` chạy migration Flyway. Chạy JAR từ thư mục khác thì trỏ tới file env bằng `PLATFORM_ENV_FILE`. Đổi cổng bằng `PLATFORM_API_PORT`, `PLATFORM_MANAGEMENT_PORT`, `PLATFORM_WORKER_PORT`.
 
+## Đăng nhập (API)
+
+Đăng ký / đăng nhập bằng số di động Việt Nam + mật khẩu (≥ 8 ký tự, có chữ và số). Trước khi chạy platform, thêm `JWT_SECRET` vào `.env` (xem cách tạo trong `.env.example`).
+
+| Route | Body | Kết quả |
+| --- | --- | --- |
+| `POST /v1/auth/register` | `phone`, `password`, `displayName` | 201 + cặp token |
+| `POST /v1/auth/login` | `phone`, `password` | 200 + cặp token |
+| `POST /v1/auth/refresh` | `refreshToken` | 200 + cặp token mới (token cũ hết dùng) |
+| `POST /v1/auth/logout` | `refreshToken` (kèm `Authorization: Bearer`) | 204 |
+
+Access token sống 15 phút; refresh token 30 ngày, mỗi lần refresh được làm mới nên người dùng còn mở app thì không phải đăng nhập lại. App lưu refresh token bằng `expo-secure-store` (Keychain / Keystore), access token chỉ giữ trong RAM, và chỉ gọi refresh một luồng. Dùng lại refresh token cũ sẽ thu hồi cả phiên. Sai mật khẩu 5 lần khoá số đó 15 phút.
+
 ## Chạy stub AI
 
 Cần Node 22. Stub (`stubs/ai-stub`) giả lập ai-service theo contract `proto/ai/v1/risk.proto` để platform gọi được khi đội AI chưa xong.

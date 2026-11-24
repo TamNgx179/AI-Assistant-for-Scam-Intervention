@@ -26,6 +26,9 @@ spring:
       host: ${REDIS_HOST:127.0.0.1}
       port: ${REDIS_HOST_PORT:56379}
       password: ${REDIS_PASSWORD}
+      # Redis is never the source of truth: a slow Redis is treated as down (docs/architecture.md).
+      timeout: 200ms
+      connect-timeout: 200ms
   rabbitmq:
     host: ${RABBITMQ_HOST:127.0.0.1}
     port: ${RABBITMQ_AMQP_HOST_PORT:55672}
@@ -62,3 +65,20 @@ app:
       permitted-calls-in-half-open-state: 3
     bulkhead:
       max-concurrent-calls: 20
+  auth:
+    jwt-secret: ${JWT_SECRET:}
+    access-token-ttl: 15m
+    refresh-token-ttl: 30d
+    initial-balance-minor: 50000000
+    lockout:
+      max-failures: 5
+      duration: 15m
+    rate-limit:
+      window: 1m
+      register-per-ip: 5
+      login-per-phone: 5
+      login-per-ip: 20
+      refresh-per-user: 30
+    reviewer:
+      phone: ${REVIEWER_PHONE:}
+      password: ${REVIEWER_PASSWORD:}

@@ -17,7 +17,7 @@ import org.springframework.validation.annotation.Validated;
  */
 @ConfigurationProperties("app")
 @Validated
-public record AppProperties(@Valid @NotNull Ai ai) {
+public record AppProperties(@Valid @NotNull Ai ai, @Valid @NotNull Auth auth) {
 
     /** Calls to ai-service (docs/architecture.md, "Bảo vệ đường quyết định"). */
     public record Ai(
@@ -48,5 +48,52 @@ public record AppProperties(@Valid @NotNull Ai ai) {
 
     /** Shared limit on concurrent AI calls; a call over the limit fails at once, it never waits. */
     public record Bulkhead(@Min(1) int maxConcurrentCalls) {
+    }
+
+    /**
+     * Phone + password authentication (P4). {@code jwtSecret} is checked for presence and length
+     * by StartupChecks (env JWT_SECRET) before this binds; secrets are masked in toString.
+     */
+    public record Auth(
+            String jwtSecret,
+            @NotNull @DurationMin(seconds = 30) Duration accessTokenTtl,
+            @NotNull @DurationMin(minutes = 1) Duration refreshTokenTtl,
+            @Min(0) long initialBalanceMinor,
+            @Valid @NotNull Lockout lockout,
+            @Valid @NotNull RateLimit rateLimit,
+            @Valid @NotNull Reviewer reviewer) {
+
+        @Override
+        public String toString() {
+            return "Auth[accessTokenTtl=" + accessTokenTtl + ", refreshTokenTtl=" + refreshTokenTtl
+                    + ", initialBalanceMinor=" + initialBalanceMinor + ", lockout=" + lockout
+                    + ", rateLimit=" + rateLimit + ", jwtSecret=***, reviewer=" + reviewer + "]";
+        }
+    }
+
+    /** Consecutive failed logins per phone number before it is locked, and for how long. */
+    public record Lockout(@Min(1) int maxFailures, @NotNull @DurationMin(seconds = 1) Duration duration) {
+    }
+
+    /** Fixed-window limits; every limit counts requests per {@code window}. */
+    public record RateLimit(
+            @NotNull @DurationMin(seconds = 1) Duration window,
+            @Min(1) int registerPerIp,
+            @Min(1) int loginPerPhone,
+            @Min(1) int loginPerIp,
+            @Min(1) int refreshPerUser) {
+    }
+
+    /** Seeded REVIEWER account; both blank means no reviewer is created. */
+    public record Reviewer(String phone, String password) {
+
+        public boolean configured() {
+            return phone != null && !phone.isBlank() && password != null && !password.isBlank();
+        }
+
+        @Override
+        public String toString() {
+            return "Reviewer[configured=" + configured() + "]";
+        }
     }
 }

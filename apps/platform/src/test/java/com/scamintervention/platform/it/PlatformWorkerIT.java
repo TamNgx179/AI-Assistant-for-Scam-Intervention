@@ -20,7 +20,8 @@ import org.springframework.test.context.ActiveProfiles;
 /** AC-3 and EC-4: the worker role serves only Actuator on its one port and never migrates. */
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {TestProperties.POSTGRES_PASSWORD, TestProperties.REDIS_PASSWORD, TestProperties.RABBITMQ_PASSWORD})
+        properties = {TestProperties.POSTGRES_PASSWORD, TestProperties.REDIS_PASSWORD, TestProperties.RABBITMQ_PASSWORD,
+            TestProperties.JWT_SECRET})
 @ActiveProfiles("worker")
 @Import(TestcontainersConfiguration.class)
 class PlatformWorkerIT {
@@ -33,6 +34,9 @@ class PlatformWorkerIT {
 
     @Autowired
     ApplicationContext context;
+
+    @Autowired
+    com.scamintervention.platform.common.security.JwtService jwt;
 
     @Test
     void healthIsUpOnTheSinglePort() {
@@ -55,10 +59,18 @@ class PlatformWorkerIT {
 
     @Test
     void workerServesNoProbeOrBusinessEndpoint() {
-        // ProbeController is @Profile("api"): even if imported it must not exist here.
-        HttpResponse<String> response = Http.send(Http.get(port, "/test-probe/ok"));
+        // ProbeController is @Profile("api"): it must not exist here, even for a valid token.
+        assertThat(Http.send(Http.get(port, "/test-probe/ok")).statusCode()).as("no token").isEqualTo(401);
+        String token = jwt.issue(java.util.UUID.randomUUID(), com.scamintervention.platform.common.security.Role.USER).value();
 
-        assertThat(response.statusCode()).isEqualTo(404);
+        assertThat(Http.send(Http.bearer(Http.get(port, "/test-probe/ok"), token)).statusCode()).isEqualTo(404);
+    }
+
+    @Test
+    void healthNeedsNoTokenOnTheWorker() {
+        // P4 R-2: Spring Security is active in every role, but health stays public.
+        assertThat(Http.send(Http.get(port, "/actuator/health")).statusCode()).isEqualTo(200);
+        assertThat(Http.send(Http.get(port, "/actuator/env")).statusCode()).isIn(401, 404);
     }
 
     @Test

@@ -30,6 +30,14 @@ final class Http {
         return HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path)).GET();
     }
 
+    static HttpRequest.Builder bearer(HttpRequest.Builder request, String accessToken) {
+        return request.header("Authorization", "Bearer " + accessToken);
+    }
+
+    static HttpRequest.Builder authedPostJson(int port, String accessToken, String path, String json) {
+        return bearer(postJson(port, path, json), accessToken);
+    }
+
     static HttpRequest.Builder postJson(int port, String path, String json) {
         return HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
                 .header("Content-Type", "application/json")

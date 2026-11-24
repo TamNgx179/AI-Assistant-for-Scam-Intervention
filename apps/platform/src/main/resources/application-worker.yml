@@ -10,3 +10,8 @@ spring:
       maximum-pool-size: 4
   flyway:
     enabled: false
+  # The schema belongs to the api's Flyway migrations. The worker may start before the api has
+  # migrated a fresh database, so it does not validate entities against the schema (the api does).
+  jpa:
+    hibernate:
+      ddl-auto: none

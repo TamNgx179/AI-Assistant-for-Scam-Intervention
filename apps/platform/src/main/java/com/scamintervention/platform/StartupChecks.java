@@ -1,6 +1,7 @@
 package com.scamintervention.platform;
 
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -11,7 +12,7 @@ import org.springframework.core.env.ConfigurableEnvironment;
 
 /**
  * Fails startup before any bean is created when the process role is missing or ambiguous, or
- * a required password is missing or blank.
+ * a required password is missing or blank, or the JWT secret is missing or too short.
  *
  * <p>Spring's property binding leaves an unresolvable {@code ${POSTGRES_PASSWORD}} as literal
  * text, so without this check the app would try to log in with that text and fail later with an
@@ -41,9 +42,27 @@ final class StartupChecks implements ApplicationListener<ApplicationEnvironmentP
                 missing.add(key + " (" + property + ")");
             }
         });
+        if (!strongJwtSecret(environment)) {
+            missing.add("JWT_SECRET (app.auth.jwt-secret, base64 of at least " + MIN_JWT_SECRET_BYTES + " random bytes)");
+        }
         if (!missing.isEmpty()) {
             throw new IllegalStateException("Missing required settings: " + String.join(", ", missing)
                     + ". Set them in the repo-root .env (see .env.example), PLATFORM_ENV_FILE, or the environment.");
+        }
+    }
+
+    static final int MIN_JWT_SECRET_BYTES = 32;
+
+    /** The HS256 key must be base64 and decode to at least 32 bytes (256 bits). */
+    private static boolean strongJwtSecret(ConfigurableEnvironment environment) {
+        if (isBlank(environment, "app.auth.jwt-secret")) {
+            return false;
+        }
+        try {
+            return Base64.getDecoder().decode(environment.getProperty("app.auth.jwt-secret").trim()).length
+                    >= MIN_JWT_SECRET_BYTES;
+        } catch (IllegalArgumentException notBase64) {
+            return false;
         }
     }
 

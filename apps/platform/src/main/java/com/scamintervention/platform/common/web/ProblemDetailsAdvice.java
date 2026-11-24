@@ -12,6 +12,8 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -35,6 +37,32 @@ public class ProblemDetailsAdvice extends ResponseEntityExceptionHandler {
     static final String CORRELATION_ID = "correlationId";
     static final String ERRORS = "errors";
 
+    /** Business errors carry their own status, stable code and optional Retry-After. */
+    @ExceptionHandler(ApiException.class)
+    public ResponseEntity<Object> handleApi(ApiException ex, WebRequest request) {
+        ProblemDetail body = ProblemDetail.forStatusAndDetail(ex.status(), ex.getMessage());
+        HttpHeaders headers = new HttpHeaders();
+        ex.retryAfter().ifPresent(wait ->
+                headers.set(HttpHeaders.RETRY_AFTER, Long.toString(ApiException.retryAfterSeconds(wait))));
+        return handleExceptionInternal(ex, body, headers, ex.status(), request);
+    }
+
+    /**
+     * Method security ({@code @PreAuthorize}) denies inside MVC, after the filter chain, so the
+     * denial reaches this advice; without this handler the catch-all below would turn it into 500.
+     */
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<Object> handleAccessDenied(AccessDeniedException ex, WebRequest request) {
+        ApiException forbidden = new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "Your role does not allow this request.");
+        return handleApi(forbidden, request);
+    }
+
+    @ExceptionHandler(AuthenticationException.class)
+    public ResponseEntity<Object> handleAuthentication(AuthenticationException ex, WebRequest request) {
+        ApiException unauthorized = new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "A valid access token is required.");
+        return handleApi(unauthorized, request);
+    }
+
     /** Last-resort handler: 500 with a fixed detail; the exception is logged, not returned. */
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Object> handleUnexpected(Exception ex, WebRequest request) {
@@ -50,9 +78,11 @@ public class ProblemDetailsAdvice extends ResponseEntityExceptionHandler {
         ProblemDetail body = ex.getBody();
         body.setDetail("Request validation failed.");
         List<Map<String, String>> errors = ex.getBindingResult().getFieldErrors().stream()
-                .map(error -> Map.of(
-                        "field", error.getField(),
-                        "message", String.valueOf(error.getDefaultMessage())))
+                .map(error -> {
+                    String code = FieldErrorCodes.code(error);
+                    // Rejected values are never echoed: they may be passwords.
+                    return Map.of("field", error.getField(), "code", code, "message", FieldErrorCodes.message(code));
+                })
                 .toList();
         body.setProperty(ERRORS, errors);
         return handleExceptionInternal(ex, body, headers, status, request);
@@ -73,6 +103,9 @@ public class ProblemDetailsAdvice extends ResponseEntityExceptionHandler {
     }
 
     private static String codeFor(Exception ex, HttpStatusCode status) {
+        if (ex instanceof ApiException api) {
+            return api.code();
+        }
         if (ex instanceof MethodArgumentNotValidException || ex instanceof HandlerMethodValidationException) {
             return "VALIDATION_FAILED";
         }

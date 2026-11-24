@@ -41,8 +41,30 @@ class StartupChecksTest {
                 .message().doesNotContain("RABBITMQ_PASSWORD");
     }
 
+    @Test
+    void missingWeakOrNonBase64JwtSecretIsRefusedByName() {
+        // EC-10 (P4): HS256 needs a key of at least 256 bits.
+        for (String secret : new String[] {"", "   ", "not base64 !!", java.util.Base64.getEncoder().encodeToString(new byte[31])}) {
+            MockEnvironment environment = environment("api", "pg", "redis", "rabbit");
+            environment.setProperty("app.auth.jwt-secret", secret);
+            assertThatThrownBy(() -> StartupChecks.check(environment))
+                    .as("secret %s", secret)
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("JWT_SECRET");
+        }
+    }
+
+    @Test
+    void thirtyTwoByteJwtSecretIsEnough() {
+        MockEnvironment environment = environment("worker", "pg", "redis", "rabbit");
+        environment.setProperty("app.auth.jwt-secret", java.util.Base64.getEncoder().encodeToString(new byte[32]));
+
+        assertThatCode(() -> StartupChecks.check(environment)).doesNotThrowAnyException();
+    }
+
     private static MockEnvironment environment(String role, String pg, String redis, String rabbit) {
         MockEnvironment environment = new MockEnvironment();
+        environment.setProperty("app.auth.jwt-secret", java.util.Base64.getEncoder().encodeToString(new byte[48]));
         if (role != null) {
             environment.setActiveProfiles(role);
         }
