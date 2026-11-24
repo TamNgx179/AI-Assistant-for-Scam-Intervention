@@ -39,6 +39,11 @@ class ModuleBoundaryViolationTest {
     }
 
     @Test
+    void rule9dFailsWhenGeneratedAiTypesAreUsedOutsideAi() {
+        assertViolation(ArchitectureRules.RPC_TYPES_STAY_IN_AI, "f", "UsesGeneratedProto", null);
+    }
+
+    @Test
     void rule9eFailsForControllersWithoutTheApiProfile() {
         ArchRule rule = ArchitectureRules.CONTROLLERS_ARE_API_ONLY;
         assertThatThrownBy(() -> rule.check(fixture("e")))

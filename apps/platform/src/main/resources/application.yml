@@ -45,3 +45,20 @@ management:
 logging:
   pattern:
     correlation: "[%X{correlationId:-}] "
+
+# Platform policy (AppProperties, validated at startup). Values from docs/architecture.md.
+app:
+  ai:
+    deadlines:
+      score-session: 300ms
+      assess: 800ms
+      converse: 4s
+    circuit-breaker:
+      sliding-window-size: 20
+      failure-rate-threshold: 50
+      slow-call-rate-threshold: 80
+      slow-call-percent-of-deadline: 80
+      wait-in-open-state: 30s
+      permitted-calls-in-half-open-state: 3
+    bulkhead:
+      max-concurrent-calls: 20

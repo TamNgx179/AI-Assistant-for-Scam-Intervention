@@ -1,0 +1,55 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const rules = require('../src/rules');
+
+test('scoreSession: call plus paste is HIGH with an interrupt question', () => {
+  const answer = rules.scoreSession({ events: [{ type: 'call_active' }, { type: 'field_paste' }] });
+  assert.equal(answer.riskLevel, 'RISK_LEVEL_HIGH');
+  assert.equal(answer.interrupt, true);
+  assert.deepEqual(answer.pressureSignals, ['call_active', 'field_paste']);
+  assert.equal(answer.firstQuestion, rules.CALL_QUESTION);
+});
+
+test('scoreSession: call plus backgrounding is HIGH', () => {
+  const answer = rules.scoreSession({ events: [{ type: 'app_background' }, { type: 'call_active' }] });
+  assert.equal(answer.riskLevel, 'RISK_LEVEL_HIGH');
+  assert.deepEqual(answer.pressureSignals, ['call_active', 'app_background']);
+});
+
+test('scoreSession: paste alone is MEDIUM without interrupt, nothing is LOW', () => {
+  assert.deepEqual(rules.scoreSession({ events: [{ type: 'field_paste' }] }),
+    { riskLevel: 'RISK_LEVEL_MEDIUM', pressureSignals: ['field_paste'], interrupt: false });
+  assert.deepEqual(rules.scoreSession({}), { riskLevel: 'RISK_LEVEL_LOW', pressureSignals: [], interrupt: false });
+});
+
+test('assess: new payee with pasted account or 3x amount is HIGH', () => {
+  const pasted = rules.assess({ isNewPayee: true, signals: { accountPasted: true } });
+  assert.equal(pasted.riskLevel, 'RISK_LEVEL_HIGH');
+  assert.equal(pasted.firstQuestion, rules.NEW_PAYEE_QUESTION);
+  assert.deepEqual(pasted.reasonCodes, ['NEW_PAYEE', 'ACCOUNT_PASTED']);
+
+  const large = rules.assess({ isNewPayee: true, amountVsBaseline: 3.5, signals: {} });
+  assert.deepEqual(large.reasonCodes, ['NEW_PAYEE', 'AMOUNT_ABOVE_BASELINE']);
+});
+
+test('assess: exactly 3x is not above baseline; new payee alone is MEDIUM; known payee is LOW', () => {
+  assert.equal(rules.assess({ isNewPayee: true, amountVsBaseline: 3, signals: {} }).riskLevel, 'RISK_LEVEL_MEDIUM');
+  assert.deepEqual(rules.assess({ isNewPayee: false, amountVsBaseline: 10, signals: { accountPasted: true } }),
+    { riskLevel: 'RISK_LEVEL_LOW', interrupt: false, reasonCodes: [] });
+});
+
+test('converse: a coaching signal closes with CANCEL_SUGGESTED, case and Unicode form insensitive', () => {
+  for (const answer of ['Họ bảo đọc mã OTP', 'BÊN CÔNG AN gọi', 'Họ nói là nhận thưởng'.normalize('NFD')]) {
+    assert.deepEqual(rules.converse({ answer, history: [] }),
+      { close: { recommendation: 'RECOMMENDATION_CANCEL_SUGGESTED' }, reasonCodes: ['COACHING_SIGNAL'] }, answer);
+  }
+});
+
+test('converse: first answer gets the next question, second closes with RELEASE_OK', () => {
+  assert.deepEqual(rules.converse({ answer: 'Tôi quen', history: [] }),
+    { nextQuestion: rules.QUESTIONS[1], reasonCodes: [] });
+  assert.deepEqual(rules.converse({ answer: 'Không', history: [{ turnSeq: 1 }] }),
+    { close: { recommendation: 'RECOMMENDATION_RELEASE_OK' }, reasonCodes: [] });
+});

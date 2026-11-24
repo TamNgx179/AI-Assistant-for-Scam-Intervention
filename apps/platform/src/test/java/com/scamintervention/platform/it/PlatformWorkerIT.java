@@ -10,7 +10,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
+import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
+
+import com.scamintervention.platform.config.AppProperties;
+import com.scamintervention.platform.features.ai.AiRiskPort;
 import org.springframework.test.context.ActiveProfiles;
 
 /** AC-3 and EC-4: the worker role serves only Actuator on its one port and never migrates. */
@@ -26,6 +30,9 @@ class PlatformWorkerIT {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    ApplicationContext context;
 
     @Test
     void healthIsUpOnTheSinglePort() {
@@ -52,5 +59,12 @@ class PlatformWorkerIT {
         HttpResponse<String> response = Http.send(Http.get(port, "/test-probe/ok"));
 
         assertThat(response.statusCode()).isEqualTo(404);
+    }
+
+    @Test
+    void workerHasNoAiBeanButStillValidatesAppProperties() {
+        // P3 AC-3: the worker never calls the AI. R-3: app.* is bound and validated in every role.
+        assertThat(context.getBeansOfType(AiRiskPort.class)).isEmpty();
+        assertThat(context.getBean(AppProperties.class).ai().bulkhead().maxConcurrentCalls()).isEqualTo(20);
     }
 }

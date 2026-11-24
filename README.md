@@ -60,4 +60,17 @@ cd apps/platform
 
 Chỉ `api` chạy migration Flyway. Chạy JAR từ thư mục khác thì trỏ tới file env bằng `PLATFORM_ENV_FILE`. Đổi cổng bằng `PLATFORM_API_PORT`, `PLATFORM_MANAGEMENT_PORT`, `PLATFORM_WORKER_PORT`.
 
-Trạng thái: có hạ tầng local và khung platform (chưa có endpoint nghiệp vụ).
+## Chạy stub AI
+
+Cần Node 22. Stub (`stubs/ai-stub`) giả lập ai-service theo contract `proto/ai/v1/risk.proto` để platform gọi được khi đội AI chưa xong.
+
+```bash
+cd stubs/ai-stub
+npm ci
+npm start      # gRPC 127.0.0.1:50051; AI_STUB_DELAY_MS, AI_STUB_MODE=invalid|error để giả lập lỗi
+npm test
+```
+
+Platform (vai trò `api`) gọi tới `AI_SERVICE_TARGET`, mặc định `static://127.0.0.1:50051`. AI chậm, tắt hoặc trả lời hỏng không làm platform lỗi: kết quả chuyển thành fallback để nghiệp vụ giữ lệnh. Hợp đồng và phần đội AI tự quyết: [docs/ai-service-handoff.md](docs/ai-service-handoff.md).
+
+Trạng thái: có hạ tầng local, khung platform, contract AI + adapter + stub (chưa có endpoint nghiệp vụ).

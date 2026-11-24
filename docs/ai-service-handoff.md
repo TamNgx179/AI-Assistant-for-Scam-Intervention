@@ -73,6 +73,26 @@ Bên các bạn cần thêm dữ liệu nào thì báo, platform xem có thu đ�
 3. Từ lúc chốt, mọi thay đổi phá vỡ contract thì tăng version (`ai.v2`) và báo trước, không sửa nghĩa field cũ.
 4. Trong lúc chờ, platform dùng bản stub trong `stubs/ai-stub/` theo bản nháp ở mục 1. Khi contract thật có, platform cập nhật stub và adapter cho khớp.
 
+### Bản nháp contract hiện có
+
+Platform đã viết bản nháp gRPC ở [`proto/ai/v1/risk.proto`](../proto/ai/v1/risk.proto) (package `ai.v1`, service `RiskService`, 3 RPC `ScoreSession`, `Assess`, `Converse`). Đây là điểm xuất phát để các bạn sửa, không phải yêu cầu bắt buộc. Một số quy ước đang dùng:
+
+- Mức rủi ro là enum `RISK_LEVEL_LOW` / `MEDIUM` / `HIGH`; khuyến nghị đóng hội thoại là `RECOMMENDATION_RELEASE_OK` / `CANCEL_SUGGESTED` / `UNSURE`. Giá trị `*_UNSPECIFIED` (số 0) luôn bị platform coi là trả lời hỏng.
+- `interrupt = true` thì phải có `first_question`, nếu không cũng bị coi là trả lời hỏng.
+- `ConverseResponse` trả đúng một trong hai: `next_question` hoặc `close`.
+- Tiền là `int64` theo đồng.
+- Option `java_package` chỉ ảnh hưởng code Java của platform; ngôn ngữ khác bỏ qua.
+
+Stub tham khảo ở [`stubs/ai-stub/`](../stubs/ai-stub/) (Node, đọc thẳng file proto, có gRPC health `grpc.health.v1`). Chạy thử:
+
+```bash
+cd stubs/ai-stub && npm ci && npm start          # nghe 127.0.0.1:50051
+AI_STUB_DELAY_MS=900 npm start                   # giả lập trả lời chậm
+AI_STUB_MODE=invalid npm start                   # giả lập trả lời hỏng (hoặc error)
+```
+
+Platform gọi với deadline 300 ms / 800 ms / 4 s, qua circuit breaker và bulkhead (mục 4). Ai-service thật chỉ cần nghe ở một địa chỉ gRPC; platform trỏ tới bằng biến `AI_SERVICE_TARGET` (ví dụ `static://ai-service:50051`).
+
 ## 7. Cần các bạn trả lời
 
 - [ ] Dùng gRPC hay REST?

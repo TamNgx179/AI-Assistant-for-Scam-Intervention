@@ -31,8 +31,11 @@ import org.springframework.stereotype.Controller;
  */
 final class ArchitectureRules {
 
-    /** Generated RPC and protobuf types: only the ai feature may touch them. */
-    static final String[] RPC_PACKAGES = {"io.grpc..", "com.google.protobuf.."};
+    /**
+     * gRPC, protobuf and the code generated from proto/ai/v1 (java_package features.ai.grpc.v1):
+     * only the ai feature may touch them.
+     */
+    static final String[] RPC_PACKAGES = {"io.grpc..", "com.google.protobuf..", "..features.ai.grpc.."};
 
     private static final Pattern FEATURE = Pattern.compile("(?:^|\\.)features\\.([^.]+)");
 

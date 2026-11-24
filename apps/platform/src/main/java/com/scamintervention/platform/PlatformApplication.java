@@ -2,6 +2,7 @@ package com.scamintervention.platform;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
 
 /**
  * One codebase, two process roles. Start with exactly one of the {@code api} or
@@ -9,6 +10,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
  * password, before any bean is created.
  */
 @SpringBootApplication
+@ConfigurationPropertiesScan
 public class PlatformApplication {
 
     public static void main(String[] args) {

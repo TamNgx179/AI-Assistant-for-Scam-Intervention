@@ -14,3 +14,9 @@ spring:
       maximum-pool-size: 8
   flyway:
     enabled: true
+  # ai-service over gRPC, plaintext inside the private network (docs/architecture.md).
+  grpc:
+    client:
+      channel:
+        ai:
+          target: ${AI_SERVICE_TARGET:static://127.0.0.1:50051}

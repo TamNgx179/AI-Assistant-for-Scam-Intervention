@@ -10,9 +10,12 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalManagementPort;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/** AC-2 and AC-4: the api role is healthy on its management port and has run Flyway V1. */
+import com.scamintervention.platform.features.ai.AiRiskPort;
+
+/** P2 AC-2/AC-4 (health, Flyway) and P3 AC-3 / R-1 (AI port wiring). */
 @ApiIntegrationTest
 class PlatformApiIT {
 
@@ -24,6 +27,9 @@ class PlatformApiIT {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    ApplicationContext context;
 
     @Test
     void healthIsUpWithDatabaseRedisAndRabbitOnTheManagementPort() {
@@ -54,5 +60,13 @@ class PlatformApiIT {
 
         assertThat(row.get("version")).isEqualTo("1");
         assertThat(row.get("success")).isEqualTo(true);
+    }
+
+    @Test
+    void apiRoleHasTheAiPortOnTheConfiguredChannelEvenWithNoAiServiceRunning() {
+        // AC-3 and R-1: nothing listens on the AI target here, yet the context started (lazy channel).
+        assertThat(context.getBeansOfType(AiRiskPort.class)).hasSize(1);
+        assertThat(context.getEnvironment().getProperty("spring.grpc.client.channel.ai.target"))
+                .isEqualTo("static://127.0.0.1:50051");
     }
 }
