@@ -62,7 +62,7 @@ class AuthRedisDownIT {
         String credentials = "{\"email\":\"" + email + "\",\"password\":\"matkhau2024\"";
 
         HttpResponse<String> registered = Http.send(Http.postJson(port, "/v1/auth/register",
-                credentials + ",\"displayName\":\"Offline\"}"));
+                credentials + ",\"displayName\":\"Offline\",\"username\":\"" + AuthFlowIT.newUsername() + "\"}"));
         assertThat(registered.statusCode()).as(registered.body()).isEqualTo(201);
 
         HttpResponse<String> loggedIn = Http.send(Http.postJson(port, "/v1/auth/login", credentials + "}"));

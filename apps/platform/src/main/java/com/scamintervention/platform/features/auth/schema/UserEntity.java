@@ -36,6 +36,14 @@ public class UserEntity {
     @Column(name = "google_sub", length = 255)
     private String googleSub;
 
+    /** Lower case; null until a Google-created account chooses one. Set once, never changed. */
+    @Column(length = 30)
+    private String username;
+
+    /** 10 random digits assigned by the server; never changes. */
+    @Column(name = "account_number", nullable = false, updatable = false, length = 10)
+    private String accountNumber;
+
     @Column(name = "display_name", nullable = false, length = 80)
     private String displayName;
 
@@ -59,24 +67,27 @@ public class UserEntity {
     }
 
     /** An account created with a password (email not yet proven). */
-    public static UserEntity withPassword(String email, String passwordHash, String displayName, Role role,
-            long balanceMinor, Instant now) {
-        UserEntity user = new UserEntity(email, displayName, role, balanceMinor, now);
+    public static UserEntity withPassword(String email, String username, String accountNumber, String passwordHash,
+            String displayName, Role role, long balanceMinor, Instant now) {
+        UserEntity user = new UserEntity(email, accountNumber, displayName, role, balanceMinor, now);
+        user.username = username;
         user.passwordHash = passwordHash;
         return user;
     }
 
     /** An account created by Google sign-in: no password, email proven by Google. */
-    public static UserEntity withGoogle(String email, String googleSub, String displayName, long balanceMinor, Instant now) {
-        UserEntity user = new UserEntity(email, displayName, Role.USER, balanceMinor, now);
+    public static UserEntity withGoogle(String email, String googleSub, String accountNumber, String displayName,
+            long balanceMinor, Instant now) {
+        UserEntity user = new UserEntity(email, accountNumber, displayName, Role.USER, balanceMinor, now);
         user.googleSub = googleSub;
         user.emailVerifiedAt = now;
         return user;
     }
 
-    private UserEntity(String email, String displayName, Role role, long balanceMinor, Instant now) {
+    private UserEntity(String email, String accountNumber, String displayName, Role role, long balanceMinor, Instant now) {
         this.id = UUID.randomUUID();
         this.email = email;
+        this.accountNumber = accountNumber;
         this.displayName = displayName;
         this.role = role;
         this.balanceMinor = balanceMinor;
@@ -92,6 +103,21 @@ public class UserEntity {
     public void changeRole(Role newRole, Instant now) {
         this.role = newRole;
         this.updatedAt = now;
+    }
+
+    public void rename(String newDisplayName, Instant now) {
+        this.displayName = newDisplayName;
+        this.updatedAt = now;
+    }
+
+    /** Sets the username if none is set yet; returns false (and changes nothing) otherwise. */
+    public boolean assignUsername(String newUsername, Instant now) {
+        if (username != null) {
+            return false;
+        }
+        this.username = newUsername;
+        this.updatedAt = now;
+        return true;
     }
 
     public void markEmailVerified(Instant now) {
@@ -136,6 +162,14 @@ public class UserEntity {
 
     public String getGoogleSub() {
         return googleSub;
+    }
+
+    public String getUsername() {
+        return username;
+    }
+
+    public String getAccountNumber() {
+        return accountNumber;
     }
 
     public String getDisplayName() {

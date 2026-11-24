@@ -89,7 +89,9 @@ public record AppProperties(@Valid @NotNull Ai ai, @Valid @NotNull Auth auth, @V
             @Min(1) int otpPerEmail,
             @NotNull @DurationMin(seconds = 1) Duration otpEmailWindow,
             @Min(1) int resetPerIp,
-            @Min(1) int googlePerIp) {
+            @Min(1) int googlePerIp,
+            @Min(1) int lookupPerUser,
+            @Min(1) int payeeCreatePerUser) {
     }
 
     /** Password-reset codes sent by email. */

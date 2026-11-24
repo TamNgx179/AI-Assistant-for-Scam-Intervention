@@ -67,7 +67,7 @@ Chỉ `api` chạy migration Flyway. Chạy JAR từ thư mục khác thì trỏ
 
 | Route | Body | Kết quả |
 | --- | --- | --- |
-| `POST /v1/auth/register` | `email`, `password`, `displayName` | 201 + cặp token (email chưa xác minh) |
+| `POST /v1/auth/register` | `email`, `password`, `displayName`, `username` | 201 + cặp token (email chưa xác minh) |
 | `POST /v1/auth/login` | `email`, `password` | 200 + cặp token |
 | `POST /v1/auth/password/otp` | `email` | luôn 202; chỉ email có tài khoản mới nhận mã |
 | `POST /v1/auth/password/reset` | `email`, `otp`, `newPassword` | 204; đăng xuất mọi thiết bị |
@@ -79,6 +79,22 @@ Chỉ `api` chạy migration Flyway. Chạy JAR từ thư mục khác thì trỏ
 Mã OTP sống 10 phút, sai 5 lần thì huỷ, gửi lại sau 60 giây, tối đa 10 mã / ngày. Mail đi qua API HTTPS của Brevo nên không cần cổng SMTP hay tên miền riêng; thư có thể vào mục Spam vì người gửi là địa chỉ Gmail đã xác minh. Đăng nhập Google bằng email trùng một tài khoản chưa xác minh sẽ gỡ mật khẩu cũ của tài khoản đó (có thể do người khác đặt) và thu hồi mọi phiên cũ.
 
 Access token sống 15 phút; refresh token 30 ngày, mỗi lần refresh được làm mới nên người dùng còn mở app thì không phải đăng nhập lại. App lưu refresh token bằng `expo-secure-store` (Keychain / Keystore), access token chỉ giữ trong RAM, và chỉ gọi refresh một luồng. Dùng lại refresh token cũ sẽ thu hồi cả phiên. Sai mật khẩu 5 lần khoá email đó 15 phút.
+
+## Hồ sơ, số tài khoản và danh bạ (API)
+
+App là ví nội bộ: mỗi người có một **số tài khoản** 10 chữ số do server cấp (ngẫu nhiên, không trùng, không đổi) và một **username** (3–30 ký tự `a–z 0–9 . _`, bắt đầu bằng chữ, không trùng, đặt một lần). Tài khoản tạo bằng Google chưa có username: `GET /v1/me` trả `usernameRequired: true` và app gọi `PUT /v1/me/username`. Mã QR của mỗi người là chuỗi `qrPayload` (`frauddetection://pay?account=<số tài khoản>`), nên quét ra luôn đúng một người.
+
+| Route | Quyền | Body / tham số | Kết quả |
+| --- | --- | --- | --- |
+| `GET /v1/me` | USER, REVIEWER | — | hồ sơ, `accountNumber`, `qrPayload`, số dư |
+| `PATCH /v1/me` | USER, REVIEWER | `displayName` | 200; trường khác (role, số dư, email, …) bị bỏ qua |
+| `PUT /v1/me/username` | USER, REVIEWER | `username` | 200; đặt lần hai → 409 `USERNAME_ALREADY_SET` |
+| `GET /v1/accounts/lookup?q=` | USER | username, `@username`, số tài khoản hoặc `qrPayload` | `accountNumber`, `username`, `displayName`, `self` |
+| `GET /v1/payees` | USER | — | danh bạ, mới nhất trước |
+| `POST /v1/payees` | USER | `recipient` (như `q`), `nickname` tuỳ chọn | 201; trùng / chính mình / quá 50 → 409 / 400 / 409 |
+| `DELETE /v1/payees/{id}` | USER | — | 204; của người khác → 404 |
+
+Lưu vào danh bạ không làm người nhận thành "quen"; cờ đó tính từ các lệnh đã `RELEASED` ở phần chuyển tiền.
 
 ## Chạy stub AI
 

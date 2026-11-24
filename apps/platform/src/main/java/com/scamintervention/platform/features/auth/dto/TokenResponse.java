@@ -15,7 +15,8 @@ public record TokenResponse(
         Instant refreshTokenExpiresAt,
         UserSummary user) {
 
-    public record UserSummary(UUID id, String displayName, String email, boolean emailVerified, String role) {
+    public record UserSummary(UUID id, String displayName, String email, boolean emailVerified, String username,
+            String accountNumber, String role) {
         @Override
         public String toString() {
             return "UserSummary[id=" + id + ", role=" + role + "]";

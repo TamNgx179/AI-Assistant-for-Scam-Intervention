@@ -42,6 +42,8 @@ import org.springframework.test.context.ActiveProfiles;
             "app.auth.rate-limit.otp-email-window=4s",
             "app.auth.rate-limit.reset-per-ip=3",
             "app.auth.rate-limit.google-per-ip=3",
+            "app.auth.rate-limit.lookup-per-user=3",
+            "app.auth.rate-limit.payee-create-per-user=2",
             "app.auth.lockout.max-failures=5",
             "app.auth.lockout.duration=2s"
         })
@@ -150,6 +152,26 @@ class AuthLimitsIT {
                 "{\"challengeId\":\"" + UUID.randomUUID() + "\",\"idToken\":\"x.y.z\"}")), 429, "RATE_LIMITED");
     }
 
+    @Test
+    void lookupAndAddingPayeesAreLimitedPerUser() {
+        HttpResponse<String> registered = register(AuthFlowIT.newEmail());
+        String access = JsonPath.read(registered.body(), "$.accessToken");
+        for (int i = 0; i < 3; i++) {
+            assertProblem(Http.send(Http.bearer(Http.get(port, "/v1/accounts/lookup?q=" + AuthFlowIT.newUsername()), access)),
+                    404, "ACCOUNT_NOT_FOUND");
+        }
+        HttpResponse<String> limited = Http.send(Http.bearer(Http.get(port, "/v1/accounts/lookup?q=someone"), access));
+        assertProblem(limited, 429, "RATE_LIMITED");
+        assertThat(limited.headers().firstValue("Retry-After")).isPresent();
+
+        for (int i = 0; i < 2; i++) {
+            assertProblem(Http.send(Http.authedPostJson(port, access, "/v1/payees",
+                    "{\"recipient\":\"" + AuthFlowIT.newUsername() + "\"}")), 404, "ACCOUNT_NOT_FOUND");
+        }
+        assertProblem(Http.send(Http.authedPostJson(port, access, "/v1/payees", "{\"recipient\":\"someone\"}")),
+                429, "RATE_LIMITED");
+    }
+
     // ---- lockout ----
 
     @Test
@@ -194,13 +216,15 @@ class AuthLimitsIT {
     /** Seeds an account directly, so per-IP registration limits do not interfere. */
     private String existingUser() {
         String email = AuthFlowIT.newEmail();
-        users.save(UserEntity.withPassword(email, passwords.encode(PASSWORD), "Seeded", Role.USER, 0, Instant.now()));
+        users.save(UserEntity.withPassword(email, AuthFlowIT.newUsername(), AuthFlowIT.newAccountNumber(),
+                passwords.encode(PASSWORD), "Seeded", Role.USER, 0, Instant.now()));
         return email;
     }
 
     private HttpResponse<String> register(String email) {
         return Http.send(Http.postJson(port, "/v1/auth/register",
-                "{\"email\":\"" + email + "\",\"password\":\"" + PASSWORD + "\",\"displayName\":\"A\"}"));
+                "{\"email\":\"" + email + "\",\"password\":\"" + PASSWORD + "\",\"displayName\":\"A\",\"username\":\""
+                        + AuthFlowIT.newUsername() + "\"}"));
     }
 
     private HttpResponse<String> login(String email, String password) {

@@ -110,7 +110,7 @@ class GoogleSignInService {
                 return Optional.of(new SignIn(false, auth.issueTokens(user)));
             }
             UserEntity created = users.saveAndFlush(UserEntity.withGoogle(identity.email(), identity.subject(),
-                    displayName(identity), config.initialBalanceMinor(), now));
+                    auth.newAccountNumber(), displayName(identity), config.initialBalanceMinor(), now));
             return Optional.of(new SignIn(true, auth.issueTokens(created)));
         });
         return result.orElseThrow(GoogleSignInService::challengeInvalid);

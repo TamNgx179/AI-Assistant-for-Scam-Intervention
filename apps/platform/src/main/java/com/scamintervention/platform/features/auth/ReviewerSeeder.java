@@ -54,7 +54,8 @@ class ReviewerSeeder implements ApplicationRunner {
             existing.changeRole(Role.REVIEWER, now);
             existing.markEmailVerified(now);
         }, () -> {
-            UserEntity created = UserEntity.withPassword(email, hash, "Reviewer", Role.REVIEWER, 0, now);
+            UserEntity created = UserEntity.withPassword(email, null,
+                    AccountNumbers.generate(users::existsByAccountNumber), hash, "Reviewer", Role.REVIEWER, 0, now);
             created.markEmailVerified(now);
             users.save(created);
         });

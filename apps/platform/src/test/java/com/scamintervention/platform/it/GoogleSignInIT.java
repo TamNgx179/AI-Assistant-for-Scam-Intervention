@@ -228,7 +228,8 @@ class GoogleSignInIT {
 
     private HttpResponse<String> register(String email) {
         HttpResponse<String> response = Http.send(Http.postJson(port, "/v1/auth/register",
-                "{\"email\":\"" + email + "\",\"password\":\"" + PASSWORD + "\",\"displayName\":\"A\"}"));
+                "{\"email\":\"" + email + "\",\"password\":\"" + PASSWORD + "\",\"displayName\":\"A\",\"username\":\""
+                        + AuthFlowIT.newUsername() + "\"}"));
         assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
         return response;
     }

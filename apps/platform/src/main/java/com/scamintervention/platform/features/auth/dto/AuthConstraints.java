@@ -13,6 +13,7 @@ import jakarta.validation.Payload;
 
 import com.scamintervention.platform.features.auth.DisplayNames;
 import com.scamintervention.platform.features.auth.PasswordPolicy;
+import com.scamintervention.platform.features.auth.Usernames;
 import com.scamintervention.platform.features.auth.EmailAddresses;
 
 /**
@@ -62,6 +63,18 @@ public final class AuthConstraints {
     }
 
     @Documented
+    @Constraint(validatedBy = UsernameValidator.class)
+    @Target({ElementType.FIELD, ElementType.RECORD_COMPONENT, ElementType.PARAMETER})
+    @Retention(RetentionPolicy.RUNTIME)
+    public @interface Username {
+        String message() default "USERNAME_INVALID";
+
+        Class<?>[] groups() default {};
+
+        Class<? extends Payload>[] payload() default {};
+    }
+
+    @Documented
     @Constraint(validatedBy = DisplayNameValidator.class)
     @Target({ElementType.FIELD, ElementType.RECORD_COMPONENT, ElementType.PARAMETER})
     @Retention(RetentionPolicy.RUNTIME)
@@ -99,6 +112,13 @@ public final class AuthConstraints {
         @Override
         public boolean isValid(String value, ConstraintValidatorContext context) {
             return value == null || DisplayNames.normalize(value).isPresent();
+        }
+    }
+
+    public static final class UsernameValidator implements ConstraintValidator<Username, String> {
+        @Override
+        public boolean isValid(String value, ConstraintValidatorContext context) {
+            return value == null || Usernames.normalize(value).isPresent();
         }
     }
 

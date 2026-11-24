@@ -84,6 +84,8 @@ app:
       otp-email-window: 10m
       reset-per-ip: 5
       google-per-ip: 20
+      lookup-per-user: 30
+      payee-create-per-user: 20
     reviewer:
       email: ${REVIEWER_EMAIL:}
       password: ${REVIEWER_PASSWORD:}

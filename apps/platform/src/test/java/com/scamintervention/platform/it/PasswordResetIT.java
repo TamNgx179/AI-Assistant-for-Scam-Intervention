@@ -220,7 +220,8 @@ class PasswordResetIT {
     @Test
     void aGoogleOnlyAccountCanAddAPasswordThroughReset() {
         String email = AuthFlowIT.newEmail();
-        users.save(UserEntity.withGoogle(email, "google-only-" + email, "Google User", 0, Instant.now()));
+        users.save(UserEntity.withGoogle(email, "google-only-" + email, AuthFlowIT.newAccountNumber(), "Google User", 0,
+                Instant.now()));
 
         assertProblem(post("/v1/auth/login", AuthFlowIT.login(email, PASSWORD)), 401, "INVALID_CREDENTIALS");
         requestOtp(email);
@@ -252,7 +253,8 @@ class PasswordResetIT {
 
     private HttpResponse<String> register(String email) {
         HttpResponse<String> response = post("/v1/auth/register",
-                "{\"email\":\"" + email + "\",\"password\":\"" + PASSWORD + "\",\"displayName\":\"A\"}");
+                "{\"email\":\"" + email + "\",\"password\":\"" + PASSWORD + "\",\"displayName\":\"A\",\"username\":\""
+                        + AuthFlowIT.newUsername() + "\"}");
         assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
         return response;
     }

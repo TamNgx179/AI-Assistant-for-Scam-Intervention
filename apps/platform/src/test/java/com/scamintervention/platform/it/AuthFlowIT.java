@@ -88,7 +88,7 @@ class AuthFlowIT {
     void roleAndBalanceInTheBodyAreIgnored() {
         String email = newEmail();
         HttpResponse<String> response = post("/v1/auth/register", "{\"email\":\"" + email + "\",\"password\":\"" + PASSWORD
-                + "\",\"displayName\":\"Hacker\",\"role\":\"REVIEWER\",\"balance\":999999999999,\"balanceMinor\":1}");
+                + "\",\"displayName\":\"Hacker\",\"username\":\"" + newUsername() + "\",\"role\":\"REVIEWER\",\"balance\":999999999999,\"balanceMinor\":1}");
 
         assertThat(response.statusCode()).isEqualTo(201);
         assertThat(JsonPath.<String>read(response.body(), "$.user.role")).isEqualTo("USER");
@@ -354,7 +354,8 @@ class AuthFlowIT {
     @Test
     void databaseConstraintsRejectWhatTheCodeShouldNeverWrite() {
         String insert = "insert into app_user (id, email, password_hash, google_sub, display_name, role, balance_minor,"
-                + " created_at, updated_at, version) values (?, ?, ?, ?, 'A', ?, ?, now(), now(), 0)";
+                + " created_at, updated_at, version, account_number) values (?, ?, ?, ?, 'A', ?, ?, now(), now(), 0,"
+                + " (1000000000 + floor(random() * 9000000000))::bigint::text)";
         // upper case, not an address, no credential at all, unknown role, negative balance
         Object[][] bad = {
             {"Upper@Example.com", "x", null, "USER", 0L},
@@ -380,6 +381,16 @@ class AuthFlowIT {
 
     // ---- helpers ----
 
+    /** A random account number for rows seeded directly (collisions are negligible in a test run). */
+    static String newAccountNumber() {
+        return Long.toString(1_000_000_000L + java.util.concurrent.ThreadLocalRandom.current().nextLong(9_000_000_000L));
+    }
+
+    /** A fresh, valid username unique within the run. */
+    static String newUsername() {
+        return "u" + SEQUENCE.incrementAndGet() + "_" + UUID.randomUUID().toString().substring(0, 8);
+    }
+
     /** A fresh, valid, normalised email unique within the run. */
     static String newEmail() {
         return "user" + SEQUENCE.incrementAndGet() + "-" + UUID.randomUUID().toString().substring(0, 8) + "@example.com";
@@ -387,7 +398,7 @@ class AuthFlowIT {
 
     private HttpResponse<String> register(String email, String password, String name) {
         return post("/v1/auth/register", "{\"email\":\"" + email + "\",\"password\":\"" + password
-                + "\",\"displayName\":\"" + name + "\"}");
+                + "\",\"displayName\":\"" + name + "\",\"username\":\"" + newUsername() + "\"}");
     }
 
     private HttpResponse<String> post(String path, String json) {

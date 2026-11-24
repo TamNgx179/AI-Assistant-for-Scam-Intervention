@@ -69,19 +69,23 @@ public class AuthService {
         // The DTO validators already accepted these values; normalising again cannot fail.
         String email = EmailAddresses.normalize(request.email()).orElseThrow();
         String displayName = DisplayNames.normalize(request.displayName()).orElseThrow();
+        String username = Usernames.normalize(request.username()).orElseThrow();
         if (users.existsByEmail(email)) {
             throw emailTaken();
+        }
+        if (users.existsByUsername(username)) {
+            throw usernameTaken();
         }
         String hash = passwords.encode(request.password());
         try {
             return transaction.execute(status -> {
-                UserEntity user = users.saveAndFlush(UserEntity.withPassword(email, hash, displayName, Role.USER,
-                        config.initialBalanceMinor(), Instant.now()));
+                UserEntity user = users.saveAndFlush(UserEntity.withPassword(email, username, newAccountNumber(), hash,
+                        displayName, Role.USER, config.initialBalanceMinor(), Instant.now()));
                 return issueTokens(user);
             });
         } catch (DataIntegrityViolationException concurrentDuplicate) {
-            // Two sign-ups for the same email raced past the check; the unique index chose one.
-            throw emailTaken();
+            // Two sign-ups raced past the checks; the unique indexes chose one. Report what clashed.
+            throw users.existsByEmail(email) ? emailTaken() : usernameTaken();
         }
     }
 
@@ -150,6 +154,11 @@ public class AuthService {
         refreshTokens.revokeFamilyOf(refreshToken, userId);
     }
 
+    /** A fresh random account number not used by anyone yet (the unique index is the final guard). */
+    String newAccountNumber() {
+        return AccountNumbers.generate(users::existsByAccountNumber);
+    }
+
     /** A new session (token family) for {@code user}; call inside a transaction. */
     TokenResponse issueTokens(UserEntity user) {
         return tokens(user, refreshTokens.issueNewFamily(user.getId()));
@@ -167,11 +176,16 @@ public class AuthService {
         JwtService.IssuedAccessToken access = jwt.issue(user.getId(), user.getRole());
         return new TokenResponse("Bearer", access.value(), access.expiresInSeconds(), refresh.value(),
                 refresh.expiresAt(), new TokenResponse.UserSummary(user.getId(), user.getDisplayName(),
-                        user.getEmail(), user.getEmailVerifiedAt() != null, user.getRole().name()));
+                        user.getEmail(), user.getEmailVerifiedAt() != null, user.getUsername(), user.getAccountNumber(),
+                        user.getRole().name()));
     }
 
     private static ApiException emailTaken() {
         return new ApiException(HttpStatus.CONFLICT, "EMAIL_TAKEN", "This email is already registered.");
+    }
+
+    static ApiException usernameTaken() {
+        return new ApiException(HttpStatus.CONFLICT, "USERNAME_TAKEN", "This username is already taken.");
     }
 
     private static ApiException invalidRefresh() {

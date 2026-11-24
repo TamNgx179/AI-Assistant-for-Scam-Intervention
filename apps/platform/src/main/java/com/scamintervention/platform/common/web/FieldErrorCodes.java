@@ -32,7 +32,9 @@ final class FieldErrorCodes {
             Map.entry("PASSWORD_NEEDS_DIGIT", "Mật khẩu phải có ít nhất một chữ số."),
             Map.entry("PASSWORD_INVALID_CHARACTERS",
                     "Mật khẩu không được bắt đầu hoặc kết thúc bằng khoảng trắng hay chứa ký tự điều khiển."),
-            Map.entry("DISPLAY_NAME_INVALID", "Tên hiển thị phải có 1–80 ký tự và không chứa ký tự điều khiển."));
+            Map.entry("DISPLAY_NAME_INVALID", "Tên hiển thị phải có 1–80 ký tự và không chứa ký tự điều khiển."),
+            Map.entry("USERNAME_INVALID", "Username dài 3–30 ký tự, chỉ gồm chữ thường, số, dấu chấm, gạch dưới và bắt đầu bằng chữ."),
+            Map.entry("PAYEE_NAME_INVALID", "Tên gợi nhớ phải có 1–80 ký tự và không chứa ký tự điều khiển."));
 
     private FieldErrorCodes() {
     }
