@@ -25,6 +25,8 @@ import com.scamintervention.platform.features.auth.schema.EmailOtpEntity;
 import com.scamintervention.platform.features.auth.schema.EmailOtpRepository;
 import com.scamintervention.platform.features.auth.schema.UserEntity;
 import com.scamintervention.platform.features.auth.schema.UserRepository;
+import com.scamintervention.platform.features.notification.NotificationPublisher;
+import com.scamintervention.platform.features.notification.NotificationType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Profile;
@@ -51,20 +53,22 @@ class PasswordResetService {
     private final PasswordEncoder passwords;
     private final LoginLockout lockout;
     private final MailSender mail;
+    private final NotificationPublisher notifications;
     private final TransactionTemplate transaction;
     private final AppProperties.Otp config;
     private final byte[] hmacKey;
     private final ExecutorService background = Executors.newVirtualThreadPerTaskExecutor();
 
     PasswordResetService(UserRepository users, EmailOtpRepository otps, RefreshTokenService refreshTokens,
-            PasswordEncoder passwords, LoginLockout lockout, MailSender mail, TransactionTemplate transaction,
-            AppProperties properties) {
+            PasswordEncoder passwords, LoginLockout lockout, MailSender mail, NotificationPublisher notifications,
+            TransactionTemplate transaction, AppProperties properties) {
         this.users = users;
         this.otps = otps;
         this.refreshTokens = refreshTokens;
         this.passwords = passwords;
         this.lockout = lockout;
         this.mail = mail;
+        this.notifications = notifications;
         this.transaction = transaction;
         this.config = properties.auth().otp();
         // A key of its own, derived from JWT_SECRET, so the stored hashes cannot be checked offline.
@@ -111,6 +115,8 @@ class PasswordResetService {
             users.saveAndFlush(account);
             int revoked = refreshTokens.revokeAllForUser(account.getId(), "PASSWORD_RESET");
             log.info("password_reset user={} sessionsRevoked={}", account.getId(), revoked);
+            // Sent after commit to the devices still registered: a warning in case it was not the owner.
+            notifications.publish(account.getId(), NotificationType.SECURITY_PASSWORD_CHANGED);
             return Outcome.RESET;
         });
         if (outcome != Outcome.RESET) {

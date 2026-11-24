@@ -23,6 +23,8 @@ repositories {
 // Versions come from the Spring Boot BOM; only libraries it does not manage are pinned here.
 val archunitVersion = "1.5.1"
 val resilience4jVersion = "2.4.0"
+// OAuth2 access tokens for FCM HTTP v1 from the service account (worker only). 1.58.0 is under two weeks old.
+val googleAuthVersion = "1.57.0"
 
 dependencies {
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
@@ -40,6 +42,7 @@ dependencies {
     implementation("io.grpc:grpc-stub")
     implementation("io.github.resilience4j:resilience4j-circuitbreaker:$resilience4jVersion")
     implementation("io.github.resilience4j:resilience4j-bulkhead:$resilience4jVersion")
+    implementation("com.google.auth:google-auth-library-oauth2-http:$googleAuthVersion")
     runtimeOnly("org.postgresql:postgresql")
 
     testImplementation("org.springframework.boot:spring-boot-starter-test")

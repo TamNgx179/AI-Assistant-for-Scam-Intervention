@@ -96,6 +96,14 @@ App là ví nội bộ: mỗi người có một **số tài khoản** 10 chữ 
 
 Lưu vào danh bạ không làm người nhận thành "quen"; cờ đó tính từ các lệnh đã `RELEASED` ở phần chuyển tiền.
 
+## Thông báo đẩy (API + worker)
+
+App đăng ký token FCM của máy bằng `POST /v1/devices` (`token`, `platform` = `ANDROID` | `IOS`) và xoá bằng `DELETE /v1/devices` khi đăng xuất; `POST /v1/devices/test` gửi thông báo thử cho chính mình (3 lần / phút). Quyền: USER, REVIEWER.
+
+api đẩy yêu cầu thông báo lên exchange `transfer.events` (routing `notification.*`) **sau khi transaction commit**; worker nhận ở hàng `worker.notifications` và gửi qua FCM HTTP v1. Token chết thì xoá; lỗi tạm thử lại 3 lần rồi vào `worker.notifications.dlq`; cùng một sự kiện không gửi hai lần. Hiện có thông báo đổi mật khẩu, liên kết Google và thông báo thử.
+
+Worker mặc định `PUSH_PROVIDER=log` (chỉ ghi log). Gửi thật thì đặt `PUSH_PROVIDER=fcm`, `FIREBASE_PROJECT_ID`, `FIREBASE_SERVICE_ACCOUNT_FILE` (đường dẫn file service account, để ngoài repo, không commit). Chi tiết ở `docs/mobile-setup.md` mục 3.5.
+
 ## Chạy stub AI
 
 Cần Node 22. Stub (`stubs/ai-stub`) giả lập ai-service theo contract `proto/ai/v1/risk.proto` để platform gọi được khi đội AI chưa xong.

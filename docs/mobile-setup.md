@@ -106,9 +106,30 @@ Khai báo plugin `@react-native-firebase/app`, `@react-native-firebase/messaging
 
 ### 3.5 Backend (P6)
 
-1. Firebase Console → Project settings → **Service accounts** → **Generate new private key** → file JSON.
-2. File này là bí mật: đặt ngoài repo (ví dụ trên server qua biến môi trường trỏ tới đường dẫn file), không gửi qua chat, không commit. Tên biến cụ thể sẽ có trong `.env.example` ở P6.
-3. Backend gửi qua FCM HTTP v1 (`projects/fraud-detection-515704/messages:send`).
+1. Firebase Console → Project settings → **Service accounts** → **Generate new private key** → file JSON. Trang này có đoạn code mẫu "Admin SDK" theo từng ngôn ngữ (Java, Node…); backend **không dùng** Admin SDK, chỉ cần file JSON. File JSON giống nhau dù chọn ngôn ngữ nào.
+2. File này là bí mật: đặt ngoài repo, không gửi qua chat, không commit. Chỉ **worker** cần nó; api không gửi push.
+3. Biến môi trường của worker (`.env` hoặc môi trường thật):
+
+   | Biến | Giá trị |
+   | --- | --- |
+   | `PUSH_PROVIDER` | `log` (mặc định: chỉ ghi log, không gửi) hoặc `fcm` |
+   | `FIREBASE_PROJECT_ID` | `fraud-detection-515704` |
+   | `FIREBASE_SERVICE_ACCOUNT_FILE` | đường dẫn tuyệt đối tới file JSON |
+   | `FCM_VALIDATE_ONLY` | `true` thì FCM chỉ kiểm request, không giao tin (dùng để smoke). Mặc định `false` |
+
+   `PUSH_PROVIDER=fcm` mà thiếu project hoặc file không đọc được thì worker không khởi động và báo tên biến.
+4. Backend gọi FCM HTTP v1 (`POST https://fcm.googleapis.com/v1/projects/fraud-detection-515704/messages:send`) bằng access token OAuth2 lấy từ file service account (scope `firebase.messaging`).
+5. API cho app:
+
+   | Route | Body | Kết quả |
+   | --- | --- | --- |
+   | `POST /v1/devices` | `token`, `platform` (`ANDROID` \| `IOS`) | 204. Gọi sau mỗi lần đăng nhập và khi `onTokenRefresh`. Token đang thuộc tài khoản khác thì chuyển sang tài khoản đang đăng nhập. Tối đa 10 máy / tài khoản, quá thì bỏ máy lâu không thấy nhất |
+   | `DELETE /v1/devices` | `token` | 204. Gọi khi đăng xuất, **trước** khi xoá refresh token |
+   | `POST /v1/devices/test` | — | 202, gửi thông báo `TEST` tới máy của chính mình; 3 lần / phút |
+
+   Token sai dạng hoặc platform khác `ANDROID` / `IOS` → 400 `VALIDATION_FAILED`, `errors[].code` là `DEVICE_TOKEN_INVALID` / `PLATFORM_INVALID`.
+6. Tin gửi tới máy có `notification.title` / `body` tiếng Việt, Android `channel_id = "transfers"` priority HIGH, iOS `apns-priority: 10`, và `data = { type, eventId }`. Loại tin hiện có: `SECURITY_PASSWORD_CHANGED`, `SECURITY_GOOGLE_LINKED`, `TEST`; tin giao dịch thêm ở phần chuyển tiền. App dùng `data.type` để mở đúng màn hình.
+7. Token FCM báo đã chết (`UNREGISTERED`, hoặc `INVALID_ARGUMENT` do token) thì worker tự xoá. Lỗi tạm (429 / 5xx / timeout) thử lại 3 lần (1 s, 2 s, 4 s); vẫn lỗi thì tin vào hàng `worker.notifications.dlq` để xem lại.
 
 ## 4. Kiểm tra nhanh
 
@@ -119,3 +140,4 @@ Khai báo plugin `@react-native-firebase/app`, `@react-native-firebase/messaging
 | Như trên trên iOS | như Android |
 | Đăng nhập bằng email đã đăng ký bằng mật khẩu | 200, cùng `user.id` |
 | Gửi tin thử từ Firebase Console → Messaging tới token của máy | Android và iOS đều hiện thông báo |
+| App gọi `POST /v1/devices` rồi `POST /v1/devices/test` (worker chạy với `PUSH_PROVIDER=fcm`) | máy hiện "Thông báo thử" |

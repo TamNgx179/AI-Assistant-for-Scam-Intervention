@@ -63,9 +63,35 @@ final class StartupChecks implements ApplicationListener<ApplicationEnvironmentP
                 }
             }
         }
+        if (role == ProcessRole.WORKER) {
+            checkPush(environment, missing);
+        }
         if (!missing.isEmpty()) {
             throw new IllegalStateException("Missing required settings: " + String.join(", ", missing)
                     + ". Set them in the repo-root .env (see .env.example), PLATFORM_ENV_FILE, or the environment.");
+        }
+    }
+
+    /** Worker: PUSH_PROVIDER is log or fcm; fcm needs the project id and a readable service account file. */
+    private static void checkPush(ConfigurableEnvironment environment, List<String> missing) {
+        String provider = isBlank(environment, "app.push.provider") ? "" : environment.getProperty("app.push.provider").trim();
+        if (!provider.equals("log") && !provider.equals("fcm")) {
+            missing.add("PUSH_PROVIDER (app.push.provider must be log or fcm)");
+            return;
+        }
+        if (!provider.equals("fcm")) {
+            return;
+        }
+        if (isBlank(environment, "app.push.firebase-project-id")) {
+            missing.add("FIREBASE_PROJECT_ID (app.push.firebase-project-id)");
+        }
+        if (isBlank(environment, "app.push.service-account-file")) {
+            missing.add("FIREBASE_SERVICE_ACCOUNT_FILE (app.push.service-account-file)");
+        } else {
+            java.nio.file.Path file = java.nio.file.Path.of(environment.getProperty("app.push.service-account-file").trim());
+            if (!java.nio.file.Files.isRegularFile(file) || !java.nio.file.Files.isReadable(file)) {
+                missing.add("FIREBASE_SERVICE_ACCOUNT_FILE (app.push.service-account-file: no readable file at that path)");
+            }
         }
     }
 

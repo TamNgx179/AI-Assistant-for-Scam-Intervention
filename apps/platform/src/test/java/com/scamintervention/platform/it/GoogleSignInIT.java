@@ -197,6 +197,47 @@ class GoogleSignInIT {
         assertThat(jdbc.queryForObject("select password_hash from app_user where id = ?::uuid", String.class, userId)).isNull();
     }
 
+    // ---- P6 rule 5 / D-1 ----
+
+    @Autowired
+    org.springframework.amqp.rabbit.core.RabbitTemplate rabbit;
+
+    @Test
+    void linkingGoogleToAnExistingAccountPublishesTheSecurityNotice() {
+        String email = AuthFlowIT.newEmail();
+        String userId = JsonPath.read(register(email).body(), "$.user.id");
+        jdbc.update("update app_user set email_verified_at = now() where email = ?", email);
+
+        assertThat(signIn(newSub(), email, "A").statusCode()).isEqualTo(200);
+
+        NotificationQueue.await(rabbit, userId, "SECURITY_GOOGLE_LINKED");
+    }
+
+    @Test
+    void takingBackAnUnverifiedAccountForgetsTheDevicesOfWhoeverHeldIt() {
+        String email = AuthFlowIT.newEmail();
+        HttpResponse<String> squatter = register(email);
+        String userId = JsonPath.read(squatter.body(), "$.user.id");
+        String squatterAccess = JsonPath.read(squatter.body(), "$.accessToken");
+        assertThat(Http.send(Http.authedPostJson(port, squatterAccess, "/v1/devices",
+                "{\"token\":\"" + DeviceApiIT.newToken() + "\",\"platform\":\"ANDROID\"}")).statusCode()).isEqualTo(204);
+
+        assertThat(signIn(newSub(), email, "Chủ thật").statusCode()).isEqualTo(200);
+
+        assertThat(jdbc.queryForObject("select count(*) from device_token where user_id = ?::uuid", Integer.class, userId))
+                .isZero();
+        NotificationQueue.await(rabbit, userId, "SECURITY_GOOGLE_LINKED");
+    }
+
+    @Test
+    void aNewGoogleAccountGetsNoLinkNotice() {
+        String email = AuthFlowIT.newEmail();
+        HttpResponse<String> created = signIn(newSub(), email, "A");
+        assertThat(created.statusCode()).isEqualTo(201);
+        assertThat(NotificationQueue.find(rabbit, JsonPath.read(created.body(), "$.user.id"), "SECURITY_GOOGLE_LINKED",
+                java.time.Duration.ofSeconds(1))).isEmpty();
+    }
+
     @Test
     void anEmailAlreadyLinkedToAnotherGoogleAccountIsAConflict() {
         String email = AuthFlowIT.newEmail();

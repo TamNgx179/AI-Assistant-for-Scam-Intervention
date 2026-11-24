@@ -15,3 +15,11 @@ spring:
   jpa:
     hibernate:
       ddl-auto: none
+  rabbitmq:
+    listener:
+      simple:
+        # A listener exception dead-letters the message (queue DLX) instead of redelivering it forever.
+        default-requeue-rejected: false
+        prefetch: 10
+        concurrency: 1
+        max-concurrency: 2

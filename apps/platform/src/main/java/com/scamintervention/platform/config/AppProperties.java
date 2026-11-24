@@ -17,7 +17,35 @@ import org.springframework.validation.annotation.Validated;
  */
 @ConfigurationProperties("app")
 @Validated
-public record AppProperties(@Valid @NotNull Ai ai, @Valid @NotNull Auth auth, @Valid @NotNull Mail mail) {
+public record AppProperties(@Valid @NotNull Ai ai, @Valid @NotNull Auth auth, @Valid @NotNull Mail mail,
+        @Valid @NotNull Push push) {
+
+    /**
+     * Push notifications (P6). {@code provider} is {@code log} (development: written to the log) or
+     * {@code fcm} (FCM HTTP v1, worker only; StartupChecks requires the project id and a readable
+     * service account file). Retries: {@code maxRetries} after the first try, waiting
+     * {@code retryInitialDelay} doubled each time, or the server's Retry-After up to {@code maxRetryAfter}.
+     */
+    public record Push(
+            @NotNull String provider,
+            String firebaseProjectId,
+            String serviceAccountFile,
+            @NotNull String fcmBaseUrl,
+            boolean fcmValidateOnly,
+            @NotNull @DurationMin(millis = 100) Duration requestTimeout,
+            @Min(0) @Max(10) int maxRetries,
+            @NotNull @DurationMin(millis = 1) Duration retryInitialDelay,
+            @NotNull @DurationMin(millis = 1) Duration maxRetryAfter,
+            @NotNull @DurationMin(minutes = 1) Duration dedupTtl,
+            @Min(1) @Max(100) int maxDevicesPerUser,
+            @Min(1) int testPerUser) {
+        @Override
+        public String toString() {
+            return "Push[provider=" + provider + ", firebaseProjectId=" + firebaseProjectId
+                    + ", serviceAccountFile=" + (serviceAccountFile == null || serviceAccountFile.isBlank() ? "unset" : "set")
+                    + ", validateOnly=" + fcmValidateOnly + "]";
+        }
+    }
 
     /** Calls to ai-service (docs/architecture.md, "Bảo vệ đường quyết định"). */
     public record Ai(

@@ -34,6 +34,8 @@ spring:
     port: ${RABBITMQ_AMQP_HOST_PORT:55672}
     username: ${RABBITMQ_USER:platform}
     password: ${RABBITMQ_PASSWORD}
+    # A request that publishes after commit must not hang when the broker is unreachable.
+    connection-timeout: 2s
 
 management:
   endpoints:
@@ -106,3 +108,18 @@ app:
     from: ${MAIL_FROM:}
     brevo-api-key: ${BREVO_API_KEY:}
     brevo-base-url: https://api.brevo.com
+  # Push notifications (P6). provider: log (dev) | fcm. FCM settings are needed by the worker only.
+  push:
+    provider: ${PUSH_PROVIDER:log}
+    firebase-project-id: ${FIREBASE_PROJECT_ID:}
+    service-account-file: ${FIREBASE_SERVICE_ACCOUNT_FILE:}
+    fcm-base-url: https://fcm.googleapis.com
+    # true = FCM checks each request but delivers nothing (smoke tests against the real FCM).
+    fcm-validate-only: ${FCM_VALIDATE_ONLY:false}
+    request-timeout: 10s
+    max-retries: 3
+    retry-initial-delay: 1s
+    max-retry-after: 30s
+    dedup-ttl: 24h
+    max-devices-per-user: 10
+    test-per-user: 3

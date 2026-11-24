@@ -15,6 +15,9 @@ import com.scamintervention.platform.features.auth.schema.OAuthChallengeEntity;
 import com.scamintervention.platform.features.auth.schema.OAuthChallengeRepository;
 import com.scamintervention.platform.features.auth.schema.UserEntity;
 import com.scamintervention.platform.features.auth.schema.UserRepository;
+import com.scamintervention.platform.features.notification.DeviceService;
+import com.scamintervention.platform.features.notification.NotificationPublisher;
+import com.scamintervention.platform.features.notification.NotificationType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Profile;
@@ -39,16 +42,21 @@ class GoogleSignInService {
     private final UserRepository users;
     private final RefreshTokenService refreshTokens;
     private final AuthService auth;
+    private final DeviceService devices;
+    private final NotificationPublisher notifications;
     private final TransactionTemplate transaction;
     private final AppProperties.Auth config;
 
     GoogleSignInService(GoogleIdTokenVerifier verifier, OAuthChallengeRepository challenges, UserRepository users,
-            RefreshTokenService refreshTokens, AuthService auth, TransactionTemplate transaction, AppProperties properties) {
+            RefreshTokenService refreshTokens, AuthService auth, DeviceService devices, NotificationPublisher notifications,
+            TransactionTemplate transaction, AppProperties properties) {
         this.verifier = verifier;
         this.challenges = challenges;
         this.users = users;
         this.refreshTokens = refreshTokens;
         this.auth = auth;
+        this.devices = devices;
+        this.notifications = notifications;
         this.transaction = transaction;
         this.config = properties.auth();
     }
@@ -104,9 +112,13 @@ class GoogleSignInService {
                 }
                 if (user.linkGoogle(identity.subject(), now)) {
                     int revoked = refreshTokens.revokeAllForUser(user.getId(), "GOOGLE_TAKEOVER");
-                    log.warn("google_takeover user={} unverifiedPasswordRemoved=true sessionsRevoked={}", user.getId(), revoked);
+                    // Phones of whoever held the unverified account must not get the owner's notices.
+                    int removedDevices = devices.removeAllForUser(user.getId());
+                    log.warn("google_takeover user={} unverifiedPasswordRemoved=true sessionsRevoked={} devicesRemoved={}",
+                            user.getId(), revoked, removedDevices);
                 }
                 users.saveAndFlush(user);
+                notifications.publish(user.getId(), NotificationType.SECURITY_GOOGLE_LINKED);
                 return Optional.of(new SignIn(false, auth.issueTokens(user)));
             }
             UserEntity created = users.saveAndFlush(UserEntity.withGoogle(identity.email(), identity.subject(),

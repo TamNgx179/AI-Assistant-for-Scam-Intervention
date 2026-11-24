@@ -34,6 +34,8 @@ final class FieldErrorCodes {
                     "Mật khẩu không được bắt đầu hoặc kết thúc bằng khoảng trắng hay chứa ký tự điều khiển."),
             Map.entry("DISPLAY_NAME_INVALID", "Tên hiển thị phải có 1–80 ký tự và không chứa ký tự điều khiển."),
             Map.entry("USERNAME_INVALID", "Username dài 3–30 ký tự, chỉ gồm chữ thường, số, dấu chấm, gạch dưới và bắt đầu bằng chữ."),
+            Map.entry("DEVICE_TOKEN_INVALID", "Mã thiết bị không hợp lệ."),
+            Map.entry("PLATFORM_INVALID", "Nền tảng phải là ANDROID hoặc IOS."),
             Map.entry("PAYEE_NAME_INVALID", "Tên gợi nhớ phải có 1–80 ký tự và không chứa ký tự điều khiển."));
 
     private FieldErrorCodes() {
