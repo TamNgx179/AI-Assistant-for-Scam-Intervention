@@ -53,7 +53,7 @@ describe('find recipient', () => {
     );
     params.q = 'https://evil.example/pay';
     const { unmount } = await renderScreen(<FindRecipientScreen />);
-    expect(await screen.findByText('Mã QR này không phải mã nhận tiền của Fraud Detection.')).toBeTruthy();
+    expect(await screen.findByText('Mã QR này không phải mã nhận tiền của Secure Shark.')).toBeTruthy();
     await unmount();
 
     params.q = 'frauddetection://pay?account=9876543210';

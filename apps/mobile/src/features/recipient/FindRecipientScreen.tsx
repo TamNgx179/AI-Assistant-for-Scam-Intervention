@@ -39,7 +39,7 @@ export function FindRecipientScreen() {
   return (
     <Screen title="Tìm người nhận" back>
       <Text variant="body" color={colors.muted} style={{ marginBottom: 16 }}>
-        Nhập username hoặc số tài khoản 10 số của người nhận trong Fraud Detection.
+        Nhập username hoặc số tài khoản 10 số của người nhận trong Secure Shark.
       </Text>
       <View style={styles.searchRow}>
         <View style={{ flex: 1 }}>
@@ -60,7 +60,7 @@ export function FindRecipientScreen() {
         <Button title="Quét QR" kind="secondary" icon={<ScanLine size={18} color={colors.ink} />} onPress={() => router.push('/scan')} style={{ flex: 1 }} />
       </View>
 
-      {badQr && <Notice tone="danger" message="Mã QR này không phải mã nhận tiền của Fraud Detection." style={{ marginTop: 16 }} />}
+      {badQr && <Notice tone="danger" message="Mã QR này không phải mã nhận tiền của Secure Shark." style={{ marginTop: 16 }} />}
       {error && !notFound && !badQr && <Notice tone="danger" message={messageFor(error)} style={{ marginTop: 16 }} />}
       {notFound && <EmptyState icon={Search} title="Không tìm thấy tài khoản" message="Kiểm tra lại username hoặc số tài khoản, hoặc nhờ người nhận gửi mã QR." />}
       {lookup.data && !lookup.isPending && <RecipientCard key={lookup.data.accountNumber} recipient={lookup.data} />}

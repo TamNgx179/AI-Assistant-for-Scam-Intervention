@@ -91,7 +91,8 @@ public record AppProperties(@Valid @NotNull Ai ai, @Valid @NotNull Auth auth, @V
             @Valid @NotNull RateLimit rateLimit,
             @Valid @NotNull Reviewer reviewer,
             @Valid @NotNull Otp otp,
-            @Valid @NotNull Google google) {
+            @Valid @NotNull Google google,
+            boolean webCookieSecure) {
 
         @Override
         public String toString() {

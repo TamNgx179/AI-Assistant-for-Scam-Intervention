@@ -73,7 +73,7 @@ class PayeeService {
             case AccountDirectory.Lookup.NotFound notFound -> throw new ApiException(HttpStatus.NOT_FOUND,
                     "ACCOUNT_NOT_FOUND", "No account matches this username or account number.");
             case AccountDirectory.Lookup.Invalid invalid -> throw new ApiException(HttpStatus.BAD_REQUEST,
-                    "LOOKUP_QUERY_INVALID", "Enter a username, a 10-digit account number or scan a Fraud Detection QR code.");
+                    "LOOKUP_QUERY_INVALID", "Enter a username, a 10-digit account number or scan a Secure Shark QR code.");
         };
         if (recipient.id().equals(ownerId)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "PAYEE_SELF", "You cannot add yourself as a recipient.");

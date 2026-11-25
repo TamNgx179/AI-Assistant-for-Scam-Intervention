@@ -43,7 +43,7 @@ export function ScanScreen() {
         <EmptyState
           icon={Camera}
           title="Cho phép dùng camera"
-          message="Fraud Detection cần camera để quét mã QR nhận tiền. Bạn vẫn có thể tìm người nhận bằng username."
+          message="Secure Shark cần camera để quét mã QR nhận tiền. Bạn vẫn có thể tìm người nhận bằng username."
           action={
             permission.canAskAgain
               ? { title: 'Cho phép camera', onPress: () => void requestPermission() }

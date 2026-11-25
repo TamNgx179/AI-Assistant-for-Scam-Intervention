@@ -48,7 +48,7 @@ class PasswordResetIT {
 
         assertThat(requestOtp(email.toUpperCase(java.util.Locale.ROOT)).statusCode()).isEqualTo(202);
         String code = mail.awaitCode(email, 1);
-        assertThat(mail.sentTo(email).get(0).subject()).contains("Fraud Detection");
+        assertThat(mail.sentTo(email).get(0).subject()).contains("Secure Shark");
         assertThat(jdbc.queryForObject("select code_hash from email_otp where email = ?", String.class, email))
                 .as("only a hash is stored").matches("[0-9a-f]{64}").doesNotContain(code);
 

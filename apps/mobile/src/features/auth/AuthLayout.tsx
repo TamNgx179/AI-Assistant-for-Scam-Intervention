@@ -162,7 +162,7 @@ export function AuthLayout({ title, subtitle, back, onBack, children }: AuthLayo
                   </Pressable>
                 ) : null}
                 <Text variant="heading" color={colors.white} accessibilityRole="header">
-                  Fraud Detection
+                  Secure Shark
                 </Text>
               </View>
               <Text variant="body" color="rgba(255,255,255,0.85)" style={styles.tagline}>

@@ -51,7 +51,7 @@ export function RegisterScreen() {
   );
 
   return (
-    <AuthLayout title="Tạo tài khoản" subtitle="Mở ví Fraud Detection trong một phút." back>
+    <AuthLayout title="Tạo tài khoản" subtitle="Mở ví Secure Shark trong một phút." back>
       {error && <Notice tone="danger" message={error} />}
       <Controller
         control={control}

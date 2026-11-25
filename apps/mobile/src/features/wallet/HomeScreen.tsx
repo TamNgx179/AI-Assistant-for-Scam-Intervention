@@ -149,7 +149,7 @@ export function HomeScreen() {
                 Mẹo an toàn
               </Text>
               {[
-                ['Không chia sẻ mã OTP', 'Ngân hàng, công an hay nhân viên Fraud Detection không bao giờ hỏi mã OTP của bạn.'],
+                ['Không chia sẻ mã OTP', 'Ngân hàng, công an hay nhân viên Secure Shark không bao giờ hỏi mã OTP của bạn.'],
                 ['Kiểm tra người nhận', 'Xem kỹ tên và username trước khi chuyển. Người lạ hối thúc chuyển gấp là dấu hiệu lừa đảo.'],
               ].map(([title, text]) => (
                 <Card key={title} raised={1} style={styles.tip}>

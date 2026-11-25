@@ -178,15 +178,15 @@ class PasswordResetService {
 
     private void send(String email, String code) {
         long minutes = config.ttl().toMinutes();
-        String text = "Mã đặt lại mật khẩu Fraud Detection của bạn là: " + code + "\n\n"
+        String text = "Mã đặt lại mật khẩu Secure Shark của bạn là: " + code + "\n\n"
                 + "Mã có hiệu lực trong " + minutes + " phút và chỉ dùng được một lần.\n"
                 + "Nếu bạn không yêu cầu đặt lại mật khẩu, hãy bỏ qua email này. Không chia sẻ mã cho bất kỳ ai.";
-        String html = "<p>Mã đặt lại mật khẩu <b>Fraud Detection</b> của bạn là:</p>"
+        String html = "<p>Mã đặt lại mật khẩu <b>Secure Shark</b> của bạn là:</p>"
                 + "<p style=\"font-size:28px;font-weight:bold;letter-spacing:6px\">" + code + "</p>"
                 + "<p>Mã có hiệu lực trong " + minutes + " phút và chỉ dùng được một lần.</p>"
                 + "<p>Nếu bạn không yêu cầu đặt lại mật khẩu, hãy bỏ qua email này. Không chia sẻ mã cho bất kỳ ai.</p>";
         try {
-            mail.send(new MailSender.OutgoingMail(email, "Mã đặt lại mật khẩu Fraud Detection", text, html));
+            mail.send(new MailSender.OutgoingMail(email, "Mã đặt lại mật khẩu Secure Shark", text, html));
             log.info("otp_sent email={}", EmailAddresses.mask(email));
         } catch (RuntimeException e) {
             log.error("mail_send_failed email={} ({}: {})", EmailAddresses.mask(email), e.getClass().getSimpleName(), e.getMessage());

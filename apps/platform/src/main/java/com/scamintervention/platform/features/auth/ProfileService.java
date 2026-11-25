@@ -95,7 +95,7 @@ class ProfileService {
 
     static ApiException lookupInvalid() {
         return new ApiException(HttpStatus.BAD_REQUEST, "LOOKUP_QUERY_INVALID",
-                "Enter a username, a 10-digit account number or scan a Fraud Detection QR code.");
+                "Enter a username, a 10-digit account number or scan a Secure Shark QR code.");
     }
 
     private UserEntity load(UUID userId) {

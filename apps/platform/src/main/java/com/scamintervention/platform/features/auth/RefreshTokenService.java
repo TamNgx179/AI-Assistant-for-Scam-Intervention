@@ -119,6 +119,15 @@ class RefreshTokenService {
                 .ifPresent(token -> tokens.revokeFamily(token.getFamilyId(), "LOGOUT", Instant.now()));
     }
 
+    /** Web logout / refusal: revokes the family of {@code raw} whoever owns it (the cookie proves possession). */
+    @Transactional
+    void revokeFamily(String raw) {
+        if (!wellFormed(raw)) {
+            return;
+        }
+        tokens.findByTokenHash(sha256(raw)).ifPresent(token -> tokens.revokeFamily(token.getFamilyId(), "LOGOUT", Instant.now()));
+    }
+
     /** Ends every session of a user; {@code reason} must be one of ENDED_BY_OWNER. Joins the caller's transaction. */
     @Transactional
     int revokeAllForUser(UUID userId, String reason) {

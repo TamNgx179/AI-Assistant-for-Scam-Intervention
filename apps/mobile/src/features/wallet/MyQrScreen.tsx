@@ -25,7 +25,7 @@ export function MyQrScreen() {
   const qrSize = Math.round(Math.min(220, width - 140, height * 0.28));
   if (!me) return null;
   const share = () =>
-    void Share.share({ message: `Chuyển tiền cho ${me.displayName} trên Fraud Detection: STK ${me.accountNumber}${me.username ? ` (@${me.username})` : ''}` });
+    void Share.share({ message: `Chuyển tiền cho ${me.displayName} trên Secure Shark: STK ${me.accountNumber}${me.username ? ` (@${me.username})` : ''}` });
   return (
     <LinearGradient colors={heroGradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.page, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 16 }]}>
       <View style={styles.header}>
@@ -64,7 +64,7 @@ export function MyQrScreen() {
           <Copy size={18} color={colors.primary} />
         </Pressable>
         <Text variant="caption" color={colors.muted} center style={{ marginTop: 6 }}>
-          Người khác quét mã này trong app Fraud Detection để chuyển tiền cho bạn.
+          Người khác quét mã này trong app Secure Shark để chuyển tiền cho bạn.
         </Text>
       </Animated.View>
       <Button title="Chia sẻ số tài khoản" kind="secondary" icon={<Share2 size={18} color={colors.ink} />} onPress={share} style={{ marginTop: 16 }} />

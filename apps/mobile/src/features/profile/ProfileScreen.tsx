@@ -188,7 +188,7 @@ export function ProfileScreen() {
         style={{ marginTop: 24 }}
       />
       <Text variant="caption" color={colors.subtle} center style={{ marginTop: 12 }}>
-        Fraud Detection 0.1.0
+        Secure Shark 0.1.0
       </Text>
     </Screen>
   );

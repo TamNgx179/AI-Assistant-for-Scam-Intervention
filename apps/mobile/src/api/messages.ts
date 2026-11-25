@@ -26,7 +26,7 @@ const MESSAGES: Record<string, string> = {
   GOOGLE_NOT_CONFIGURED: 'Đăng nhập Google chưa được cấu hình cho bản build này.',
   GOOGLE_PLAY_SERVICES_UNAVAILABLE: 'Máy chưa có Google Play Services.',
   ACCOUNT_NOT_FOUND: 'Không tìm thấy tài khoản.',
-  LOOKUP_QUERY_INVALID: 'Nhập username, số tài khoản 10 số hoặc quét mã QR Fraud Detection.',
+  LOOKUP_QUERY_INVALID: 'Nhập username, số tài khoản 10 số hoặc quét mã QR Secure Shark.',
   PAYEE_EXISTS: 'Người này đã có trong danh bạ.',
   PAYEE_LIMIT_REACHED: 'Danh bạ đã đủ 50 người. Xoá bớt rồi thêm lại.',
   PAYEE_SELF: 'Bạn không thể tự thêm mình vào danh bạ.',

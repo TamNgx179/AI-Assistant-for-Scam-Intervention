@@ -1,7 +1,7 @@
 import type { ConfigContext, ExpoConfig } from 'expo/config';
 
 /**
- * Fraud Detection app config (Android + iOS, dev build).
+ * Secure Shark app config (Android + iOS, dev build).
  * Firebase client files are not committed: point GOOGLE_SERVICES_FILE (Android) and
  * GOOGLE_SERVICE_INFO_PLIST (iOS) at your local copies. See docs/mobile-setup.md.
  */
@@ -14,7 +14,7 @@ const iosUrlScheme = process.env.GOOGLE_IOS_URL_SCHEME
 
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
-  name: 'Fraud Detection',
+  name: 'Secure Shark',
   slug: 'fraud-detection',
   scheme: 'frauddetection',
   version: '0.1.0',
@@ -27,7 +27,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     supportsTablet: false,
     ...(iosGoogleServices ? { googleServicesFile: iosGoogleServices } : {}),
     infoPlist: {
-      NSCameraUsageDescription: 'Fraud Detection dùng camera để quét mã QR nhận tiền.',
+      NSCameraUsageDescription: 'Secure Shark dùng camera để quét mã QR nhận tiền.',
       UIBackgroundModes: ['remote-notification'],
     },
     entitlements: { 'aps-environment': 'development' },
@@ -50,7 +50,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     'expo-font',
     'expo-secure-store',
     ['expo-splash-screen', { backgroundColor: '#1F5EFF', image: './assets/splash-icon.png', imageWidth: 160 }],
-    ['expo-camera', { cameraPermission: 'Fraud Detection dùng camera để quét mã QR nhận tiền.', recordAudioAndroid: false }],
+    ['expo-camera', { cameraPermission: 'Secure Shark dùng camera để quét mã QR nhận tiền.', recordAudioAndroid: false }],
     ['expo-notifications', { color: '#1F5EFF' }],
     '@react-native-firebase/app',
     '@react-native-firebase/messaging',

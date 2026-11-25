@@ -90,6 +90,44 @@ public class AuthService {
     }
 
     public TokenResponse login(LoginRequest request, String clientIp) {
+        UserEntity account = authenticate(request, clientIp);
+        return transaction.execute(status -> issueTokens(account));
+    }
+
+    /**
+     * Review web sign-in: same checks as {@link #login}, but only a REVIEWER gets a session. Any other
+     * account is refused before a refresh token exists, so a USER never holds a web session.
+     */
+    public TokenResponse webLogin(LoginRequest request, String clientIp) {
+        UserEntity account = authenticate(request, clientIp);
+        if (account.getRole() != Role.REVIEWER) {
+            log.info("web_login_refused reason=not_reviewer");
+            throw reviewerOnly();
+        }
+        return transaction.execute(status -> issueTokens(account));
+    }
+
+    /** Review web refresh: rotates like {@link #refresh}; a non-reviewer's family is ended and refused. */
+    public TokenResponse webRefresh(String refreshToken) {
+        TokenResponse next = refresh(refreshToken);
+        if (!Role.REVIEWER.name().equals(next.user().role())) {
+            refreshTokens.revokeFamily(next.refreshToken());
+            throw reviewerOnly();
+        }
+        return next;
+    }
+
+    /** Review web logout: the cookie itself proves possession, so its family is ended whoever owns it. */
+    public void webLogout(String refreshToken) {
+        refreshTokens.revokeFamily(refreshToken);
+    }
+
+    static ApiException reviewerOnly() {
+        return new ApiException(HttpStatus.FORBIDDEN, "REVIEWER_ONLY", "Only reviewer accounts can use the review console.");
+    }
+
+    /** Email + password check with lockout and rate limits; returns the account or throws. */
+    private UserEntity authenticate(LoginRequest request, String clientIp) {
         Optional<String> email = EmailAddresses.normalize(request.email());
         String emailKey = email.orElse(request.email().strip().toLowerCase(java.util.Locale.ROOT));
         Optional<Duration> locked = lockout.lockedFor(emailKey);
@@ -112,8 +150,7 @@ public class AuthService {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "Email or password is incorrect.");
         }
         lockout.clear(emailKey);
-        UserEntity account = user.get();
-        return transaction.execute(status -> issueTokens(account));
+        return user.get();
     }
 
     /** Always succeeds (202): the code is created and mailed in the background when the email has an account. */

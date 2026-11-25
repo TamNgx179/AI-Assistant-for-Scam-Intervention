@@ -1,6 +1,6 @@
 # Cài thông báo đẩy và đăng nhập Google cho app (Android / iOS)
 
-Hướng dẫn cho app React Native (Expo, dev build) của Fraud Detection. Backend đã có API đăng nhập Google (P4c); phần gửi thông báo đẩy từ backend làm ở P6, code app làm ở P7. Tài liệu này ghi lại những gì cần tạo trên Firebase / Google Cloud / Apple và cách app dùng chúng.
+Hướng dẫn cho app React Native (Expo, dev build) **Secure Shark**. Tên hiển thị là Secure Shark; các định danh đã đăng ký với Firebase / Google (project `fraud-detection-515704`, package / bundle `com.frauddetection.app`, scheme `frauddetection://`) giữ nguyên. Backend đã có API đăng nhập Google (P4c); phần gửi thông báo đẩy từ backend làm ở P6, code app làm ở P7. Tài liệu này ghi lại những gì cần tạo trên Firebase / Google Cloud / Apple và cách app dùng chúng.
 
 > Không commit `google-services.json`, `GoogleService-Info.plist` hay file service account vào repo nếu chưa thống nhất. File service account và khoá APNs `.p8` là **bí mật**: không gửi qua chat, không commit.
 

@@ -120,6 +120,20 @@ npm test
 
 Android build trên Windows / macOS / Linux; iOS build trên Mac (`npx expo run:ios`). Chi tiết, kể cả Firebase và Google Sign-In: `docs/mobile-setup.md`.
 
+## Chạy web review
+
+Web cho tài khoản REVIEWER ở `apps/review-web` (Vite + React + TypeScript): đăng nhập reviewer, khung trang, trang "Lệnh chuyển" với bộ lọc (dữ liệu có khi phần chuyển tiền xong). Tài khoản USER bị chặn.
+
+```
+cd apps/review-web
+npx npm@11 install        # npm 10 có lỗi khi cài vitest 5; npm >= 11 cài bình thường
+npm run dev               # http://localhost:5180, proxy /v1 -> http://127.0.0.1:18080 (đổi bằng REVIEW_API_TARGET)
+npm test
+npm run build             # dist/ để Caddy phục vụ tĩnh
+```
+
+Phiên web: `POST /v1/auth/web/login | /refresh | /logout` (cần header `X-Fraud-Review: 1`). Refresh token nằm trong cookie `fd_review_rt` (HttpOnly, SameSite=Strict, Path `/v1/auth/web`, Secure theo `WEB_COOKIE_SECURE`, mặc định bật); access token chỉ giữ trong bộ nhớ, tải lại trang thì web tự refresh bằng cookie. Web và API phải cùng origin (Vite proxy khi dev, Caddy khi deploy). Tài khoản reviewer tạo bằng `REVIEWER_EMAIL` / `REVIEWER_PASSWORD`.
+
 ## Chạy stub AI
 
 Cần Node 22. Stub (`stubs/ai-stub`) giả lập ai-service theo contract `proto/ai/v1/risk.proto` để platform gọi được khi đội AI chưa xong.

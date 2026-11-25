@@ -51,7 +51,7 @@ export function RecipientCard({ recipient }: { recipient: Recipient }) {
               <Text variant="heading" numberOfLines={2} style={{ flexShrink: 1 }}>
                 {recipient.displayName}
               </Text>
-              <BadgeCheck size={18} color={colors.primary} accessibilityLabel="Tài khoản Fraud Detection" />
+              <BadgeCheck size={18} color={colors.primary} accessibilityLabel="Tài khoản Secure Shark" />
             </View>
             {recipient.username && (
               <Text variant="body" color={colors.muted}>

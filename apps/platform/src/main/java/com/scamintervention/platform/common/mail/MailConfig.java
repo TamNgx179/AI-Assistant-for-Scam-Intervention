@@ -13,7 +13,7 @@ import org.springframework.context.annotation.Profile;
 class MailConfig {
 
     private static final Logger log = LoggerFactory.getLogger(MailConfig.class);
-    static final String SENDER_NAME = "Fraud Detection";
+    static final String SENDER_NAME = "Secure Shark";
 
     @Bean
     MailSender mailSender(AppProperties properties) {

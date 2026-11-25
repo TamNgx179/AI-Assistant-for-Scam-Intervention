@@ -71,6 +71,8 @@ app:
     jwt-secret: ${JWT_SECRET:}
     access-token-ttl: 15m
     refresh-token-ttl: 30d
+    # Secure flag of the review web refresh cookie. Keep true (browsers accept it on http://localhost too).
+    web-cookie-secure: ${WEB_COOKIE_SECURE:true}
     initial-balance-minor: 50000000
     lockout:
       max-failures: 5
