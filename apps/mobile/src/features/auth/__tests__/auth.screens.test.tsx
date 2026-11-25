@@ -1,0 +1,243 @@
+import { fireEvent, screen, waitFor } from '@testing-library/react-native';
+import * as SecureStore from 'expo-secure-store';
+import { GoogleOneTapSignIn } from 'react-native-nitro-google-signin';
+
+import { useSession } from '@/session/store';
+import { fakeServer, me, tokens } from '@/test/fakeServer';
+import { renderScreen } from '@/test/render';
+
+import { ForgotPasswordScreen } from '../ForgotPasswordScreen';
+import { LoginScreen } from '../LoginScreen';
+import { RegisterScreen } from '../RegisterScreen';
+import { UsernameScreen } from '../UsernameScreen';
+
+const secure = (SecureStore as unknown as { __store: Map<string, string> }).__store;
+
+beforeEach(() => {
+  secure.clear();
+  useSession.setState({ status: 'signedOut', accessToken: null, me: null, notice: null });
+});
+
+const type = async (label: string, value: string) => fireEvent.changeText(screen.getByLabelText(label), value);
+
+describe('login', () => {
+  it('signs in and opens the wallet', async () => {
+    const server = fakeServer().install();
+    server.on('POST', '/v1/auth/login', { status: 200, body: tokens(1) }).on('GET', '/v1/me', { status: 200, body: me() });
+    await renderScreen(<LoginScreen />);
+
+    await type('Email', 'Minh@Example.com');
+    await type('Mật khẩu', 'matkhau2024');
+    await fireEvent.press(screen.getByRole('button', { name: 'Đăng nhập' }));
+
+    await waitFor(() => expect(useSession.getState().status).toBe('signedIn'));
+    expect(server.calls('POST', '/v1/auth/login')[0].body).toEqual({ email: 'minh@example.com', password: 'matkhau2024' });
+    expect(secure.get('fd.refreshToken')).toBe('refresh-1');
+  });
+
+  it('shows the credential error in Vietnamese', async () => {
+    fakeServer().install().on('POST', '/v1/auth/login', { status: 401, body: { code: 'INVALID_CREDENTIALS' } });
+    await renderScreen(<LoginScreen />);
+
+    await type('Email', 'minh@example.com');
+    await type('Mật khẩu', 'sai-mat-khau1');
+    await fireEvent.press(screen.getByRole('button', { name: 'Đăng nhập' }));
+
+    expect(await screen.findByText('Email hoặc mật khẩu không đúng.')).toBeTruthy();
+  });
+
+  it('shows how long a locked login has to wait', async () => {
+    fakeServer().install().on('POST', '/v1/auth/login', { status: 429, body: { code: 'LOGIN_LOCKED' }, headers: { 'Retry-After': '840' } });
+    await renderScreen(<LoginScreen />);
+
+    await type('Email', 'minh@example.com');
+    await type('Mật khẩu', 'matkhau2024');
+    await fireEvent.press(screen.getByRole('button', { name: 'Đăng nhập' }));
+
+    expect(await screen.findByText(/Thử lại sau 14 phút/)).toBeTruthy();
+  });
+
+  it('validates before calling the server', async () => {
+    const server = fakeServer().install();
+    await renderScreen(<LoginScreen />);
+
+    await type('Email', 'khong-phai-email');
+    await fireEvent.press(screen.getByRole('button', { name: 'Đăng nhập' }));
+
+    expect(await screen.findByText('Email không hợp lệ.')).toBeTruthy();
+    expect(screen.getByText('Nhập mật khẩu.')).toBeTruthy();
+    expect(server.requests).toHaveLength(0);
+  });
+
+  // EC-11
+  it('refuses a reviewer account', async () => {
+    const server = fakeServer().install();
+    server.on('POST', '/v1/auth/login', { status: 200, body: tokens(1, 'REVIEWER') }).on('POST', '/v1/auth/logout', { status: 204 });
+    await renderScreen(<LoginScreen />);
+
+    await type('Email', 'reviewer@example.com');
+    await type('Mật khẩu', 'matkhau2024');
+    await fireEvent.press(screen.getByRole('button', { name: 'Đăng nhập' }));
+
+    expect(await screen.findByText(/dùng trang web review/)).toBeTruthy();
+    expect(useSession.getState().status).toBe('signedOut');
+    expect(secure.has('fd.refreshToken')).toBe(false);
+  });
+
+  // EC-5
+  it('says nothing when the Google picker is closed', async () => {
+    const server = fakeServer().install();
+    server.on('POST', '/v1/auth/google/start', { status: 200, body: { challengeId: 'c-1', nonce: 'n-1', expiresAt: '2026-11-24T10:00:00Z' } });
+    await renderScreen(<LoginScreen />);
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Tiếp tục với Google' }));
+
+    await waitFor(() => expect(GoogleOneTapSignIn.presentExplicitSignIn).toHaveBeenCalled());
+    expect(GoogleOneTapSignIn.configure).toHaveBeenCalledWith(expect.objectContaining({ nonce: 'n-1', webClientId: 'web.apps.googleusercontent.com' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Tiếp tục với Google' })).toBeEnabled());
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(server.calls('POST', '/v1/auth/google')).toHaveLength(0);
+  });
+
+  it('signs in with Google using the nonce from the platform', async () => {
+    const server = fakeServer().install();
+    server
+      .on('POST', '/v1/auth/google/start', { status: 200, body: { challengeId: 'c-2', nonce: 'n-2', expiresAt: '2026-11-24T10:00:00Z' } })
+      .on('POST', '/v1/auth/google', { status: 201, body: tokens(2) })
+      .on('GET', '/v1/me', { status: 200, body: me({ username: null, usernameRequired: true }) });
+    (GoogleOneTapSignIn.presentExplicitSignIn as jest.Mock).mockResolvedValueOnce({ type: 'success', data: { idToken: 'google-id-token' } });
+    await renderScreen(<LoginScreen />);
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Tiếp tục với Google' }));
+
+    // AC-3 (client part): a new Google account must pick a username next.
+    await waitFor(() => expect(useSession.getState().status).toBe('needsUsername'));
+    expect(server.calls('POST', '/v1/auth/google')[0].body).toEqual({ challengeId: 'c-2', idToken: 'google-id-token' });
+    expect(GoogleOneTapSignIn.signOut).toHaveBeenCalled();
+  });
+});
+
+// R-1
+describe('register', () => {
+  it('puts server conflicts on the matching field', async () => {
+    fakeServer().install().on('POST', '/v1/auth/register', { status: 409, body: { code: 'EMAIL_TAKEN' } });
+    await renderScreen(<RegisterScreen />);
+
+    await type('Tên hiển thị', 'Nguyễn Minh');
+    await type('Email', 'minh@example.com');
+    await type('Username', '@Minh.Tam');
+    await type('Mật khẩu', 'matkhau2024');
+    await fireEvent.press(screen.getByRole('button', { name: 'Tạo tài khoản' }));
+
+    expect(await screen.findByText('Email này đã được đăng ký.')).toBeTruthy();
+  });
+
+  it('sends a normalised username and validates the password rules', async () => {
+    const server = fakeServer().install();
+    server.on('POST', '/v1/auth/register', { status: 201, body: tokens(3) }).on('GET', '/v1/me', { status: 200, body: me() });
+    await renderScreen(<RegisterScreen />);
+
+    await type('Tên hiển thị', 'Nguyễn Minh');
+    await type('Email', 'minh@example.com');
+    await type('Username', '@Minh.Tam');
+    await type('Mật khẩu', 'chiconchu');
+    await fireEvent.press(screen.getByRole('button', { name: 'Tạo tài khoản' }));
+    expect(await screen.findByText('Mật khẩu phải có ít nhất một chữ số.')).toBeTruthy();
+
+    await type('Mật khẩu', 'chiconchu1');
+    await fireEvent.press(screen.getByRole('button', { name: 'Tạo tài khoản' }));
+
+    await waitFor(() => expect(useSession.getState().status).toBe('signedIn'));
+    expect(server.calls('POST', '/v1/auth/register')[0].body).toMatchObject({ username: 'minh.tam', displayName: 'Nguyễn Minh' });
+  });
+});
+
+// AC-4 (client part): email -> code in 6 boxes, checked first -> new password
+describe('forgot password', () => {
+  it('asks for the code before the new password and rejects a wrong code on the boxes', async () => {
+    const server = fakeServer().install();
+    let codeIsRight = false;
+    server
+      .on('POST', '/v1/auth/password/otp', { status: 202 })
+      .on('POST', '/v1/auth/password/otp/verify', () => (codeIsRight ? { status: 204 } : { status: 400, body: { code: 'OTP_INVALID' } }))
+      .on('POST', '/v1/auth/password/reset', { status: 204 });
+    await renderScreen(<ForgotPasswordScreen />);
+
+    await type('Email', 'Minh@Example.com');
+    await fireEvent.press(screen.getByRole('button', { name: 'Gửi mã' }));
+    expect(await screen.findByText('Nhập mã xác minh')).toBeTruthy();
+    expect(server.calls('POST', '/v1/auth/password/otp')[0].body).toEqual({ email: 'minh@example.com' });
+    expect(screen.getByRole('button', { name: /Gửi lại sau \d+s/ })).toBeDisabled();
+    // No password field yet: the code comes first.
+    expect(screen.queryByLabelText('Mật khẩu mới')).toBeNull();
+
+    // Typing the 6th digit checks the code at once; letters and dashes are ignored.
+    await type('Mã OTP', '12a34-56');
+    expect(await screen.findByText('Mã OTP sai hoặc đã hết hạn.')).toBeTruthy();
+    expect(server.calls('POST', '/v1/auth/password/otp/verify')[0].body).toEqual({ email: 'minh@example.com', otp: '123456' });
+    expect(screen.queryByLabelText('Mật khẩu mới')).toBeNull();
+
+    codeIsRight = true;
+    await type('Mã OTP', '65432');
+    expect(screen.getByRole('button', { name: 'Xác nhận mã' })).toBeDisabled();
+    await type('Mã OTP', '654321');
+    expect(await screen.findByText('Đặt mật khẩu mới')).toBeTruthy();
+
+    await type('Mật khẩu mới', 'matkhau2025');
+    await type('Nhập lại mật khẩu mới', 'matkhau2026');
+    await fireEvent.press(screen.getByRole('button', { name: 'Đổi mật khẩu' }));
+    expect(await screen.findByText('Mật khẩu nhập lại không khớp.')).toBeTruthy();
+    expect(server.calls('POST', '/v1/auth/password/reset')).toHaveLength(0);
+
+    await type('Nhập lại mật khẩu mới', 'matkhau2025');
+    await fireEvent.press(screen.getByRole('button', { name: 'Đổi mật khẩu' }));
+    await waitFor(() => expect(useSession.getState().notice).toMatch(/Đã đổi mật khẩu/));
+    expect(server.calls('POST', '/v1/auth/password/reset')[0].body).toEqual({ email: 'minh@example.com', otp: '654321', newPassword: 'matkhau2025' });
+  });
+
+  it('goes back to the code step when the code expired while the password was typed', async () => {
+    const server = fakeServer().install();
+    server
+      .on('POST', '/v1/auth/password/otp', { status: 202 })
+      .on('POST', '/v1/auth/password/otp/verify', { status: 204 })
+      .on('POST', '/v1/auth/password/reset', { status: 400, body: { code: 'OTP_INVALID' } });
+    await renderScreen(<ForgotPasswordScreen />);
+
+    await type('Email', 'minh@example.com');
+    await fireEvent.press(screen.getByRole('button', { name: 'Gửi mã' }));
+    await screen.findByText('Nhập mã xác minh');
+    await type('Mã OTP', '123456');
+    await screen.findByText('Đặt mật khẩu mới');
+    await type('Mật khẩu mới', 'matkhau2025');
+    await type('Nhập lại mật khẩu mới', 'matkhau2025');
+    await fireEvent.press(screen.getByRole('button', { name: 'Đổi mật khẩu' }));
+
+    expect(await screen.findByText('Nhập mã xác minh')).toBeTruthy();
+    expect(screen.getByText(/Mã đã hết hạn hoặc không còn dùng được/)).toBeTruthy();
+    expect(screen.getByLabelText('Mã OTP').props.value).toBe('');
+  });
+});
+
+// EC-4
+describe('username', () => {
+  it('shows USERNAME_TAKEN on the field and opens the wallet once set', async () => {
+    const server = fakeServer().install();
+    useSession.setState({ status: 'needsUsername', accessToken: 'access-1', me: me({ username: null, usernameRequired: true }) as never });
+    let taken = true;
+    server
+      .on('PUT', '/v1/me/username', () => (taken ? { status: 409, body: { code: 'USERNAME_TAKEN' } } : { status: 200, body: me() }))
+      .on('GET', '/v1/me', { status: 200, body: me() });
+    await renderScreen(<UsernameScreen />);
+
+    await type('Username', 'minh');
+    await fireEvent.press(screen.getByRole('button', { name: 'Tiếp tục' }));
+    expect(await screen.findByText('Username này đã có người dùng.')).toBeTruthy();
+
+    taken = false;
+    await type('Username', 'minh.tam');
+    await fireEvent.press(screen.getByRole('button', { name: 'Tiếp tục' }));
+
+    await waitFor(() => expect(useSession.getState().status).toBe('signedIn'));
+    expect(server.calls('PUT', '/v1/me/username')[1].body).toEqual({ username: 'minh.tam' });
+  });
+});

@@ -11,6 +11,7 @@ import com.scamintervention.platform.features.auth.dto.GoogleSignInRequest;
 import com.scamintervention.platform.features.auth.dto.LoginRequest;
 import com.scamintervention.platform.features.auth.dto.LogoutRequest;
 import com.scamintervention.platform.features.auth.dto.PasswordOtpRequest;
+import com.scamintervention.platform.features.auth.dto.PasswordOtpVerifyRequest;
 import com.scamintervention.platform.features.auth.dto.PasswordResetRequest;
 import com.scamintervention.platform.features.auth.dto.RefreshRequest;
 import com.scamintervention.platform.features.auth.dto.RegisterRequest;
@@ -60,6 +61,12 @@ class AuthController {
     Map<String, String> requestPasswordOtp(@Valid @RequestBody PasswordOtpRequest request, HttpServletRequest http) {
         auth.requestPasswordOtp(request.email(), http.getRemoteAddr());
         return OTP_ACCEPTED;
+    }
+
+    @PostMapping("/password/otp/verify")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void verifyPasswordOtp(@Valid @RequestBody PasswordOtpVerifyRequest request, HttpServletRequest http) {
+        auth.verifyPasswordOtp(request.email(), request.otp(), http.getRemoteAddr());
     }
 
     @PostMapping("/password/reset")

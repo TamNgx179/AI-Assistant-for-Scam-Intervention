@@ -121,6 +121,41 @@ class PasswordResetIT {
         assertProblem(reset(email, code, NEW_PASSWORD), 400, "OTP_INVALID");
     }
 
+    // ---- P7: check the code before asking for the new password ----
+
+    @Test
+    void verifyingTheRightCodeDoesNotUseItUp() {
+        String email = AuthFlowIT.newEmail();
+        register(email);
+        requestOtp(email);
+        String code = mail.awaitCode(email, 1);
+
+        assertThat(verify(email, code).statusCode()).isEqualTo(204);
+        assertThat(verify(email, code).statusCode()).as("still valid").isEqualTo(204);
+
+        assertThat(reset(email, code, NEW_PASSWORD).statusCode()).isEqualTo(204);
+        assertProblem(verify(email, code), 400, "OTP_INVALID");
+    }
+
+    @Test
+    void wrongCodesWhileVerifyingCountTowardsTheAttemptLimit() {
+        String email = AuthFlowIT.newEmail();
+        register(email);
+        requestOtp(email);
+        String code = mail.awaitCode(email, 1);
+        String wrong = code.equals("000000") ? "111111" : "000000";
+
+        for (int i = 0; i < 5; i++) {
+            assertProblem(verify(email, wrong), 400, "OTP_INVALID");
+        }
+
+        assertProblem(verify(email, code), 400, "OTP_INVALID");
+        assertProblem(reset(email, code, NEW_PASSWORD), 400, "OTP_INVALID");
+        assertProblem(verify(AuthFlowIT.newEmail(), "123456"), 400, "OTP_INVALID");
+        assertProblem(post("/v1/auth/password/otp/verify", "{\"email\":\"" + email + "\",\"otp\":\"12a456\"}"),
+                400, "VALIDATION_FAILED");
+    }
+
     @Test
     void aCodeWorksOnlyOnce() {
         String email = AuthFlowIT.newEmail();
@@ -261,6 +296,10 @@ class PasswordResetIT {
 
     private HttpResponse<String> requestOtp(String email) {
         return post("/v1/auth/password/otp", "{\"email\":\"" + email + "\"}");
+    }
+
+    private HttpResponse<String> verify(String email, String otp) {
+        return post("/v1/auth/password/otp/verify", "{\"email\":\"" + email + "\",\"otp\":\"" + otp + "\"}");
     }
 
     private HttpResponse<String> reset(String email, String otp, String newPassword) {

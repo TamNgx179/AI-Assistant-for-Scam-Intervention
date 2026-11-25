@@ -54,7 +54,7 @@ Thư viện có Expo config plugin để ghi URL scheme iOS và đường dẫn 
 
 1. Google Cloud Console → **APIs & Services → Credentials**: client **Android** (package `com.frauddetection.app` + SHA-1 debug ở trên) và client **Web** đã tạo.
 2. Khi có keystore release hoặc bật Play App Signing, thêm SHA-1 của keystore đó vào client Android (hoặc tạo thêm client Android). Không có SHA-1 đúng thì Google trả lỗi `DEVELOPER_ERROR`.
-   Lấy SHA-1 của keystore debug: `keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android -keypass android`; với EAS: `eas credentials`.
+   SHA-1 debug ở mục 1 là của keystore mẫu mà `npx expo prebuild` sinh ra (`apps/mobile/android/app/debug.keystore`, giống nhau trên mọi máy), **không phải** `~/.android/debug.keystore`. Kiểm: `keytool -list -v -keystore android/app/debug.keystore -alias androiddebugkey -storepass android`; với EAS: `eas credentials`.
 3. Trong code, `webClientId` là **Web client ID**, không phải Android client ID.
 
 ### 2.4 iOS (Quang làm)
@@ -141,3 +141,57 @@ Khai báo plugin `@react-native-firebase/app`, `@react-native-firebase/messaging
 | Đăng nhập bằng email đã đăng ký bằng mật khẩu | 200, cùng `user.id` |
 | Gửi tin thử từ Firebase Console → Messaging tới token của máy | Android và iOS đều hiện thông báo |
 | App gọi `POST /v1/devices` rồi `POST /v1/devices/test` (worker chạy với `PUSH_PROVIDER=fcm`) | máy hiện "Thông báo thử" |
+
+## 5. Chạy app (P7)
+
+App ở `apps/mobile` (Expo SDK 57, expo-router, React Native 0.86). Chạy bằng **dev build**, không dùng Expo Go.
+
+### 5.1 Chuẩn bị
+
+1. Node 22, JDK 17–21, Android SDK (biến `ANDROID_HOME`).
+2. `cd apps/mobile && npm install`.
+3. Tạo `apps/mobile/.env` từ `.env.example` (chỉ giá trị công khai):
+
+   | Biến | Giá trị |
+   | --- | --- |
+   | `EXPO_PUBLIC_API_URL` | máy ảo Android: `http://127.0.0.1:18080` kèm `adb reverse tcp:18080 tcp:18080`; máy thật: `http://<IP máy dev>:<cổng>`; production: `https://...` |
+   | `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` | Web client ID (mục 1) |
+   | `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` | iOS client ID (mục 1) |
+   | `GOOGLE_SERVICES_FILE` | đường dẫn tuyệt đối tới `google-services.json` (để ngoài repo) |
+   | `GOOGLE_SERVICE_INFO_PLIST` | đường dẫn tuyệt đối tới `GoogleService-Info.plist` (để ngoài repo) |
+
+   `EXPO_PUBLIC_*` được nhúng vào bundle lúc build: đổi giá trị thì phải build lại hoặc khởi động lại Metro. Không đặt bí mật vào biến `EXPO_PUBLIC_*`.
+4. Backend: api (`PLATFORM_API_PORT=18080`) và worker (`PUSH_PROVIDER=fcm` nếu muốn nhận push thật, xem 3.5).
+
+### 5.2 Android
+
+```
+cd apps/mobile
+npx expo prebuild -p android --clean
+npx expo run:android                      # dev build, cần Metro
+npx expo run:android --variant release    # bản release, chạy nhanh trên máy ảo, không cần Metro
+```
+
+- Metro mặc định dùng cổng 8081, trùng cổng Actuator của api. Khi api đang chạy: `npx expo start --dev-client --port 8083` và `adb reverse tcp:8083 tcp:8083`.
+- Windows: thư mục build C++ của thư viện native được chuyển sang `%USERPROFILE%\.fd-cxx` (plugin `plugins/with-short-cxx-dir.js`) vì đường dẫn trong repo quá dài cho ninja. Đổi bằng biến `ANDROID_CXX_ROOT`.
+- Máy ảo cần image **Google Play** và đã đăng nhập tài khoản Google thì mới nhận push FCM và đăng nhập Google được.
+- Android 13+ hỏi quyền thông báo ngay sau lần đăng nhập đầu; từ chối thì app vẫn dùng bình thường.
+
+### 5.3 iOS (Quang, trên Mac)
+
+```
+cd apps/mobile
+npm install
+export GOOGLE_SERVICE_INFO_PLIST=/duong/dan/GoogleService-Info.plist
+npx expo prebuild -p ios --clean
+npx expo run:ios --device                 # push chỉ chạy trên máy thật
+```
+
+`app.config.ts` đã có: bundle `com.frauddetection.app`; URL scheme Google `com.googleusercontent.apps.30459317863-odd5535a9e91uivudvfvfmu69hsaubrv` (luôn thêm, vì plist hiện tại không có `REVERSED_CLIENT_ID`); quyền camera; `UIBackgroundModes: remote-notification`; entitlement `aps-environment`; `useFrameworks: static` cho React Native Firebase; deployment target 16.4. Việc còn lại: mục 3.3 (khoá APNs `.p8`, capability Push Notifications) và chọn Team trong Xcode để ký.
+
+### 5.4 Kiểm thử
+
+```
+npm run typecheck
+npm test                                  # Jest + React Native Testing Library
+```

@@ -1,0 +1,51 @@
+import { ApiError } from './errors';
+
+/** Vietnamese text for every stable error code the app can meet. */
+const MESSAGES: Record<string, string> = {
+  NETWORK: 'Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.',
+  SESSION_EXPIRED: 'Phiên đăng nhập đã hết. Vui lòng đăng nhập lại.',
+  INVALID_CREDENTIALS: 'Email hoặc mật khẩu không đúng.',
+  LOGIN_LOCKED: 'Bạn nhập sai quá nhiều lần. Tài khoản tạm khoá đăng nhập.',
+  RATE_LIMITED: 'Bạn thao tác quá nhanh. Vui lòng thử lại sau.',
+  EMAIL_TAKEN: 'Email này đã được đăng ký.',
+  EMAIL_INVALID: 'Email không hợp lệ.',
+  USERNAME_TAKEN: 'Username này đã có người dùng.',
+  USERNAME_INVALID: 'Username dài 3–30 ký tự, gồm chữ thường, số, dấu chấm, gạch dưới và bắt đầu bằng chữ.',
+  USERNAME_ALREADY_SET: 'Tài khoản đã có username.',
+  PASSWORD_TOO_SHORT: 'Mật khẩu phải có ít nhất 8 ký tự.',
+  PASSWORD_TOO_LONG: 'Mật khẩu quá dài (tối đa 72 ký tự).',
+  PASSWORD_NEEDS_LETTER: 'Mật khẩu phải có ít nhất một chữ cái.',
+  PASSWORD_NEEDS_DIGIT: 'Mật khẩu phải có ít nhất một chữ số.',
+  PASSWORD_INVALID_CHARACTERS: 'Mật khẩu không được bắt đầu / kết thúc bằng khoảng trắng.',
+  DISPLAY_NAME_INVALID: 'Tên hiển thị dài 1–80 ký tự.',
+  OTP_INVALID: 'Mã OTP sai hoặc đã hết hạn.',
+  GOOGLE_TOKEN_INVALID: 'Không xác minh được tài khoản Google. Thử lại.',
+  GOOGLE_CHALLENGE_INVALID: 'Phiên đăng nhập Google đã hết hạn. Thử lại.',
+  GOOGLE_ACCOUNT_CONFLICT: 'Email này đã gắn với một tài khoản Google khác.',
+  GOOGLE_UNAVAILABLE: 'Chưa đăng nhập Google được trên máy này.',
+  GOOGLE_NOT_CONFIGURED: 'Đăng nhập Google chưa được cấu hình cho bản build này.',
+  GOOGLE_PLAY_SERVICES_UNAVAILABLE: 'Máy chưa có Google Play Services.',
+  ACCOUNT_NOT_FOUND: 'Không tìm thấy tài khoản.',
+  LOOKUP_QUERY_INVALID: 'Nhập username, số tài khoản 10 số hoặc quét mã QR Fraud Detection.',
+  PAYEE_EXISTS: 'Người này đã có trong danh bạ.',
+  PAYEE_LIMIT_REACHED: 'Danh bạ đã đủ 50 người. Xoá bớt rồi thêm lại.',
+  PAYEE_SELF: 'Bạn không thể tự thêm mình vào danh bạ.',
+  PAYEE_NOT_FOUND: 'Người này không còn trong danh bạ.',
+  PAYEE_NAME_INVALID: 'Tên gợi nhớ dài 1–80 ký tự.',
+  FORBIDDEN: 'Tài khoản không có quyền thực hiện thao tác này.',
+  REVIEWER_ACCOUNT: 'Tài khoản kiểm duyệt dùng trang web review, không dùng app.',
+};
+
+export function messageFor(error: unknown): string {
+  if (error instanceof ApiError) {
+    const base = MESSAGES[error.code] ?? (error.status >= 500 ? 'Máy chủ đang gặp sự cố. Thử lại sau.' : 'Có lỗi xảy ra. Thử lại.');
+    if ((error.code === 'RATE_LIMITED' || error.code === 'LOGIN_LOCKED') && error.retryAfterSeconds) {
+      const minutes = Math.ceil(error.retryAfterSeconds / 60);
+      return `${base} Thử lại sau ${minutes} phút.`;
+    }
+    return base;
+  }
+  return 'Có lỗi xảy ra. Thử lại.';
+}
+
+export const messageForCode = (code: string) => MESSAGES[code] ?? 'Giá trị không hợp lệ.';

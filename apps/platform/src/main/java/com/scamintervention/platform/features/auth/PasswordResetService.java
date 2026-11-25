@@ -87,6 +87,31 @@ class PasswordResetService {
     }
 
     /**
+     * Checks {@code code} against the live code of {@code email} without using it up, so the app can
+     * confirm the code before asking for the new password. A wrong guess counts towards the attempt
+     * limit exactly like a wrong reset, so checking first gives an attacker no extra tries.
+     */
+    void verify(String email, String code) {
+        Instant now = Instant.now();
+        Boolean valid = transaction.execute(status -> {
+            Optional<EmailOtpEntity> live = otps.findActive(email, EmailOtpEntity.RESET, now, config.maxAttempts());
+            if (users.findByEmail(email).isEmpty() || live.isEmpty()) {
+                return false;
+            }
+            EmailOtpEntity otp = live.get();
+            if (!MessageDigest.isEqual(hash(email, code).getBytes(StandardCharsets.US_ASCII),
+                    otp.getCodeHash().getBytes(StandardCharsets.US_ASCII))) {
+                otps.countFailure(otp.getId());
+                return false;
+            }
+            return true;
+        });
+        if (!Boolean.TRUE.equals(valid)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "OTP_INVALID", "The code is wrong or has expired.");
+        }
+    }
+
+    /**
      * Sets a new password if {@code code} is the live code of {@code email}. Proves ownership of the
      * address, so the email becomes verified, every session ends and any login lock is lifted.
      */

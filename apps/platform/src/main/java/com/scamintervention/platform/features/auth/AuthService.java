@@ -129,6 +129,12 @@ public class AuthService {
         passwordReset.requestCode(email);
     }
 
+    /** 204 when the code is right; it stays usable for the reset that follows. Shares the reset rate limit. */
+    public void verifyPasswordOtp(String rawEmail, String otp, String clientIp) {
+        limit("reset-ip", clientIp, config.rateLimit().resetPerIp());
+        passwordReset.verify(EmailAddresses.normalize(rawEmail).orElseThrow(), otp);
+    }
+
     public void resetPassword(PasswordResetRequest request, String clientIp) {
         limit("reset-ip", clientIp, config.rateLimit().resetPerIp());
         passwordReset.reset(EmailAddresses.normalize(request.email()).orElseThrow(), request.otp(), request.newPassword());

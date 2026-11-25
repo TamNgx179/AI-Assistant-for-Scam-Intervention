@@ -70,6 +70,7 @@ Chỉ `api` chạy migration Flyway. Chạy JAR từ thư mục khác thì trỏ
 | `POST /v1/auth/register` | `email`, `password`, `displayName`, `username` | 201 + cặp token (email chưa xác minh) |
 | `POST /v1/auth/login` | `email`, `password` | 200 + cặp token |
 | `POST /v1/auth/password/otp` | `email` | luôn 202; chỉ email có tài khoản mới nhận mã |
+| `POST /v1/auth/password/otp/verify` | `email`, `otp` | 204 nếu mã đúng (chưa tiêu mã, sai vẫn bị đếm vào 5 lần) |
 | `POST /v1/auth/password/reset` | `email`, `otp`, `newPassword` | 204; đăng xuất mọi thiết bị |
 | `POST /v1/auth/google/start` | — | `challengeId`, `nonce` (dùng một lần, 5 phút) |
 | `POST /v1/auth/google` | `challengeId`, `idToken` | 201 tạo tài khoản / 200 đăng nhập |
@@ -103,6 +104,21 @@ App đăng ký token FCM của máy bằng `POST /v1/devices` (`token`, `platfor
 api đẩy yêu cầu thông báo lên exchange `transfer.events` (routing `notification.*`) **sau khi transaction commit**; worker nhận ở hàng `worker.notifications` và gửi qua FCM HTTP v1. Token chết thì xoá; lỗi tạm thử lại 3 lần rồi vào `worker.notifications.dlq`; cùng một sự kiện không gửi hai lần. Hiện có thông báo đổi mật khẩu, liên kết Google và thông báo thử.
 
 Worker mặc định `PUSH_PROVIDER=log` (chỉ ghi log). Gửi thật thì đặt `PUSH_PROVIDER=fcm`, `FIREBASE_PROJECT_ID`, `FIREBASE_SERVICE_ACCOUNT_FILE` (đường dẫn file service account, để ngoài repo, không commit). Chi tiết ở `docs/mobile-setup.md` mục 3.5.
+
+## Chạy app mobile
+
+App Expo (SDK 57, dev build) ở `apps/mobile`: đăng ký / đăng nhập (email, Google), quên mật khẩu bằng OTP, đặt username, trang chủ ví, lịch sử giao dịch (đang trống), mã QR của tôi, quét QR, tìm người nhận, danh bạ, hồ sơ, thông báo đẩy. Chưa có chuyển tiền (các phần sau).
+
+```
+cd apps/mobile
+npm install
+cp .env.example .env           # điền giá trị công khai, xem docs/mobile-setup.md mục 5
+npx expo prebuild -p android --clean
+npx expo run:android
+npm test
+```
+
+Android build trên Windows / macOS / Linux; iOS build trên Mac (`npx expo run:ios`). Chi tiết, kể cả Firebase và Google Sign-In: `docs/mobile-setup.md`.
 
 ## Chạy stub AI
 
