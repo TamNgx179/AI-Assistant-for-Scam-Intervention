@@ -25,7 +25,7 @@ export function MyQrScreen() {
   const qrSize = Math.round(Math.min(220, width - 140, height * 0.28));
   if (!me) return null;
   const share = () =>
-    void Share.share({ message: `Chuyển tiền cho ${me.displayName} trên Secure Shark: STK ${me.accountNumber}${me.username ? ` (@${me.username})` : ''}` });
+    void Share.share({ message: `Chuyển tiền cho ${me.username ? `@${me.username}` : 'mình'} trên Secure Shark: STK ${me.accountNumber}` });
   return (
     <LinearGradient colors={heroGradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.page, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 16 }]}>
       <View style={styles.header}>
@@ -38,15 +38,10 @@ export function MyQrScreen() {
       </View>
       <ScrollView contentContainerStyle={{ paddingBottom: 8 }} showsVerticalScrollIndicator={false}>
       <Animated.View entering={ZoomIn.duration(300)} style={[styles.card, elevation(3)]}>
-        <Avatar name={me.displayName} size={56} />
+        <Avatar name={me.username ?? me.email} uri={me.avatarUrl} size={56} />
         <Text variant="title" center style={{ marginTop: 10 }}>
-          {me.displayName}
+          {me.username ? `@${me.username}` : me.email}
         </Text>
-        {me.username && (
-          <Text variant="body" color={colors.muted} center>
-            @{me.username}
-          </Text>
-        )}
         <View style={styles.qr} accessible accessibilityLabel={`Mã QR của số tài khoản ${me.accountNumber}`}>
           <QRCode value={me.qrPayload} size={qrSize} color={colors.primaryDeep} backgroundColor={colors.white} ecl="M" />
         </View>

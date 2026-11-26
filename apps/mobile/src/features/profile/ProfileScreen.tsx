@@ -1,28 +1,35 @@
-import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation } from '@tanstack/react-query';
 import { router } from 'expo-router';
-import { AtSign, BellRing, ChevronRight, CreditCard, LogOut, Mail, Pencil, QrCode, ShieldCheck, UserRound, type LucideIcon } from 'lucide-react-native';
+import {
+  AtSign,
+  BellRing,
+  ChevronRight,
+  CreditCard,
+  FileText,
+  KeyRound,
+  LogOut,
+  Mail,
+  Pencil,
+  QrCode,
+  ShieldCheck,
+  Trash2,
+  type LucideIcon,
+} from 'lucide-react-native';
 import { useState, type ReactNode } from 'react';
-import { Controller, useForm } from 'react-hook-form';
 import { Alert, Pressable, StyleSheet, View } from 'react-native';
-import type { z } from 'zod';
 
 import { messageFor } from '@/api/messages';
-import { applyServerErrors } from '@/features/auth/serverErrors';
-import { profileSchema } from '@/features/auth/validation';
 import { fd, signOut } from '@/session/session';
 import { Avatar } from '@/ui/Avatar';
 import { Button } from '@/ui/Button';
 import { Card } from '@/ui/Card';
 import { groupAccount } from '@/ui/format';
 import { Screen } from '@/ui/Screen';
-import { Notice } from '@/ui/States';
 import { Text } from '@/ui/Text';
-import { TextField } from '@/ui/TextField';
 import { toast } from '@/ui/Toast';
-import { colors, minTouch, radius } from '@/ui/theme';
+import { colors, radius } from '@/ui/theme';
 
-import { useMe, useUpdateName } from '../wallet/queries';
+import { useMe } from '../wallet/queries';
 
 function InfoRow({ Icon, label, value, right }: { Icon: LucideIcon; label: string; value: string; right?: ReactNode }) {
   return (
@@ -55,53 +62,16 @@ function ActionRow({ Icon, label, onPress, tone = colors.ink, busy }: { Icon: Lu
   );
 }
 
-function NameEditor({ current, onDone }: { current: string; onDone: () => void }) {
-  const update = useUpdateName();
-  const [error, setError] = useState<string | null>(null);
-  const form = useForm<z.input<typeof profileSchema>, unknown, z.output<typeof profileSchema>>({
-    resolver: zodResolver(profileSchema),
-    defaultValues: { displayName: current },
-  });
-  const save = form.handleSubmit((values) =>
-    update.mutate(values.displayName, {
-      onSuccess: () => {
-        toast('Đã cập nhật tên hiển thị');
-        onDone();
-      },
-      onError: (cause) => setError(applyServerErrors(cause, form.setError, ['displayName'])),
-    }),
-  );
+function Section({ title }: { title: string }) {
   return (
-    <View style={{ marginTop: 16 }}>
-      {error && <Notice tone="danger" message={error} />}
-      <Controller
-        control={form.control}
-        name="displayName"
-        render={({ field }) => (
-          <TextField
-            label="Tên hiển thị"
-            icon={UserRound}
-            autoFocus
-            returnKeyType="done"
-            onSubmitEditing={save}
-            value={field.value}
-            onChangeText={field.onChange}
-            onBlur={field.onBlur}
-            error={form.formState.errors.displayName?.message}
-          />
-        )}
-      />
-      <View style={{ flexDirection: 'row', gap: 12 }}>
-        <Button title="Huỷ" kind="secondary" onPress={onDone} style={{ flex: 1 }} />
-        <Button title="Lưu" onPress={save} loading={update.isPending} style={{ flex: 1 }} />
-      </View>
-    </View>
+    <Text variant="label" color={colors.muted} style={styles.section} accessibilityRole="header">
+      {title}
+    </Text>
   );
 }
 
 export function ProfileScreen() {
   const { data: me, refetch, isRefetching } = useMe();
-  const [editing, setEditing] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const testPush = useMutation({
     mutationFn: fd.sendTestPush,
@@ -110,6 +80,7 @@ export function ProfileScreen() {
   });
 
   if (!me) return null;
+  const handle = me.username ? `@${me.username}` : me.email;
 
   const confirmSignOut = () =>
     Alert.alert('Đăng xuất?', 'Máy này sẽ ngừng nhận thông báo của tài khoản.', [
@@ -128,29 +99,26 @@ export function ProfileScreen() {
     <Screen title="Hồ sơ" refreshing={isRefetching} onRefresh={() => void refetch()}>
       <Card raised={2} style={styles.identity}>
         <View style={styles.identityRow}>
-          <Avatar name={me.displayName} size={64} />
+          <Avatar name={me.username ?? me.email} uri={me.avatarUrl} size={64} />
           <View style={{ flex: 1 }}>
-            <Text variant="title" numberOfLines={2}>
-              {me.displayName}
+            <Text variant="title" numberOfLines={1}>
+              {handle}
             </Text>
-            {me.username && (
-              <Text variant="body" color={colors.muted}>
-                @{me.username}
-              </Text>
-            )}
+            <Text variant="label" color={colors.muted} numberOfLines={1}>
+              STK {groupAccount(me.accountNumber)}
+            </Text>
           </View>
-          {!editing && (
-            <Pressable accessibilityRole="button" accessibilityLabel="Đổi tên hiển thị" onPress={() => setEditing(true)} style={styles.edit}>
-              <Pencil size={20} color={colors.primary} />
-            </Pressable>
-          )}
         </View>
-        {editing && <NameEditor current={me.displayName} onDone={() => setEditing(false)} />}
+        <Button
+          title="Chỉnh sửa thông tin"
+          kind="secondary"
+          icon={<Pencil size={18} color={colors.ink} />}
+          onPress={() => router.push('/profile-edit')}
+          style={{ marginTop: 16 }}
+        />
       </Card>
 
-      <Text variant="label" color={colors.muted} style={styles.section}>
-        THÔNG TIN TÀI KHOẢN
-      </Text>
+      <Section title="THÔNG TIN TÀI KHOẢN" />
       <Card raised={1} style={{ paddingVertical: 4 }}>
         <InfoRow Icon={CreditCard} label="Số tài khoản" value={groupAccount(me.accountNumber)} />
         <InfoRow Icon={AtSign} label="Username" value={me.username ? `@${me.username}` : 'Chưa đặt'} />
@@ -171,12 +139,17 @@ export function ProfileScreen() {
         <InfoRow Icon={ShieldCheck} label="Đăng nhập" value={[me.hasPassword ? 'Mật khẩu' : null, me.googleLinked ? 'Google' : null].filter(Boolean).join(' · ')} />
       </Card>
 
-      <Text variant="label" color={colors.muted} style={styles.section}>
-        TIỆN ÍCH
-      </Text>
+      <Section title="TIỆN ÍCH" />
       <Card raised={1} style={{ paddingVertical: 4 }}>
         <ActionRow Icon={QrCode} label="Mã QR của tôi" onPress={() => router.push('/my-qr')} />
         <ActionRow Icon={BellRing} label="Gửi thông báo thử" busy={testPush.isPending} onPress={() => testPush.mutate()} />
+      </Card>
+
+      <Section title="BẢO MẬT & CHÍNH SÁCH" />
+      <Card raised={1} style={{ paddingVertical: 4 }}>
+        {/* Google-only accounts have no password to change (rule 7). */}
+        {me.hasPassword && <ActionRow Icon={KeyRound} label="Đổi mật khẩu" onPress={() => router.push('/change-password')} />}
+        <ActionRow Icon={FileText} label="Chính sách & điều khoản" onPress={() => router.push('/policy')} />
       </Card>
 
       <Button
@@ -187,6 +160,9 @@ export function ProfileScreen() {
         onPress={confirmSignOut}
         style={{ marginTop: 24 }}
       />
+      <Card raised={1} style={{ paddingVertical: 4, marginTop: 12 }}>
+        <ActionRow Icon={Trash2} label="Xoá tài khoản" tone={colors.danger} onPress={() => router.push('/delete-account')} />
+      </Card>
       <Text variant="caption" color={colors.subtle} center style={{ marginTop: 12 }}>
         Secure Shark 0.1.0
       </Text>
@@ -197,7 +173,6 @@ export function ProfileScreen() {
 const styles = StyleSheet.create({
   identity: { marginTop: 4 },
   identityRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  edit: { width: minTouch, height: minTouch, borderRadius: minTouch / 2, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' },
   section: { marginTop: 22, marginBottom: 8, marginLeft: 4, letterSpacing: 0.6 },
   infoRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
   infoIcon: { width: 36, height: 36, borderRadius: 12, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' },

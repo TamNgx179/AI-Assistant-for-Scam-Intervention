@@ -90,6 +90,10 @@ app:
       google-per-ip: 20
       lookup-per-user: 30
       payee-create-per-user: 20
+      username-check-per-ip: 30
+      search-per-user: 90
+      account-security-per-user: 5
+      account-security-window: 15m
     reviewer:
       email: ${REVIEWER_EMAIL:}
       password: ${REVIEWER_PASSWORD:}

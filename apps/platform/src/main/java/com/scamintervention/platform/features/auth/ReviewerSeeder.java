@@ -55,7 +55,7 @@ class ReviewerSeeder implements ApplicationRunner {
             existing.markEmailVerified(now);
         }, () -> {
             UserEntity created = UserEntity.withPassword(email, null,
-                    AccountNumbers.generate(users::existsByAccountNumber), hash, "Reviewer", Role.REVIEWER, 0, now);
+                    AccountNumbers.generate(users::existsByAccountNumber), hash, Role.REVIEWER, 0, now);
             created.markEmailVerified(now);
             users.save(created);
         });

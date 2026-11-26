@@ -67,7 +67,8 @@ Chỉ `api` chạy migration Flyway. Chạy JAR từ thư mục khác thì trỏ
 
 | Route | Body | Kết quả |
 | --- | --- | --- |
-| `POST /v1/auth/register` | `email`, `password`, `displayName`, `username` | 201 + cặp token (email chưa xác minh) |
+| `POST /v1/auth/register` | `email`, `password`, `username` | 201 + cặp token (email chưa xác minh) |
+| `GET /v1/auth/username-available?username=` | — | `{username, available, reason}`; reason `INVALID` / `RESERVED` / `TAKEN` (giới hạn theo IP) |
 | `POST /v1/auth/login` | `email`, `password` | 200 + cặp token |
 | `POST /v1/auth/password/otp` | `email` | luôn 202; chỉ email có tài khoản mới nhận mã |
 | `POST /v1/auth/password/otp/verify` | `email`, `otp` | 204 nếu mã đúng (chưa tiêu mã, sai vẫn bị đếm vào 5 lần) |
@@ -83,14 +84,19 @@ Access token sống 15 phút; refresh token 30 ngày, mỗi lần refresh đư�
 
 ## Hồ sơ, số tài khoản và danh bạ (API)
 
-App là ví nội bộ: mỗi người có một **số tài khoản** 10 chữ số do server cấp (ngẫu nhiên, không trùng, không đổi) và một **username** (3–30 ký tự `a–z 0–9 . _`, bắt đầu bằng chữ, không trùng, đặt một lần). Tài khoản tạo bằng Google chưa có username: `GET /v1/me` trả `usernameRequired: true` và app gọi `PUT /v1/me/username`. Mã QR của mỗi người là chuỗi `qrPayload` (`frauddetection://pay?account=<số tài khoản>`), nên quét ra luôn đúng một người.
+App là ví nội bộ: mỗi người có một **số tài khoản** 10 chữ số do server cấp (ngẫu nhiên, không trùng, không đổi) và một **username** (3–30 ký tự `a–z 0–9 . _`, bắt đầu bằng chữ, không trùng). Không có tên hiển thị: mọi nơi hiện `@username`. Username đổi được tối đa 1 lần mỗi 30 ngày; tên cũ bị giữ 30 ngày, chỉ chủ cũ lấy lại được, để không ai mạo danh. Tài khoản tạo bằng Google chưa có username: `GET /v1/me` trả `usernameRequired: true` và app gọi `PUT /v1/me/username`. Mã QR của mỗi người là chuỗi `qrPayload` (`frauddetection://pay?account=<số tài khoản>`), nên quét ra luôn đúng một người.
 
 | Route | Quyền | Body / tham số | Kết quả |
 | --- | --- | --- | --- |
 | `GET /v1/me` | USER, REVIEWER | — | hồ sơ, `accountNumber`, `qrPayload`, số dư |
-| `PATCH /v1/me` | USER, REVIEWER | `displayName` | 200; trường khác (role, số dư, email, …) bị bỏ qua |
-| `PUT /v1/me/username` | USER, REVIEWER | `username` | 200; đặt lần hai → 409 `USERNAME_ALREADY_SET` |
-| `GET /v1/accounts/lookup?q=` | USER | username, `@username`, số tài khoản hoặc `qrPayload` | `accountNumber`, `username`, `displayName`, `self` |
+| `PUT /v1/me/username` | USER, REVIEWER | `username` | 200; đổi lần nữa trong 30 ngày → 409 `USERNAME_CHANGE_TOO_SOON`; `usernameChangeAvailableAt` trong `/v1/me` |
+| `PUT /v1/me/avatar` | USER, REVIEWER | `imageBase64` (JPEG / PNG ≤ 1 MB, cạnh ≤ 4096) | 200; server cắt vuông 256 px, ghi lại JPEG (bỏ EXIF) |
+| `DELETE /v1/me/avatar` | USER, REVIEWER | — | 204 |
+| `GET /v1/accounts/{accountNumber}/avatar` | đã đăng nhập | `If-None-Match` tuỳ chọn | `image/jpeg` + `ETag` / 304 / 404 |
+| `POST /v1/me/password` | USER, REVIEWER | `currentPassword`, `newPassword` | 200 + cặp token mới; mọi phiên khác bị thu hồi; tài khoản chỉ Google → 409 `PASSWORD_NOT_SET` |
+| `POST /v1/me/deletion` | USER | `password` (hoặc `confirmation` = username / email nếu chỉ dùng Google) | 204; xoá hẳn; số tài khoản không cấp lại, username giữ 30 ngày |
+| `GET /v1/accounts/search?q=` | USER | ≥ 2 ký tự: một phần username hoặc các số đầu của số tài khoản | tối đa 10 `{accountNumber, username, avatarUrl}` |
+| `GET /v1/accounts/lookup?q=` | USER | username, `@username`, số tài khoản hoặc `qrPayload` | `accountNumber`, `username`, `avatarUrl`, `self` |
 | `GET /v1/payees` | USER | — | danh bạ, mới nhất trước |
 | `POST /v1/payees` | USER | `recipient` (như `q`), `nickname` tuỳ chọn | 201; trùng / chính mình / quá 50 → 409 / 400 / 409 |
 | `DELETE /v1/payees/{id}` | USER | — | 204; của người khác → 404 |

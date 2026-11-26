@@ -30,3 +30,10 @@ export function greeting(hour = new Date().getHours()): string {
   if (hour < 18) return 'Chào buổi chiều';
   return 'Chào buổi tối';
 }
+
+/** "2026-12-26T10:00:00Z" → "26/12/2026" in local time (no Intl dependency). */
+export function formatDate(iso: string): string {
+  const date = new Date(iso);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()}`;
+}

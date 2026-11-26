@@ -202,7 +202,7 @@ class DeviceApiIT {
     private User newUser() {
         String email = AuthFlowIT.newEmail();
         HttpResponse<String> response = Http.send(Http.postJson(port, "/v1/auth/register",
-                "{\"email\":\"" + email + "\",\"password\":\"" + PASSWORD + "\",\"displayName\":\"Thiết bị\",\"username\":\""
+                "{\"email\":\"" + email + "\",\"password\":\"" + PASSWORD + "\",\"username\":\""
                         + AuthFlowIT.newUsername() + "\"}"));
         assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
         return new User(JsonPath.read(response.body(), "$.user.id"), email, JsonPath.read(response.body(), "$.accessToken"));

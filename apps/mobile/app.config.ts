@@ -52,6 +52,11 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ['expo-splash-screen', { backgroundColor: '#1F5EFF', image: './assets/splash-icon.png', imageWidth: 160 }],
     ['expo-camera', { cameraPermission: 'Secure Shark dùng camera để quét mã QR nhận tiền.', recordAudioAndroid: false }],
     ['expo-notifications', { color: '#1F5EFF' }],
+    ['expo-image-picker', {
+      photosPermission: 'Secure Shark dùng thư viện ảnh để bạn chọn ảnh đại diện.',
+      cameraPermission: false,
+      microphonePermission: false,
+    }],
     '@react-native-firebase/app',
     '@react-native-firebase/messaging',
     // Always the explicit scheme: Firebase plists without Google Sign-In enabled have no REVERSED_CLIENT_ID.

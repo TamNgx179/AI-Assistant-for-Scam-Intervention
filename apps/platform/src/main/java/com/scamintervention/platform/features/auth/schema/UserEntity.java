@@ -36,7 +36,7 @@ public class UserEntity {
     @Column(name = "google_sub", length = 255)
     private String googleSub;
 
-    /** Lower case; null until a Google-created account chooses one. Set once, never changed. */
+    /** Lower case; null until a Google-created account chooses one. May change once per 30 days. */
     @Column(length = 30)
     private String username;
 
@@ -44,8 +44,13 @@ public class UserEntity {
     @Column(name = "account_number", nullable = false, updatable = false, length = 10)
     private String accountNumber;
 
-    @Column(name = "display_name", nullable = false, length = 80)
-    private String displayName;
+    /** Last username change (the first choice is not a change); null if never changed. */
+    @Column(name = "username_changed_at")
+    private Instant usernameChangedAt;
+
+    /** Set while the user has an avatar; doubles as its cache version. */
+    @Column(name = "avatar_updated_at")
+    private Instant avatarUpdatedAt;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16)
@@ -68,27 +73,26 @@ public class UserEntity {
 
     /** An account created with a password (email not yet proven). */
     public static UserEntity withPassword(String email, String username, String accountNumber, String passwordHash,
-            String displayName, Role role, long balanceMinor, Instant now) {
-        UserEntity user = new UserEntity(email, accountNumber, displayName, role, balanceMinor, now);
+            Role role, long balanceMinor, Instant now) {
+        UserEntity user = new UserEntity(email, accountNumber, role, balanceMinor, now);
         user.username = username;
         user.passwordHash = passwordHash;
         return user;
     }
 
     /** An account created by Google sign-in: no password, email proven by Google. */
-    public static UserEntity withGoogle(String email, String googleSub, String accountNumber, String displayName,
-            long balanceMinor, Instant now) {
-        UserEntity user = new UserEntity(email, accountNumber, displayName, Role.USER, balanceMinor, now);
+    public static UserEntity withGoogle(String email, String googleSub, String accountNumber, long balanceMinor,
+            Instant now) {
+        UserEntity user = new UserEntity(email, accountNumber, Role.USER, balanceMinor, now);
         user.googleSub = googleSub;
         user.emailVerifiedAt = now;
         return user;
     }
 
-    private UserEntity(String email, String accountNumber, String displayName, Role role, long balanceMinor, Instant now) {
+    private UserEntity(String email, String accountNumber, Role role, long balanceMinor, Instant now) {
         this.id = UUID.randomUUID();
         this.email = email;
         this.accountNumber = accountNumber;
-        this.displayName = displayName;
         this.role = role;
         this.balanceMinor = balanceMinor;
         this.createdAt = now;
@@ -105,9 +109,16 @@ public class UserEntity {
         this.updatedAt = now;
     }
 
-    public void rename(String newDisplayName, Instant now) {
-        this.displayName = newDisplayName;
+    /** Replaces an existing username; the caller enforces the 30-day rule and holds the old name. */
+    public void changeUsername(String newUsername, Instant now) {
+        this.username = newUsername;
+        this.usernameChangedAt = now;
         this.updatedAt = now;
+    }
+
+    public void avatarChanged(Instant at) {
+        this.avatarUpdatedAt = at;
+        this.updatedAt = at == null ? Instant.now() : at;
     }
 
     /** Sets the username if none is set yet; returns false (and changes nothing) otherwise. */
@@ -172,8 +183,16 @@ public class UserEntity {
         return accountNumber;
     }
 
-    public String getDisplayName() {
-        return displayName;
+    public Instant getUsernameChangedAt() {
+        return usernameChangedAt;
+    }
+
+    public Instant getAvatarUpdatedAt() {
+        return avatarUpdatedAt;
+    }
+
+    public Instant getCreatedAt() {
+        return createdAt;
     }
 
     public Role getRole() {

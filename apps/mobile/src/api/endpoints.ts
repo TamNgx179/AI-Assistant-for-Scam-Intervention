@@ -1,12 +1,12 @@
 import type { ApiClient } from './client';
-import type { DevicePlatform, GoogleChallenge, Me, Payee, Recipient, TokenResponse } from './types';
+import type { DevicePlatform, GoogleChallenge, Me, Payee, Recipient, SearchResult, TokenResponse, UsernameAvailability } from './types';
 
 const PUBLIC = { auth: false } as const;
 
 /** Every platform route the app uses, one function each. */
 export function endpoints(api: ApiClient) {
   return {
-    register: (body: { email: string; password: string; displayName: string; username: string }) =>
+    register: (body: { email: string; password: string; username: string }) =>
       api.post<TokenResponse>('/v1/auth/register', body, PUBLIC),
     login: (body: { email: string; password: string }) => api.post<TokenResponse>('/v1/auth/login', body, PUBLIC),
     googleStart: () => api.post<GoogleChallenge>('/v1/auth/google/start', {}, PUBLIC),
@@ -19,8 +19,17 @@ export function endpoints(api: ApiClient) {
     logout: (refreshToken: string) => api.post<void>('/v1/auth/logout', { refreshToken }),
 
     me: () => api.get<Me>('/v1/me'),
-    updateProfile: (displayName: string) => api.patch<Me>('/v1/me', { displayName }),
+    usernameAvailable: (username: string) =>
+      api.get<UsernameAvailability>(`/v1/auth/username-available?username=${encodeURIComponent(username)}`, PUBLIC),
     setUsername: (username: string) => api.put<Me>('/v1/me/username', { username }),
+    setAvatar: (imageBase64: string) => api.put<Me>('/v1/me/avatar', { imageBase64 }),
+    removeAvatar: () => api.delete<void>('/v1/me/avatar'),
+    changePassword: (body: { currentPassword: string; newPassword: string }) =>
+      api.post<TokenResponse>('/v1/me/password', body),
+    deleteAccount: (body: { password?: string; confirmation?: string }) => api.post<void>('/v1/me/deletion', body),
+    /** An avatar path from the API ("/v1/accounts/…/avatar?v=…"), fetched with the session like any call. */
+    avatar: (path: string) => api.get<Blob>(path, { responseType: 'blob' }),
+    search: (q: string) => api.get<SearchResult[]>(`/v1/accounts/search?q=${encodeURIComponent(q)}`),
     lookup: (q: string) => api.get<Recipient>(`/v1/accounts/lookup?q=${encodeURIComponent(q)}`),
 
     payees: () => api.get<Payee[]>('/v1/payees'),

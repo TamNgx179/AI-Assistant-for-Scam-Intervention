@@ -8,6 +8,11 @@ const CODE_FIELD: Record<string, string> = {
   EMAIL_TAKEN: 'email',
   USERNAME_TAKEN: 'username',
   USERNAME_ALREADY_SET: 'username',
+  USERNAME_UNCHANGED: 'username',
+  USERNAME_CHANGE_TOO_SOON: 'username',
+  CURRENT_PASSWORD_INVALID: 'current',
+  PASSWORD_UNCHANGED: 'password',
+  DELETION_CONFIRMATION_INVALID: 'confirmation',
   OTP_INVALID: 'otp',
 };
 

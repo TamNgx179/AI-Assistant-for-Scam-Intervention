@@ -73,3 +73,12 @@ jest.mock('expo-router', () => {
 jest.mock('@/config', () => ({
   config: { apiUrl: 'http://api.test', googleWebClientId: 'web.apps.googleusercontent.com', googleIosClientId: '' },
 }));
+
+// Native photo library and image resizing: the tests choose what the "user picked".
+jest.mock('expo-image-picker', () => ({
+  launchImageLibraryAsync: jest.fn(async () => ({ canceled: true, assets: null })),
+}));
+jest.mock('expo-image-manipulator', () => ({
+  SaveFormat: { JPEG: 'jpeg', PNG: 'png' },
+  manipulateAsync: jest.fn(async (uri: string) => ({ uri, width: 512, height: 512, base64: 'c21hbGwtanBlZw==' })),
+}));

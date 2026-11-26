@@ -1,42 +1,71 @@
-# Quy định đóng góp và MR/PR
+# Đóng góp cho Secure Shark
 
-**Bắt buộc trước mọi thay đổi:** đọc [store coding rules](docs/store-coding-rules.md), ghi `STORE-RULES: reviewed` trong What changed của MR và mã rule/evidence trong Verification evidence. Giữ đúng bốn mục MR template. Chạy `npm run verify`; chỉ nộp store khi `npm run release:check` và checklist phát hành đạt với bằng chứng thật.
+Tài liệu này dành cho mọi người sửa code, cấu hình hoặc tài liệu trong repo. Đọc hết trước khi bắt đầu.
 
-Tất cả người đóng góp phải đọc tài liệu này và [mẫu MR](docs/mr-template.md) **trước khi bắt đầu**, rồi đọc [spec](docs/product-spec.md), [architecture](docs/architecture.md) và [phân công](docs/implementation-plan.md). Thay đổi admin/deploy phải đọc [admin](docs/product-spec.md#4-quy-tắc-nghiệp-vụ-business-rules) và [rollback](docs/product-spec.md#4-quy-tắc-nghiệp-vụ-business-rules).
+Secure Shark gồm ví điện tử demo trên điện thoại và trợ lý AI chặn lừa đảo. Dự án **không phát hành lên App Store / Google Play**. App được chạy thử bằng bản build cài trực tiếp (APK release hoặc development build) trên máy thật hoặc emulator.
 
-Repo dùng GitHub nên tên chính thức là Pull Request (PR); nhóm gọi MR thì vẫn dùng cùng template. Không thêm template GitLab không được dùng. Có source workflow PR/rule validator; chưa được commit/chạy trên GitHub, ruleset/required checks chưa cấu hình. Không tuyên bố đã enforce remote.
+## Repo có gì
+
+| Thư mục | Nội dung | Công nghệ |
+| --- | --- | --- |
+| `apps/platform` | Backend: một JAR, hai vai trò `api` (HTTP) và `worker` (hàng đợi, thông báo đẩy) | Spring Boot 4, Java 21, PostgreSQL + PostGIS, Redis, RabbitMQ, Flyway |
+| `apps/mobile` | App ví cho người dùng | Expo SDK 57, React Native, expo-router, TanStack Query |
+| `apps/review-web` | Web cho người kiểm duyệt (REVIEWER) | Vite, React 19, react-router, TanStack Query |
+| `proto`, `stubs` | Hợp đồng gRPC với dịch vụ AI và bản stub để chạy local | Protobuf |
+| `deploy` | Docker Compose cho hạ tầng local | Docker |
+| `docs` | Thiết lập mobile, bàn giao dịch vụ AI, hình ảnh | Markdown |
+
+Cách chạy từng phần có trong [README.md](README.md). Thiết lập Firebase và Google Sign-In cho app có trong [docs/mobile-setup.md](docs/mobile-setup.md).
 
 ## Trước khi sửa
 
-- **Mỗi lần bắt đầu code hoặc tiếp tục một task:** đọc lại phần liên quan trong [spec](docs/product-spec.md) và [architecture](docs/architecture.md). Code phải tuân theo scope, business rules, edge cases, acceptance criteria và ranh giới thành phần/luồng dữ liệu đã chốt; không chỉ dựa vào README hoặc mô tả task.
-- Nếu yêu cầu mới mâu thuẫn với spec/architecture hoặc cần đổi contract, thống nhất với chủ sở hữu trước khi triển khai và cập nhật tài liệu tương ứng trong cùng MR. Phân biệt Implemented / Scaffolded / Planned, không ghi tính năng chưa có code là đã hoàn thành.
-- Làm trên branch tính năng, một phạm vi rõ. Không push trực tiếp main, force push hoặc sửa file thuộc người khác nếu chưa thống nhất chủ sở hữu.
-- Chốt contract trước tích hợp; không copy schema/adapter hoặc thay kiến trúc/DB/queue âm thầm.
-- Không đọc/commit secret, .env thật, khóa ký, credentials; dùng example và dữ liệu tổng hợp.
-- Không bypass owner/auth/consent/native confirmation/TTL bằng flag. Không consumer BullMQ trong API process.
-- Mọi câu nói đã test/deploy phải có bằng chứng; mock không chứng minh device, transaction, worker restart hoặc CD rollback thật.
+- **Đọc yêu cầu và thiết kế liên quan.** Mỗi phần việc có phạm vi, quy tắc nghiệp vụ, trường hợp biên và tiêu chí nghiệm thu được chốt trước khi code. Code theo đúng những điều đã chốt, không chỉ dựa vào tên task.
+- **Yêu cầu mới mâu thuẫn với điều đã chốt, hoặc cần đổi API / DB?** Thống nhất trước rồi mới làm, và cập nhật tài liệu trong cùng thay đổi.
+- **Một thay đổi, một phạm vi rõ.** Không sửa phần của người khác khi chưa thống nhất.
+- **Server quyết định quyền.** Ẩn nút ở app không phải là kiểm quyền: mọi kiểm tra quyền, giới hạn tần suất và kiểm dữ liệu đều nằm ở backend.
+- **Không giả kết quả.** Chỉ nói "đã test" hay "đã chạy được" khi có lệnh thật và kết quả thật. Mock không chứng minh được máy thật, giao dịch DB, worker khởi động lại hay thông báo đẩy thật.
 
-## Khi mở MR/PR
+## Quy trình mỗi phần việc
 
-**Mọi thay đổi code, cấu hình hoặc docs đều bắt buộc tạo MR/PR từ branch riêng, điền đủ [mẫu MR](docs/mr-template.md), có ít nhất một người khác review rồi mới merge vào main.** Không push trực tiếp main, không bỏ qua mẫu vì thay đổi nhỏ. Áp dụng cho mọi thành viên; docs-only cũng phải ghi bằng chứng kiểm tài liệu và cách kiểm lại.
+1. **Khảo sát:** code hiện có, tài liệu liên quan, phiên bản thư viện đang dùng.
+2. **Phương án:** ít nhất hai cách làm, đề xuất đúng một, nêu đánh đổi.
+3. **Spec:** phạm vi, quy tắc, trường hợp biên (EC-n), tiêu chí nghiệm thu (AC-n, dạng When / then).
+4. **Duyệt lần 1:** chủ dự án chọn phương án. Chưa duyệt thì chưa viết code hay test.
+5. **Code và test:** test viết theo AC / EC; bảng đối chiếu ghi lệnh đã chạy và kết quả cho từng AC / EC.
+6. **Kiểm tra thật:** chạy backend thật, app trên emulator hoặc máy thật, web trong trình duyệt. Kiểm cả màn hẹp.
+7. **Duyệt lần 2:** chủ dự án xem kết quả. Chưa duyệt thì chưa commit / push.
 
-Điền đủ mục template, issue/phạm vi/chủ sở hữu, thay đổi API/DB/flags, ca thành công/lỗi và fallback, lệnh thực tế cùng kết quả, bằng chứng đã lọc dữ liệu và rollback. Không áp dụng thì ghi N/A kèm lý do, không bỏ trống hoặc đánh dấu test đã chạy khi chưa có command. Thay đổi docs-only ghi rõ không chạy app tests và kiểm link/diagram/whitespace.
+## Nhánh, commit, push
 
-Trong bốn mục MR hiện có: **Why** dẫn phần spec/architecture áp dụng; **Verification evidence** đối chiếu acceptance criteria và các edge cases liên quan. Reviewer kiểm diff có tuân theo hai tài liệu này; nếu đổi thiết kế, phải có bản cập nhật tài liệu được thống nhất. Không thêm heading mới vào mẫu MR.
+- **Nhánh:** dạng `<type>/<slug>`, ví dụ `feat/foundation`, `fix/otp-resend`. Type là một trong `feat`, `fix`, `test`, `docs`, `ci`, `refactor`, `chore`, `perf`, `build`, `style`, `revert`.
+- **Giai đoạn nền móng hiện tại:** các phần được commit lần lượt lên nhánh chung `feat/foundation`.
+- **Commit:** theo Conventional Commits, `type(scope): mô tả`, ví dụ `feat(mobile): add live recipient search`. Mỗi commit chỉ chứa file của phần việc đó; thêm file bằng danh sách cụ thể, không `git add -A`.
+- **Không bao giờ:** push thẳng `main`, `--force` / `--force-with-lease`, rebase hay amend commit đã push. Nhánh bị tụt so với nhánh gốc thì đồng bộ bằng `git merge`.
+- **Khi mở Merge / Pull Request:** mô tả có đủ bốn mục **What changed**, **Why**, **Verification evidence** (lệnh đã chạy kèm kết quả), **How to re-test** (các bước người review tự làm lại được). Ít nhất một người khác review trước khi merge, và không merge khi còn kiểm tra đỏ.
 
-Ít nhất một thành viên kỹ thuật khác review; thay đổi contract chung cần review chủ sở hữu liên quan. Comment quan trọng phải xử lý; thay đổi sau review cần review lại. Không squash/merge nếu còn failing checks, thiếu bằng chứng hoặc rủi ro chưa có hướng xử lý. Template không phải bằng chứng người viết thực sự đã đọc; reviewer kiểm hiểu contract qua nội dung và diff.
+## Kiểm tra trước khi commit
 
-## Cổng cưỡng chế cần triển khai khi scaffold
+Chạy đủ các lệnh dưới cho phần bạn sửa và ghi kết quả vào mô tả thay đổi.
 
-1. Workflow kiểm PR description có đủ bốn heading What changed / Why / Verification evidence / How to re-test, nội dung không trống, không placeholder hoặc comment hướng dẫn chưa thay; phần N/A phải có lý do. Dùng job tên riêng, không chạy code không tin cậy với secret. Yêu cầu đọc docs do reviewer kiểm, không thêm heading/checklist bắt buộc vào mẫu.
-2. Required checks cho tests/contracts/build và kiểm template; review ít nhất 1 người, stale approval khi code đổi, giải quyết conversation.
-3. Branch protection/ruleset áp dụng main, cấm bypass/direct push theo quyền hỗ trợ gói GitHub; quyền tài khoản/plan cần kiểm trước bật.
-4. CI/CD production chỉ sau gate và người có quyền duyệt; fork PR không có deploy secret. Quyền cấu hình GitHub/registry/VPS cần chủ repo cho phép riêng, không tự cấu hình remote từ việc viết docs.
+| Phần | Lệnh | Ghi chú |
+| --- | --- | --- |
+| Backend | `cd apps/platform && ./gradlew build` | Cần Docker: test tích hợp chạy PostgreSQL, Redis, RabbitMQ thật bằng Testcontainers, không mock service |
+| Mobile | `cd apps/mobile && npm run typecheck && npm test` | Test truy vấn theo role / nhãn / chữ hiển thị |
+| Web review | `cd apps/review-web && npm run typecheck && npm test && npm run build` | Cần npm ≥ 11 |
+| App trên máy | build APK release hoặc dev build, chạy với backend local | Bắt buộc khi thay đổi giao diện: kiểm trên emulator / máy thật |
 
-Đã có source workflow `.github/workflows/verify.yml` và validator `scripts/quality/store-rules.mjs` chạy trong verify; GitHub chưa chạy lượt này, required checks/protection chưa cấu hình. Phát/chủ repo kiểm pipeline thực rồi bật required checks; Tâm/Thanh cung cấp test/check contract của phần mình. Nếu plan repo không hỗ trợ protection, giữ review thủ công có bằng chứng, không tuyên bố template tự chặn merge.
+Thay đổi chỉ có tài liệu: ghi rõ là không chạy test app, và đã kiểm link, bảng, khoảng trắng (`git diff --check`).
 
-Nguồn: [GitHub PR template](https://docs.github.com/en/communities/using-templates-to-encourage-useful-issues-and-pull-requests/creating-a-pull-request-template-for-your-repository), [protected branches](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches).
+## Bí mật và dữ liệu
 
-Mẫu bắt buộc ở [docs/mr-template.md](docs/mr-template.md) giữ đúng bản nhóm cung cấp, gồm What changed / Why / Verification evidence / How to re-test. Không có mục When hoặc các heading bổ sung. User yêu cầu bỏ file pull_request_template; GitHub không còn tự điền mẫu. Copy nội dung MR vào PR description và xóa từng comment hướng dẫn khi điền. Ví dụ `pnpm verify:backend` trong mẫu là ví dụ nguyên bản, không phải lệnh của project; dùng lệnh thực tế trong package.json/context và ghi kết quả thật.
+- **Không đọc, in, dán hay commit** file `.env` thật, `JWT_SECRET`, khoá API mail, file service account Firebase, `google-services*.json`, `GoogleService-Info.plist`, khoá ký app. Repo chỉ có `.env.example` (tên biến, không có giá trị).
+- **Test dùng dữ liệu giả**, email dạng `@example.com`. Khi cần gửi mail thật, chỉ gửi tới hộp thư test của nhóm. Chạy local thì để `MAIL_PROVIDER=log` (mã OTP hiện trong log).
+- **Log không được chứa** mật khẩu, mã OTP, token hay số tài khoản đầy đủ.
+- **Định danh đã đăng ký giữ nguyên** dù tên hiển thị là Secure Shark: package / bundle `com.frauddetection.app`, scheme QR `frauddetection://pay?account=`, project Firebase. Đổi các định danh này sẽ làm hỏng Firebase, Google Sign-In và mã QR đã phát.
 
-Comment đầu mẫu mô tả validator của bản được cung cấp. Không có `scripts/git/validate-mr-description.sh` trong harness local; project dùng validator Node riêng ở `scripts/quality/store-rules.mjs --mr` qua workflow PR. Template giữ nguyên; workflow phải được commit/chạy và required checks bật trước khi gọi là cưỡng chế merge. Không tạo file GitLab để giả đang dùng GitLab.
+## Giao diện
+
+- Dùng màu, font và thành phần trong `apps/mobile/src/ui` (theme `theme.ts`). Web dùng cùng bảng màu.
+- Mọi ô nhập có nhãn. Mọi nút có tên đọc được cho trình đọc màn hình. Vùng chạm tối thiểu 44 dp.
+- Có đủ trạng thái đang tải / trống / lỗi. Bàn phím không được che ô đang nhập hay nút chính.
+- Chữ hiển thị bằng tiếng Việt, lỗi lấy theo mã lỗi của server.

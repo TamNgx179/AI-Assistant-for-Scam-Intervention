@@ -66,10 +66,10 @@ class PayeeIT {
         assertThat(JsonPath.<List<String>>read(list.body(), "$[*].username")).containsExactly(second.username(), first.username());
         assertThat(list.body()).doesNotContain("familiar").doesNotContain("known").doesNotContain("@example.com");
 
-        // Recipient renames themself: the list follows (no stale copy is stored).
-        patchName(first, "Tên Đổi");
-        assertThat(JsonPath.<List<String>>read(list(owner).body(), "$[?(@.username=='" + first.username() + "')].displayName"))
-                .containsExactly("Tên Đổi");
+        // Recipient changes their username: the list follows (no stale copy is stored).
+        String renamed = AuthFlowIT.newUsername();
+        changeUsername(first, renamed);
+        assertThat(JsonPath.<List<String>>read(list(owner).body(), "$[*].username")).containsExactly(second.username(), renamed);
     }
 
     @Test
@@ -198,16 +198,16 @@ class PayeeIT {
     private void seedPayees(Account owner, int count) {
         for (int i = 0; i < count; i++) {
             UserEntity recipient = users.save(UserEntity.withPassword(AuthFlowIT.newEmail(), AuthFlowIT.newUsername(),
-                    AuthFlowIT.newAccountNumber(), "x", "Seeded " + i, Role.USER, 0, Instant.now()));
+                    AuthFlowIT.newAccountNumber(), "x", Role.USER, 0, Instant.now()));
             jdbc.update("insert into payee (id, owner_id, recipient_id, created_at) values (?, ?::uuid, ?, now())",
                     UUID.randomUUID(), owner.id(), recipient.getId());
         }
     }
 
-    private Account newAccount(String displayName) {
+    private Account newAccount(String label) {
         String username = AuthFlowIT.newUsername();
         HttpResponse<String> response = Http.send(Http.postJson(port, "/v1/auth/register", "{\"email\":\""
-                + AuthFlowIT.newEmail() + "\",\"password\":\"" + PASSWORD + "\",\"displayName\":\"" + displayName
+                + AuthFlowIT.newEmail() + "\",\"password\":\"" + PASSWORD
                 + "\",\"username\":\"" + username + "\"}"));
         assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
         return new Account(JsonPath.read(response.body(), "$.user.id"), JsonPath.read(response.body(), "$.accessToken"),
@@ -231,10 +231,10 @@ class PayeeIT {
         return Http.send(Http.bearer(Http.get(port, "/v1/payees/" + id).DELETE(), owner.access()));
     }
 
-    private void patchName(Account account, String name) {
-        String json = "{\"displayName\":\"" + name + "\"}";
-        HttpResponse<String> response = Http.send(Http.bearer(Http.postJson(port, "/v1/me", json)
-                .method("PATCH", java.net.http.HttpRequest.BodyPublishers.ofString(json)), account.access()));
-        assertThat(response.statusCode()).isEqualTo(200);
+    private void changeUsername(Account account, String username) {
+        String json = "{\"username\":\"" + username + "\"}";
+        HttpResponse<String> response = Http.send(Http.bearer(Http.postJson(port, "/v1/me/username", json)
+                .PUT(java.net.http.HttpRequest.BodyPublishers.ofString(json)), account.access()));
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
     }
 }

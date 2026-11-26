@@ -217,13 +217,13 @@ class AuthLimitsIT {
     private String existingUser() {
         String email = AuthFlowIT.newEmail();
         users.save(UserEntity.withPassword(email, AuthFlowIT.newUsername(), AuthFlowIT.newAccountNumber(),
-                passwords.encode(PASSWORD), "Seeded", Role.USER, 0, Instant.now()));
+                passwords.encode(PASSWORD), Role.USER, 0, Instant.now()));
         return email;
     }
 
     private HttpResponse<String> register(String email) {
         return Http.send(Http.postJson(port, "/v1/auth/register",
-                "{\"email\":\"" + email + "\",\"password\":\"" + PASSWORD + "\",\"displayName\":\"A\",\"username\":\""
+                "{\"email\":\"" + email + "\",\"password\":\"" + PASSWORD + "\",\"username\":\""
                         + AuthFlowIT.newUsername() + "\"}"));
     }
 

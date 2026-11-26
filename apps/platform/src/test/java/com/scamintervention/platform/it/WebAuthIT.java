@@ -53,7 +53,7 @@ class WebAuthIT {
     void aUserAccountIsRefusedAndGetsNoSession() {
         String email = AuthFlowIT.newEmail();
         String userId = JsonPath.read(Http.send(Http.postJson(port, "/v1/auth/register", "{\"email\":\"" + email
-                + "\",\"password\":\"matkhau2024\",\"displayName\":\"U\",\"username\":\"" + AuthFlowIT.newUsername() + "\"}")).body(),
+                + "\",\"password\":\"matkhau2024\",\"username\":\"" + AuthFlowIT.newUsername() + "\"}")).body(),
                 "$.user.id");
         int before = tokensOf(userId);
 
@@ -106,7 +106,7 @@ class WebAuthIT {
     @Test
     void aMobileRefreshTokenOfAUserCannotBecomeAWebSession() {
         String userRefresh = JsonPath.read(Http.send(Http.postJson(port, "/v1/auth/register", "{\"email\":\"" + AuthFlowIT.newEmail()
-                + "\",\"password\":\"matkhau2024\",\"displayName\":\"U\",\"username\":\"" + AuthFlowIT.newUsername() + "\"}")).body(),
+                + "\",\"password\":\"matkhau2024\",\"username\":\"" + AuthFlowIT.newUsername() + "\"}")).body(),
                 "$.refreshToken");
 
         HttpResponse<String> response = web("/v1/auth/web/refresh", userRefresh, true);

@@ -20,7 +20,8 @@ import { usePayees, useRemovePayee } from '../wallet/queries';
 
 function PayeeRow({ payee, index }: { payee: Payee; index: number }) {
   const remove = useRemovePayee();
-  const name = payee.nickname ?? payee.displayName;
+  const handle = payee.username ? `@${payee.username}` : `STK ${maskAccount(payee.accountNumber)}`;
+  const name = payee.nickname ?? handle;
   const confirm = () =>
     Alert.alert('Xoá khỏi danh bạ?', `${name} sẽ không còn trong danh bạ của bạn.`, [
       { text: 'Huỷ', style: 'cancel' },
@@ -36,12 +37,12 @@ function PayeeRow({ payee, index }: { payee: Payee; index: number }) {
     ]);
   return (
     <Animated.View entering={enter(Math.min(index, 6))} style={[styles.row, elevation(1)]}>
-      <Avatar name={payee.displayName} />
+      <Avatar name={payee.username ?? payee.accountNumber} uri={payee.avatarUrl} />
       <View style={{ flex: 1 }}>
         <Text variant="bodyStrong" numberOfLines={1}>
           {name}
         </Text>
-        {payee.username ? (
+        {payee.nickname && payee.username ? (
           <Text variant="caption" color={colors.muted} numberOfLines={1}>
             @{payee.username}
           </Text>

@@ -18,7 +18,7 @@ import { colors, radius } from '@/ui/theme';
 
 import { useAddPayee } from '../wallet/queries';
 
-/** Who the money would go to: name, @username and a partly hidden account number. */
+/** Who the money would go to: avatar, @username and a partly hidden account number. */
 export function RecipientCard({ recipient }: { recipient: Recipient }) {
   const add = useAddPayee();
   const [saved, setSaved] = useState(false);
@@ -45,19 +45,14 @@ export function RecipientCard({ recipient }: { recipient: Recipient }) {
     <Animated.View entering={enter(0)}>
       <Card raised={2} style={styles.card}>
         <View style={styles.row}>
-          <Avatar name={recipient.displayName} size={56} />
+          <Avatar name={recipient.username ?? recipient.accountNumber} uri={recipient.avatarUrl} size={56} />
           <View style={{ flex: 1 }}>
             <View style={styles.nameRow}>
               <Text variant="heading" numberOfLines={2} style={{ flexShrink: 1 }}>
-                {recipient.displayName}
+                {recipient.username ? `@${recipient.username}` : 'Chưa đặt username'}
               </Text>
               <BadgeCheck size={18} color={colors.primary} accessibilityLabel="Tài khoản Secure Shark" />
             </View>
-            {recipient.username && (
-              <Text variant="body" color={colors.muted}>
-                @{recipient.username}
-              </Text>
-            )}
             <Text variant="label" color={colors.muted} style={{ marginTop: 2 }} accessibilityLabel={`Số tài khoản kết thúc bằng ${recipient.accountNumber.slice(-3)}`}>
               STK {maskAccount(recipient.accountNumber)}
             </Text>

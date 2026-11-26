@@ -13,7 +13,8 @@ public final class Usernames {
 
     private static final Pattern FORMAT = Pattern.compile("[a-z][a-z0-9._]{2,29}");
     static final Set<String> RESERVED = Set.of("admin", "administrator", "root", "support", "help", "system", "fraud",
-            "frauddetection", "security", "reviewer", "bank", "official", "staff", "null", "undefined");
+            "frauddetection", "security", "reviewer", "bank", "official", "staff", "null", "undefined",
+            "secureshark", "secure.shark", "secure_shark", "shark");
 
     private Usernames() {
     }

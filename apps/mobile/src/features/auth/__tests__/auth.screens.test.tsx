@@ -1,4 +1,5 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react-native';
+import * as Router from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
 import { GoogleOneTapSignIn } from 'react-native-nitro-google-signin';
 
@@ -117,19 +118,71 @@ describe('login', () => {
   });
 });
 
-// R-1
+// R-1 / P9 rule 9
 describe('register', () => {
+  it('asks for username first, then email, password and its confirmation, with no display name', async () => {
+    fakeServer().install();
+    await renderScreen(<RegisterScreen />);
+
+    // Field order as rendered: positions of each input's label in the host tree.
+    const tree = JSON.stringify(screen.toJSON());
+    const order = ['Username', 'Email', 'Mật khẩu', 'Nhập lại mật khẩu'].map((label) => tree.indexOf(`"accessibilityLabel":"${label}"`));
+    expect(order.every((position) => position >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(screen.queryByLabelText('Tên hiển thị')).toBeNull();
+    expect(screen.queryByText(/Người khác tìm và chuyển tiền cho bạn bằng tên này/)).toBeNull();
+    expect(screen.queryByText(/Ví an toàn, có AI chặn lừa đảo/)).toBeNull();
+  });
+
+  // AC-1
+  it('shows a red X for a taken username and a green check for a free one while typing', async () => {
+    const server = fakeServer().install();
+    server.on('GET', '/v1/auth/username-available', (request) => {
+      const name = decodeURIComponent(request.path.split('username=')[1]);
+      return { status: 200, body: { username: name, available: name !== 'minh', reason: name === 'minh' ? 'TAKEN' : null } };
+    });
+    await renderScreen(<RegisterScreen />);
+
+    await type('Username', 'Minh');
+    expect(await screen.findByLabelText('Username không dùng được', {}, { timeout: 3000 })).toBeTruthy();
+    expect(screen.getByText('Username này đã có người dùng.')).toBeTruthy();
+
+    await type('Username', '@minh.tam');
+    expect(await screen.findByLabelText('Username dùng được', {}, { timeout: 3000 })).toBeTruthy();
+    expect(screen.getByText('Có thể dùng username này')).toBeTruthy();
+    // Only settled, well-formed names were sent: no request per keystroke.
+    expect(server.calls('GET', '/v1/auth/username-available').map((call) => call.path)).toEqual([
+      '/v1/auth/username-available?username=minh',
+      '/v1/auth/username-available?username=minh.tam',
+    ]);
+  });
+
   it('puts server conflicts on the matching field', async () => {
     fakeServer().install().on('POST', '/v1/auth/register', { status: 409, body: { code: 'EMAIL_TAKEN' } });
     await renderScreen(<RegisterScreen />);
 
-    await type('Tên hiển thị', 'Nguyễn Minh');
-    await type('Email', 'minh@example.com');
     await type('Username', '@Minh.Tam');
+    await type('Email', 'minh@example.com');
     await type('Mật khẩu', 'matkhau2024');
+    await type('Nhập lại mật khẩu', 'matkhau2024');
     await fireEvent.press(screen.getByRole('button', { name: 'Tạo tài khoản' }));
 
     expect(await screen.findByText('Email này đã được đăng ký.')).toBeTruthy();
+  });
+
+  // EC-12
+  it('refuses a confirmation that does not match without calling the server', async () => {
+    const server = fakeServer().install();
+    await renderScreen(<RegisterScreen />);
+
+    await type('Username', 'minh.tam');
+    await type('Email', 'minh@example.com');
+    await type('Mật khẩu', 'matkhau2024');
+    await type('Nhập lại mật khẩu', 'matkhau2025');
+    await fireEvent.press(screen.getByRole('button', { name: 'Tạo tài khoản' }));
+
+    expect(await screen.findByText('Mật khẩu nhập lại không khớp.')).toBeTruthy();
+    expect(server.calls('POST', '/v1/auth/register')).toHaveLength(0);
   });
 
   it('sends a normalised username and validates the password rules', async () => {
@@ -137,22 +190,36 @@ describe('register', () => {
     server.on('POST', '/v1/auth/register', { status: 201, body: tokens(3) }).on('GET', '/v1/me', { status: 200, body: me() });
     await renderScreen(<RegisterScreen />);
 
-    await type('Tên hiển thị', 'Nguyễn Minh');
-    await type('Email', 'minh@example.com');
     await type('Username', '@Minh.Tam');
+    await type('Email', 'minh@example.com');
     await type('Mật khẩu', 'chiconchu');
+    await type('Nhập lại mật khẩu', 'chiconchu');
     await fireEvent.press(screen.getByRole('button', { name: 'Tạo tài khoản' }));
     expect(await screen.findByText('Mật khẩu phải có ít nhất một chữ số.')).toBeTruthy();
 
     await type('Mật khẩu', 'chiconchu1');
+    await type('Nhập lại mật khẩu', 'chiconchu1');
     await fireEvent.press(screen.getByRole('button', { name: 'Tạo tài khoản' }));
 
     await waitFor(() => expect(useSession.getState().status).toBe('signedIn'));
-    expect(server.calls('POST', '/v1/auth/register')[0].body).toMatchObject({ username: 'minh.tam', displayName: 'Nguyễn Minh' });
+    expect(server.calls('POST', '/v1/auth/register')[0].body).toEqual({
+      username: 'minh.tam',
+      email: 'minh@example.com',
+      password: 'chiconchu1',
+    });
+  });
+
+  // AC-7
+  it('links to the policy', async () => {
+    fakeServer().install();
+    await renderScreen(<RegisterScreen />);
+
+    await fireEvent.press(screen.getByRole('link', { name: 'Chính sách & điều khoản' }));
+
+    expect(Router.router.push).toHaveBeenCalledWith('/policy');
   });
 });
 
-// AC-4 (client part): email -> code in 6 boxes, checked first -> new password
 describe('forgot password', () => {
   it('asks for the code before the new password and rejects a wrong code on the boxes', async () => {
     const server = fakeServer().install();

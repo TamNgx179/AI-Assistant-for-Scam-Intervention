@@ -64,7 +64,7 @@ class NotificationBrokerDownIT {
     void passwordResetSucceedsAndTheLostNoticeIsLogged(CapturedOutput output) {
         String email = AuthFlowIT.newEmail();
         HttpResponse<String> registered = Http.send(Http.postJson(port, "/v1/auth/register",
-                "{\"email\":\"" + email + "\",\"password\":\"matkhau2024\",\"displayName\":\"Offline\",\"username\":\""
+                "{\"email\":\"" + email + "\",\"password\":\"matkhau2024\",\"username\":\""
                         + AuthFlowIT.newUsername() + "\"}"));
         assertThat(registered.statusCode()).as(registered.body()).isEqualTo(201);
         Http.send(Http.postJson(port, "/v1/auth/password/otp", "{\"email\":\"" + email + "\"}"));

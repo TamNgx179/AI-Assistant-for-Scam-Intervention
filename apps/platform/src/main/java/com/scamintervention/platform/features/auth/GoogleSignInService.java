@@ -122,17 +122,10 @@ class GoogleSignInService {
                 return Optional.of(new SignIn(false, auth.issueTokens(user)));
             }
             UserEntity created = users.saveAndFlush(UserEntity.withGoogle(identity.email(), identity.subject(),
-                    auth.newAccountNumber(), displayName(identity), config.initialBalanceMinor(), now));
+                    auth.newAccountNumber(), config.initialBalanceMinor(), now));
             return Optional.of(new SignIn(true, auth.issueTokens(created)));
         });
         return result.orElseThrow(GoogleSignInService::challengeInvalid);
-    }
-
-    /** The Google profile name if it is an acceptable display name, else the part before {@code @}. */
-    static String displayName(GoogleIdentity identity) {
-        return DisplayNames.normalize(identity.name())
-                .or(() -> DisplayNames.normalize(identity.email().substring(0, identity.email().indexOf('@'))))
-                .orElse("Người dùng");
     }
 
     private static ApiException challengeInvalid() {

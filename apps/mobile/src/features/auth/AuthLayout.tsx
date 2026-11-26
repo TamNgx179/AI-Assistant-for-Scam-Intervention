@@ -165,9 +165,6 @@ export function AuthLayout({ title, subtitle, back, onBack, children }: AuthLayo
                   Secure Shark
                 </Text>
               </View>
-              <Text variant="body" color="rgba(255,255,255,0.85)" style={styles.tagline}>
-                Ví an toàn, có AI chặn lừa đảo
-              </Text>
               {/* Decorative: transparent artwork on the existing gradient, never focusable. */}
               <Animated.View
                 entering={FadeIn.duration(450)}
@@ -240,7 +237,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginLeft: -12,
   },
-  tagline: { maxWidth: '50%', marginTop: 2 },
   art: { position: 'absolute', right: 8, bottom: 30, aspectRatio: 733 / 798 },
   shark: { width: '100%', height: '100%' },
   sheet: {

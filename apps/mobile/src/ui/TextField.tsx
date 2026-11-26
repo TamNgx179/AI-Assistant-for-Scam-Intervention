@@ -1,5 +1,5 @@
 import { Eye, EyeOff, type LucideIcon } from 'lucide-react-native';
-import { forwardRef, useEffect, useId, useState } from 'react';
+import { forwardRef, useEffect, useId, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
 
 import { useFormKeyboard } from './formKeyboard';
@@ -11,12 +11,19 @@ export interface TextFieldProps extends Omit<TextInputProps, 'style'> {
   icon?: LucideIcon;
   error?: string;
   hint?: string;
+  /** Positive status under the field (green), e.g. "username is free". Ignored while there is an error. */
+  success?: string;
   password?: boolean;
+  /** Content for the right-hand slot (where the password eye sits), e.g. a status icon. */
+  trailing?: ReactNode;
 }
 
-/** Labelled input, 56 dp tall, with a leading icon, optional password toggle and an error line read by screen readers. */
+/**
+ * Labelled input, 56 dp tall, with a leading icon, an optional password toggle or trailing status
+ * icon, and an error / success line read by screen readers.
+ */
 export const TextField = forwardRef<TextInput, TextFieldProps>(function TextField(
-  { label, icon: Icon, error, hint, password, editable = true, onFocus, onBlur, ...props },
+  { label, icon: Icon, error, hint, success, password, trailing, editable = true, onFocus, onBlur, ...props },
   ref,
 ) {
   const [focused, setFocused] = useState(false);
@@ -37,7 +44,7 @@ export const TextField = forwardRef<TextInput, TextFieldProps>(function TextFiel
           ref={ref}
           {...props}
           accessibilityLabel={label}
-          accessibilityHint={error ?? hint}
+          accessibilityHint={error ?? success ?? hint}
           editable={editable}
           secureTextEntry={password && !visible}
           placeholderTextColor={colors.subtle}
@@ -51,8 +58,9 @@ export const TextField = forwardRef<TextInput, TextFieldProps>(function TextFiel
             setFocused(false);
             onBlur?.(event);
           }}
-          style={[styles.input, !editable && { color: colors.muted }]}
+          style={[styles.input, !editable && { color: colors.muted }, (password || trailing) ? { paddingRight: 0 } : null]}
         />
+        {trailing && !password ? <View style={styles.eye}>{trailing}</View> : null}
         {password && (
           <Pressable
             accessibilityRole="button"
@@ -68,6 +76,10 @@ export const TextField = forwardRef<TextInput, TextFieldProps>(function TextFiel
       {error ? (
         <Text variant="caption" color={colors.danger} accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.below}>
           {error}
+        </Text>
+      ) : success ? (
+        <Text variant="caption" color={colors.success} accessibilityLiveRegion="polite" style={styles.below}>
+          {success}
         </Text>
       ) : hint ? (
         <Text variant="caption" color={colors.muted} style={styles.below}>

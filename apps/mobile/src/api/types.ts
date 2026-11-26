@@ -4,7 +4,6 @@ export type Role = 'USER' | 'REVIEWER';
 
 export interface UserSummary {
   id: string;
-  displayName: string;
   email: string;
   emailVerified: boolean;
   username: string | null;
@@ -25,9 +24,12 @@ export interface Me {
   id: string;
   email: string;
   emailVerified: boolean;
-  displayName: string;
   username: string | null;
   usernameRequired: boolean;
+  /** When the username may be changed again (ISO time); null = now. */
+  usernameChangeAvailableAt: string | null;
+  /** Path on the API ("/v1/accounts/…/avatar?v=…"), or null when there is no avatar. */
+  avatarUrl: string | null;
   accountNumber: string;
   qrPayload: string;
   balanceMinor: number;
@@ -38,15 +40,30 @@ export interface Me {
 export interface Recipient {
   accountNumber: string;
   username: string | null;
-  displayName: string;
+  avatarUrl: string | null;
   self: boolean;
+}
+
+/** One row of the live recipient search. */
+export interface SearchResult {
+  accountNumber: string;
+  username: string | null;
+  avatarUrl: string | null;
+}
+
+export type UsernameReason = 'INVALID' | 'RESERVED' | 'TAKEN';
+
+export interface UsernameAvailability {
+  username: string;
+  available: boolean;
+  reason: UsernameReason | null;
 }
 
 export interface Payee {
   id: string;
   accountNumber: string;
   username: string | null;
-  displayName: string;
+  avatarUrl: string | null;
   nickname: string | null;
   createdAt: string;
 }

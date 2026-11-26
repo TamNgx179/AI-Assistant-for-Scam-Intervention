@@ -55,7 +55,7 @@ class AuthFlowIT {
     @Test
     void registerCreatesAUserAndReturnsATokenPair() {
         String email = newEmail();
-        HttpResponse<String> response = register("  " + email.toUpperCase(java.util.Locale.ROOT) + " ", PASSWORD, "  Nguyễn Văn A  ");
+        HttpResponse<String> response = register("  " + email.toUpperCase(java.util.Locale.ROOT) + " ", PASSWORD, "ignored");
 
         assertThat(response.statusCode()).isEqualTo(201);
         String body = response.body();
@@ -65,7 +65,7 @@ class AuthFlowIT {
         assertThat(Instant.parse(JsonPath.read(body, "$.refreshTokenExpiresAt")))
                 .isBetween(Instant.now().plus(Duration.ofDays(30)).minusSeconds(60), Instant.now().plus(Duration.ofDays(30)).plusSeconds(60));
         assertThat(JsonPath.<String>read(body, "$.user.role")).isEqualTo("USER");
-        assertThat(JsonPath.<String>read(body, "$.user.displayName")).isEqualTo("Nguyễn Văn A");
+        assertThat(body).doesNotContain("displayName");
         assertThat(JsonPath.<String>read(body, "$.user.email")).isEqualTo(email);
         assertThat(JsonPath.<Boolean>read(body, "$.user.emailVerified")).isFalse();
         assertThat(body).doesNotContain(PASSWORD).doesNotContain("password");
@@ -88,7 +88,7 @@ class AuthFlowIT {
     void roleAndBalanceInTheBodyAreIgnored() {
         String email = newEmail();
         HttpResponse<String> response = post("/v1/auth/register", "{\"email\":\"" + email + "\",\"password\":\"" + PASSWORD
-                + "\",\"displayName\":\"Hacker\",\"username\":\"" + newUsername() + "\",\"role\":\"REVIEWER\",\"balance\":999999999999,\"balanceMinor\":1}");
+                + "\",\"username\":\"" + newUsername() + "\",\"role\":\"REVIEWER\",\"balance\":999999999999,\"balanceMinor\":1}");
 
         assertThat(response.statusCode()).isEqualTo(201);
         assertThat(JsonPath.<String>read(response.body(), "$.user.role")).isEqualTo("USER");
@@ -157,12 +157,12 @@ class AuthFlowIT {
     }
 
     @Test
-    void badDisplayNameAndMissingFieldsAreReported() {
-        HttpResponse<String> response = post("/v1/auth/register", "{\"email\":\"" + newEmail() + "\",\"displayName\":\"   \"}");
+    void missingFieldsAreReported() {
+        HttpResponse<String> response = post("/v1/auth/register", "{\"email\":\"" + newEmail() + "\"}");
 
         assertProblem(response, 400, "VALIDATION_FAILED");
-        assertThat(JsonPath.<List<String>>read(response.body(), "$.errors[?(@.field=='displayName')].code"))
-                .containsExactly("DISPLAY_NAME_INVALID");
+        assertThat(JsonPath.<List<String>>read(response.body(), "$.errors[?(@.field=='username')].code"))
+                .containsExactly("REQUIRED");
         assertThat(JsonPath.<List<String>>read(response.body(), "$.errors[?(@.field=='password')].code"))
                 .containsExactly("REQUIRED");
     }
@@ -353,8 +353,8 @@ class AuthFlowIT {
 
     @Test
     void databaseConstraintsRejectWhatTheCodeShouldNeverWrite() {
-        String insert = "insert into app_user (id, email, password_hash, google_sub, display_name, role, balance_minor,"
-                + " created_at, updated_at, version, account_number) values (?, ?, ?, ?, 'A', ?, ?, now(), now(), 0,"
+        String insert = "insert into app_user (id, email, password_hash, google_sub, role, balance_minor,"
+                + " created_at, updated_at, version, account_number) values (?, ?, ?, ?, ?, ?, now(), now(), 0,"
                 + " (1000000000 + floor(random() * 9000000000))::bigint::text)";
         // upper case, not an address, no credential at all, unknown role, negative balance
         Object[][] bad = {
@@ -398,7 +398,7 @@ class AuthFlowIT {
 
     private HttpResponse<String> register(String email, String password, String name) {
         return post("/v1/auth/register", "{\"email\":\"" + email + "\",\"password\":\"" + password
-                + "\",\"displayName\":\"" + name + "\",\"username\":\"" + newUsername() + "\"}");
+                + "\",\"username\":\"" + newUsername() + "\"}");
     }
 
     private HttpResponse<String> post(String path, String json) {

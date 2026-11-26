@@ -48,7 +48,7 @@ export function fakeServer() {
   return server;
 }
 
-export const reviewer = { id: 'r-1', displayName: 'Reviewer', email: 'reviewer@example.com', role: 'REVIEWER' as const };
+export const reviewer = { id: 'r-1', email: 'reviewer@example.com', role: 'REVIEWER' as const };
 
 export function session(token = 'access-1') {
   return { tokenType: 'Bearer', accessToken: token, accessTokenExpiresIn: 900, user: reviewer };

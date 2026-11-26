@@ -3,7 +3,6 @@ package com.scamintervention.platform.features.auth.dto;
 import jakarta.validation.constraints.NotNull;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.scamintervention.platform.features.auth.dto.AuthConstraints.DisplayName;
 import com.scamintervention.platform.features.auth.dto.AuthConstraints.Email;
 import com.scamintervention.platform.features.auth.dto.AuthConstraints.StrongPassword;
 import com.scamintervention.platform.features.auth.dto.AuthConstraints.Username;
@@ -16,7 +15,6 @@ import com.scamintervention.platform.features.auth.dto.AuthConstraints.Username;
 public record RegisterRequest(
         @NotNull @Email String email,
         @NotNull @StrongPassword String password,
-        @NotNull @DisplayName String displayName,
         @NotNull @Username String username) {
 
     @Override

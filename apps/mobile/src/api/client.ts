@@ -20,6 +20,8 @@ export interface RequestOptions {
   body?: unknown;
   /** false for public routes (login, register, refresh...). Default true. */
   auth?: boolean;
+  /** 'blob' for binary responses such as avatars. Default JSON. */
+  responseType?: 'json' | 'blob';
 }
 
 export type ApiClient = ReturnType<typeof createApiClient>;
@@ -41,7 +43,7 @@ export function createApiClient({ baseUrl, auth, fetchImpl, timeoutMs = 15000 }:
   };
 
   async function send(method: string, path: string, options: RequestOptions, token: string | null): Promise<Response> {
-    const headers: Record<string, string> = { Accept: 'application/json' };
+    const headers: Record<string, string> = { Accept: options.responseType === 'blob' ? 'image/*' : 'application/json' };
     if (options.body !== undefined) headers['Content-Type'] = 'application/json';
     if (token) headers.Authorization = `Bearer ${token}`;
     const controller = new AbortController();
@@ -82,6 +84,7 @@ export function createApiClient({ baseUrl, auth, fetchImpl, timeoutMs = 15000 }:
     }
     if (!response.ok) throw await toApiError(response);
     if (response.status === 204 || response.status === 202) return undefined as T;
+    if (options.responseType === 'blob') return (await response.blob()) as T;
     const text = await response.text();
     return (text ? JSON.parse(text) : undefined) as T;
   }

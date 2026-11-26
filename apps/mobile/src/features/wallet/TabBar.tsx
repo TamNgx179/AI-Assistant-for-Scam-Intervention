@@ -52,8 +52,8 @@ export function TabBar({ state, navigation }: BottomTabBarProps) {
             onPress={go}
             style={styles.slot}
           >
-            <View style={[styles.pill, focused && { backgroundColor: colors.primarySoft }]}>
-              <tab.Icon size={22} color={focused ? colors.primary : colors.subtle} strokeWidth={focused ? 2.4 : 2} />
+            <View style={styles.iconSlot}>
+              <tab.Icon size={24} color={focused ? colors.primary : colors.subtle} strokeWidth={focused ? 2.2 : 1.8} />
             </View>
             <Text variant="caption" color={focused ? colors.primary : colors.muted} style={focused ? styles.activeLabel : undefined}>
               {tab.label}
@@ -74,7 +74,7 @@ const styles = StyleSheet.create({
     paddingTop: 8,
   },
   slot: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', minHeight: 56, gap: 2 },
-  pill: { width: 52, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  iconSlot: { height: 30, alignItems: 'center', justifyContent: 'center' },
   activeLabel: { fontFamily: 'BeVietnamPro_600SemiBold' },
   scan: {
     width: 60,

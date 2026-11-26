@@ -111,7 +111,7 @@ class PayeeService {
     }
 
     private static PayeeResponse response(PayeeEntity payee, AccountDirectory.Account recipient) {
-        return new PayeeResponse(payee.getId(), recipient.accountNumber(), recipient.username(), recipient.displayName(),
+        return new PayeeResponse(payee.getId(), recipient.accountNumber(), recipient.username(), recipient.avatarUrl(),
                 payee.getNickname(), payee.getCreatedAt());
     }
 

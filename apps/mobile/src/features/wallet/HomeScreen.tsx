@@ -2,7 +2,7 @@ import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import { Copy, Eye, EyeOff, QrCode, ScanLine, Send, ShieldCheck, UsersRound, type LucideIcon } from 'lucide-react-native';
+import { Copy, Eye, EyeOff, QrCode, ScanLine, Send, UsersRound, type LucideIcon } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
@@ -36,7 +36,7 @@ const ACTIONS: Action[] = [
   { label: 'Danh bạ', Icon: UsersRound, bg: colors.tealSoft, fg: colors.teal, onPress: () => router.push('/payees') },
 ];
 
-/** Wallet home, MoMo-like: blue header with the balance, quick actions, then what protects the user. */
+/** Wallet home, MoMo-like: blue header with the balance and account number, then the quick actions. */
 export function HomeScreen() {
   const insets = useSafeAreaInsets();
   const { data: me, isPending, isError, error, refetch, isRefetching } = useMe();
@@ -63,7 +63,7 @@ export function HomeScreen() {
             </Text>
             {me ? (
               <Text variant="heading" color={colors.white} numberOfLines={1}>
-                {me.displayName}
+                {me.username ? `@${me.username}` : me.email}
               </Text>
             ) : (
               <Skeleton width={140} height={20} style={{ marginTop: 4, backgroundColor: 'rgba(255,255,255,0.25)' }} />
@@ -71,7 +71,7 @@ export function HomeScreen() {
           </View>
           {me && (
             <Pressable accessibilityRole="button" accessibilityLabel="Mở hồ sơ" onPress={() => router.push('/profile')} style={styles.avatarButton}>
-              <Avatar name={me.displayName} size={42} />
+              <Avatar name={me.username ?? me.email} uri={me.avatarUrl} size={42} />
             </Pressable>
           )}
         </View>
@@ -128,38 +128,6 @@ export function HomeScreen() {
               </Card>
             </Animated.View>
 
-            <Animated.View entering={enter(2)}>
-              <View style={styles.shieldCard}>
-                <View style={styles.shieldIcon}>
-                  <ShieldCheck size={26} color={colors.white} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text variant="bodyStrong" color={colors.white}>
-                    AI bảo vệ mọi lần chuyển tiền
-                  </Text>
-                  <Text variant="caption" color="rgba(255,255,255,0.9)" style={{ marginTop: 2 }}>
-                    Nếu có dấu hiệu bạn đang bị dụ dỗ hay ép chuyển tiền, lệnh sẽ được giữ lại và trợ lý AI hỏi vài câu trước khi tiền đi.
-                  </Text>
-                </View>
-              </View>
-            </Animated.View>
-
-            <Animated.View entering={enter(3)}>
-              <Text variant="heading" style={{ marginTop: 24, marginBottom: 10 }}>
-                Mẹo an toàn
-              </Text>
-              {[
-                ['Không chia sẻ mã OTP', 'Ngân hàng, công an hay nhân viên Secure Shark không bao giờ hỏi mã OTP của bạn.'],
-                ['Kiểm tra người nhận', 'Xem kỹ tên và username trước khi chuyển. Người lạ hối thúc chuyển gấp là dấu hiệu lừa đảo.'],
-              ].map(([title, text]) => (
-                <Card key={title} raised={1} style={styles.tip}>
-                  <Text variant="bodyStrong">{title}</Text>
-                  <Text variant="label" color={colors.muted} style={{ marginTop: 4 }}>
-                    {text}
-                  </Text>
-                </Card>
-              ))}
-            </Animated.View>
           </>
         )}
         {isPending && !me && <Skeleton height={110} style={{ borderRadius: radius.lg }} />}
@@ -197,15 +165,4 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 18, paddingHorizontal: 8 },
   action: { flex: 1, alignItems: 'center', gap: 8, minHeight: 76 },
   actionIcon: { width: 52, height: 52, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
-  shieldCard: {
-    flexDirection: 'row',
-    gap: 14,
-    alignItems: 'center',
-    marginTop: 16,
-    padding: 16,
-    borderRadius: radius.lg,
-    backgroundColor: colors.primaryDark,
-  },
-  shieldIcon: { width: 48, height: 48, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.16)', alignItems: 'center', justifyContent: 'center' },
-  tip: { marginBottom: 10 },
 });

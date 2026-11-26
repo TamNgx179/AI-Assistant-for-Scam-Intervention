@@ -1,11 +1,12 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { router } from 'expo-router';
-import { AtSign, Lock, Mail, UserRound } from 'lucide-react-native';
+import { Lock, LockKeyhole, Mail } from 'lucide-react-native';
 import { useRef } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import type { z } from 'zod';
 
+import { messageForCode } from '@/api/messages';
 import { fd, startSession } from '@/session/session';
 import { Button } from '@/ui/Button';
 import { Notice } from '@/ui/States';
@@ -17,58 +18,63 @@ import { AuthLayout, Divider, PrimaryAction, WhenKeyboardClosed } from './AuthLa
 import { GoogleButton } from './GoogleButton';
 import { applyServerErrors } from './serverErrors';
 import { useAuthAction } from './useAuthAction';
+import { UsernameField, useUsernameCheck } from './UsernameField';
 import { registerSchema } from './validation';
 
 type Input = z.input<typeof registerSchema>;
 type Output = z.output<typeof registerSchema>;
-const FIELDS = ['displayName', 'email', 'username', 'password'] as const;
+const FIELDS = ['username', 'email', 'password'] as const;
 
 export function RegisterScreen() {
   const { busy, error, setError, run, google } = useAuthAction();
   const refs = {
     email: useRef<TextInput>(null),
-    username: useRef<TextInput>(null),
     password: useRef<TextInput>(null),
+    confirm: useRef<TextInput>(null),
   };
   const {
     control,
     handleSubmit,
     setError: setFieldError,
     formState,
+    watch,
   } = useForm<Input, unknown, Output>({
     resolver: zodResolver(registerSchema),
-    defaultValues: { displayName: '', email: '', username: '', password: '' },
+    defaultValues: { username: '', email: '', password: '', confirm: '' },
   });
+  const check = useUsernameCheck(watch('username'));
 
-  const submit = handleSubmit((values) =>
-    run('form', async () => {
+  const submit = handleSubmit((values) => {
+    if (check === 'taken') {
+      setFieldError('username', { message: messageForCode('USERNAME_TAKEN') });
+      return;
+    }
+    return run('form', async () => {
       try {
-        await startSession(await fd.register({ ...values, email: values.email.toLowerCase() }));
+        await startSession(
+          await fd.register({ username: values.username, email: values.email.toLowerCase(), password: values.password }),
+        );
       } catch (cause) {
         setError(applyServerErrors(cause, setFieldError, FIELDS));
       }
-    }),
-  );
+    });
+  });
 
   return (
     <AuthLayout title="Tạo tài khoản" subtitle="Mở ví Secure Shark trong một phút." back>
       {error && <Notice tone="danger" message={error} />}
       <Controller
         control={control}
-        name="displayName"
+        name="username"
         render={({ field }) => (
-          <TextField
-            label="Tên hiển thị"
-            icon={UserRound}
-            placeholder="Nguyễn Văn A"
-            autoComplete="name"
-            textContentType="name"
+          <UsernameField
+            check={check}
             returnKeyType="next"
             onSubmitEditing={() => refs.email.current?.focus()}
             value={field.value}
             onChangeText={field.onChange}
             onBlur={field.onBlur}
-            error={formState.errors.displayName?.message}
+            error={formState.errors.username?.message}
           />
         )}
       />
@@ -86,32 +92,11 @@ export function RegisterScreen() {
             autoComplete="email"
             textContentType="emailAddress"
             returnKeyType="next"
-            onSubmitEditing={() => refs.username.current?.focus()}
-            value={field.value}
-            onChangeText={field.onChange}
-            onBlur={field.onBlur}
-            error={formState.errors.email?.message}
-          />
-        )}
-      />
-      <Controller
-        control={control}
-        name="username"
-        render={({ field }) => (
-          <TextField
-            ref={refs.username}
-            label="Username"
-            icon={AtSign}
-            placeholder="vd: minh.tam"
-            autoCapitalize="none"
-            autoComplete="username-new"
-            returnKeyType="next"
-            hint="Người khác tìm và chuyển tiền cho bạn bằng tên này. Không đổi được."
             onSubmitEditing={() => refs.password.current?.focus()}
             value={field.value}
             onChangeText={field.onChange}
             onBlur={field.onBlur}
-            error={formState.errors.username?.message}
+            error={formState.errors.email?.message}
           />
         )}
       />
@@ -127,8 +112,8 @@ export function RegisterScreen() {
             placeholder="Ít nhất 8 ký tự, có chữ và số"
             autoComplete="new-password"
             textContentType="newPassword"
-            returnKeyType="go"
-            onSubmitEditing={submit}
+            returnKeyType="next"
+            onSubmitEditing={() => refs.confirm.current?.focus()}
             value={field.value}
             onChangeText={field.onChange}
             onBlur={field.onBlur}
@@ -136,10 +121,41 @@ export function RegisterScreen() {
           />
         )}
       />
+      <Controller
+        control={control}
+        name="confirm"
+        render={({ field }) => (
+          <TextField
+            ref={refs.confirm}
+            label="Nhập lại mật khẩu"
+            icon={LockKeyhole}
+            password
+            placeholder="Nhập lại mật khẩu ở trên"
+            autoComplete="new-password"
+            textContentType="newPassword"
+            returnKeyType="go"
+            onSubmitEditing={submit}
+            value={field.value}
+            onChangeText={field.onChange}
+            onBlur={field.onBlur}
+            error={formState.errors.confirm?.message}
+          />
+        )}
+      />
       <PrimaryAction>
         <Button title="Tạo tài khoản" onPress={submit} loading={busy === 'form'} disabled={busy === 'google'} style={{ marginTop: 4 }} />
       </PrimaryAction>
       <WhenKeyboardClosed>
+        <View style={styles.policyRow}>
+          <Text variant="caption" color={colors.muted} center>
+            Khi tạo tài khoản, bạn đồng ý với{' '}
+          </Text>
+          <Pressable accessibilityRole="link" onPress={() => router.push('/policy')} hitSlop={8}>
+            <Text variant="caption" color={colors.primary} style={styles.policyLink}>
+              Chính sách & điều khoản
+            </Text>
+          </Pressable>
+        </View>
         <Divider label="Hoặc tiếp tục với" />
         <GoogleButton onPress={google} loading={busy === 'google'} disabled={busy === 'form'} />
         <View style={styles.switchRow}>
@@ -162,6 +178,8 @@ export function RegisterScreen() {
 }
 
 const styles = StyleSheet.create({
+  policyRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', marginTop: 12 },
+  policyLink: { fontFamily: 'BeVietnamPro_600SemiBold', textDecorationLine: 'underline' },
   switchRow: {
     flexDirection: 'row',
     justifyContent: 'center',

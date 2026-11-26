@@ -1,6 +1,8 @@
 package com.scamintervention.platform.features.auth;
 
+import java.time.Instant;
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -26,7 +28,13 @@ public class AccountDirectory {
     }
 
     /** What another user may see of an account: no email, balance or role. */
-    public record Account(UUID id, String accountNumber, String username, String displayName) {
+    public record Account(UUID id, String accountNumber, String username, Instant avatarUpdatedAt) {
+
+        /** Where to load the avatar from, or null when there is none. */
+        public String avatarUrl() {
+            return AvatarUrls.of(accountNumber, avatarUpdatedAt);
+        }
+
         @Override
         public String toString() {
             return "Account[id=" + id + "]";
@@ -76,6 +84,28 @@ public class AccountDirectory {
         return found(users.findByUsername(username.get()));
     }
 
+    /**
+     * Recipient search while typing. At least 2 characters after removing spaces and a leading
+     * {@code @}; digits match the start of an account number, anything else a part of a username.
+     */
+    @Transactional(readOnly = true)
+    public List<Account> search(String query, UUID callerId) {
+        if (query == null) {
+            return List.of();
+        }
+        String q = query.strip().toLowerCase(java.util.Locale.ROOT);
+        if (q.startsWith("@")) {
+            q = q.substring(1).strip();
+        }
+        if (q.length() < 2 || q.length() > 30) {
+            return List.of();
+        }
+        List<UserEntity> found = q.chars().allMatch(Character::isDigit)
+                ? (q.length() <= 10 ? users.searchByAccountPrefix(q, callerId) : List.of())
+                : users.searchByUsername(q, callerId);
+        return found.stream().map(AccountDirectory::view).toList();
+    }
+
     @Transactional(readOnly = true)
     public Map<UUID, Account> findAll(Collection<UUID> ids) {
         return users.findAllById(ids).stream().map(AccountDirectory::view)
@@ -87,6 +117,6 @@ public class AccountDirectory {
     }
 
     static Account view(UserEntity user) {
-        return new Account(user.getId(), user.getAccountNumber(), user.getUsername(), user.getDisplayName());
+        return new Account(user.getId(), user.getAccountNumber(), user.getUsername(), user.getAvatarUpdatedAt());
     }
 }

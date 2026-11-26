@@ -52,7 +52,7 @@ class GoogleSignInIT {
         assertThat(first.statusCode()).as(first.body()).isEqualTo(201);
         String userId = JsonPath.read(first.body(), "$.user.id");
         assertThat(JsonPath.<String>read(first.body(), "$.user.email")).isEqualTo(email);
-        assertThat(JsonPath.<String>read(first.body(), "$.user.displayName")).isEqualTo("Trần Thị B");
+        assertThat(first.body()).doesNotContain("displayName").doesNotContain("Trần Thị B");
         assertThat(JsonPath.<Boolean>read(first.body(), "$.user.emailVerified")).isTrue();
         assertThat(JsonPath.<String>read(first.body(), "$.user.role")).isEqualTo("USER");
         assertThat(jdbc.queryForObject("select password_hash from app_user where email = ?", String.class, email)).isNull();
@@ -80,13 +80,13 @@ class GoogleSignInIT {
     }
 
     @Test
-    void aGoogleNameThatIsNotAValidDisplayNameFallsBackToTheEmail() {
+    void aNewGoogleAccountStillHasToChooseAUsername() {
         String email = AuthFlowIT.newEmail();
 
         HttpResponse<String> response = signIn(newSub(), email, "  ");
 
         assertThat(response.statusCode()).isEqualTo(201);
-        assertThat(JsonPath.<String>read(response.body(), "$.user.displayName")).isEqualTo(email.substring(0, email.indexOf('@')));
+        assertThat(JsonPath.<String>read(response.body(), "$.user.username")).isNull();
     }
 
     @Test
@@ -269,7 +269,7 @@ class GoogleSignInIT {
 
     private HttpResponse<String> register(String email) {
         HttpResponse<String> response = Http.send(Http.postJson(port, "/v1/auth/register",
-                "{\"email\":\"" + email + "\",\"password\":\"" + PASSWORD + "\",\"displayName\":\"A\",\"username\":\""
+                "{\"email\":\"" + email + "\",\"password\":\"" + PASSWORD + "\",\"username\":\""
                         + AuthFlowIT.newUsername() + "\"}"));
         assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
         return response;

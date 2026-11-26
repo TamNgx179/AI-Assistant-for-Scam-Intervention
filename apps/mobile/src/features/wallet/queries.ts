@@ -36,13 +36,33 @@ export function useRemovePayee() {
   });
 }
 
-export function useUpdateName() {
+/** Keeps the cached profile and the session store in step after a profile change. */
+function useSaveMe() {
   const client = useQueryClient();
+  return (me: Me) => {
+    client.setQueryData(['me'], me);
+    useSession.getState().set({ me });
+  };
+}
+
+export function useSetUsername() {
+  const save = useSaveMe();
+  return useMutation({ mutationFn: (username: string) => fd.setUsername(username), onSuccess: save });
+}
+
+export function useSetAvatar() {
+  const save = useSaveMe();
+  return useMutation({ mutationFn: (imageBase64: string) => fd.setAvatar(imageBase64), onSuccess: save });
+}
+
+export function useRemoveAvatar() {
+  const client = useQueryClient();
+  const save = useSaveMe();
   return useMutation({
-    mutationFn: (displayName: string) => fd.updateProfile(displayName),
-    onSuccess: (me: Me) => {
-      client.setQueryData(['me'], me);
-      useSession.getState().set({ me });
+    mutationFn: () => fd.removeAvatar(),
+    onSuccess: () => {
+      const me = client.getQueryData<Me>(['me']);
+      if (me) save({ ...me, avatarUrl: null });
     },
   });
 }

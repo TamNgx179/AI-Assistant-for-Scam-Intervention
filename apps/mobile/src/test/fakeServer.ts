@@ -57,9 +57,10 @@ export const me = (overrides: Partial<Record<string, unknown>> = {}) => ({
   id: 'u-1',
   email: 'minh@example.com',
   emailVerified: true,
-  displayName: 'Nguyễn Minh',
   username: 'minh',
   usernameRequired: false,
+  usernameChangeAvailableAt: null,
+  avatarUrl: null,
   accountNumber: '1234567890',
   qrPayload: 'frauddetection://pay?account=1234567890',
   balanceMinor: 50_000_000,
@@ -74,5 +75,5 @@ export const tokens = (n: number, role: 'USER' | 'REVIEWER' = 'USER') => ({
   accessTokenExpiresIn: 900,
   refreshToken: `refresh-${n}`,
   refreshTokenExpiresAt: '2026-12-24T00:00:00Z',
-  user: { id: 'u-1', displayName: 'Nguyễn Minh', email: 'minh@example.com', emailVerified: true, username: 'minh', accountNumber: '1234567890', role },
+  user: { id: 'u-1', email: 'minh@example.com', emailVerified: true, username: 'minh', accountNumber: '1234567890', role },
 });

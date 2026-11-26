@@ -4,10 +4,10 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * A saved recipient with the recipient's current username and display name. There is no
+ * A saved recipient with the recipient's current username and avatar. There is no
  * "familiar" flag: saving someone does not make them familiar.
  */
-public record PayeeResponse(UUID id, String accountNumber, String username, String displayName, String nickname,
+public record PayeeResponse(UUID id, String accountNumber, String username, String avatarUrl, String nickname,
         Instant createdAt) {
 
     @Override

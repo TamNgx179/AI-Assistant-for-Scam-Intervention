@@ -204,8 +204,8 @@ class NotificationWorkerIT {
     private UUID newUser() {
         UUID id = UUID.randomUUID();
         String account = Long.toString(ThreadLocalRandom.current().nextLong(1_000_000_000L, 9_999_999_999L));
-        jdbc.update("insert into app_user (id, email, password_hash, display_name, role, balance_minor, created_at, updated_at,"
-                + " version, account_number) values (?, ?, 'x', 'Worker', 'USER', 0, now(), now(), 0, ?)",
+        jdbc.update("insert into app_user (id, email, password_hash, role, balance_minor, created_at, updated_at,"
+                + " version, account_number) values (?, ?, 'x', 'USER', 0, now(), now(), 0, ?)",
                 id, "w" + id.toString().substring(0, 8) + "@example.com", account);
         return id;
     }

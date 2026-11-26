@@ -11,12 +11,15 @@ import com.scamintervention.platform.common.security.JwtService;
 import com.scamintervention.platform.common.security.Role;
 import com.scamintervention.platform.common.web.ApiException;
 import com.scamintervention.platform.config.AppProperties;
+import com.scamintervention.platform.features.auth.dto.ChangePasswordRequest;
 import com.scamintervention.platform.features.auth.dto.LoginRequest;
 import com.scamintervention.platform.features.auth.dto.PasswordResetRequest;
 import com.scamintervention.platform.features.auth.dto.RegisterRequest;
 import com.scamintervention.platform.features.auth.dto.TokenResponse;
 import com.scamintervention.platform.features.auth.schema.UserEntity;
 import com.scamintervention.platform.features.auth.schema.UserRepository;
+import com.scamintervention.platform.features.notification.NotificationPublisher;
+import com.scamintervention.platform.features.notification.NotificationType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Profile;
@@ -45,13 +48,16 @@ public class AuthService {
     private final RedisRateLimiter rateLimiter;
     private final LoginLockout lockout;
     private final TransactionTemplate transaction;
+    private final Reservations reservations;
+    private final NotificationPublisher notifications;
     private final AppProperties.Auth config;
     /** Hash checked when there is no password to compare, so every path spends one BCrypt comparison. */
     private final String dummyHash;
 
     AuthService(UserRepository users, RefreshTokenService refreshTokens, PasswordResetService passwordReset,
             JwtService jwt, PasswordEncoder passwords, RedisRateLimiter rateLimiter, LoginLockout lockout,
-            TransactionTemplate transaction, AppProperties properties) {
+            TransactionTemplate transaction, Reservations reservations, NotificationPublisher notifications,
+            AppProperties properties) {
         this.users = users;
         this.refreshTokens = refreshTokens;
         this.passwordReset = passwordReset;
@@ -60,6 +66,8 @@ public class AuthService {
         this.rateLimiter = rateLimiter;
         this.lockout = lockout;
         this.transaction = transaction;
+        this.reservations = reservations;
+        this.notifications = notifications;
         this.config = properties.auth();
         this.dummyHash = passwords.encode("timing-equaliser-" + UUID.randomUUID());
     }
@@ -68,19 +76,18 @@ public class AuthService {
         limit("register-ip", clientIp, config.rateLimit().registerPerIp());
         // The DTO validators already accepted these values; normalising again cannot fail.
         String email = EmailAddresses.normalize(request.email()).orElseThrow();
-        String displayName = DisplayNames.normalize(request.displayName()).orElseThrow();
         String username = Usernames.normalize(request.username()).orElseThrow();
         if (users.existsByEmail(email)) {
             throw emailTaken();
         }
-        if (users.existsByUsername(username)) {
+        if (users.existsByUsername(username) || reservations.heldForOthers(username, null, Instant.now())) {
             throw usernameTaken();
         }
         String hash = passwords.encode(request.password());
         try {
             return transaction.execute(status -> {
                 UserEntity user = users.saveAndFlush(UserEntity.withPassword(email, username, newAccountNumber(), hash,
-                        displayName, Role.USER, config.initialBalanceMinor(), Instant.now()));
+                        Role.USER, config.initialBalanceMinor(), Instant.now()));
                 return issueTokens(user);
             });
         } catch (DataIntegrityViolationException concurrentDuplicate) {
@@ -197,9 +204,59 @@ public class AuthService {
         refreshTokens.revokeFamilyOf(refreshToken, userId);
     }
 
-    /** A fresh random account number not used by anyone yet (the unique index is the final guard). */
+    /**
+     * Changes the password of an account that has one. Every session ends (other phones are signed
+     * out) and this phone gets a new one. Attempts are limited per account, so a stolen unlocked
+     * phone cannot be used to guess the current password.
+     */
+    public TokenResponse changePassword(UUID userId, ChangePasswordRequest request) {
+        UserEntity user = ProfileService.load(users, userId);
+        if (user.getPasswordHash() == null) {
+            throw new ApiException(HttpStatus.CONFLICT, "PASSWORD_NOT_SET",
+                    "This account signs in with Google and has no password to change.");
+        }
+        sensitiveLimit("password-change-user", userId);
+        boolean comparable = request.currentPassword().getBytes(StandardCharsets.UTF_8).length <= PasswordPolicy.MAX_BYTES;
+        if (!comparable || !passwords.matches(request.currentPassword(), user.getPasswordHash())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "CURRENT_PASSWORD_INVALID", "The current password is incorrect.");
+        }
+        if (passwords.matches(request.newPassword(), user.getPasswordHash())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "PASSWORD_UNCHANGED",
+                    "Choose a new password that is different from the current one.");
+        }
+        String hash = passwords.encode(request.newPassword());
+        return transaction.execute(status -> {
+            UserEntity fresh = ProfileService.load(users, userId);
+            fresh.changePassword(hash, Instant.now());
+            users.saveAndFlush(fresh);
+            int revoked = refreshTokens.revokeAllForUser(userId, "PASSWORD_CHANGED");
+            log.info("password_changed user={} sessionsRevoked={}", userId, revoked);
+            notifications.publish(userId, NotificationType.SECURITY_PASSWORD_CHANGED);
+            return issueTokens(fresh);
+        });
+    }
+
+    /** Limits checks of a secret (current password, deletion confirmation) per account. */
+    void sensitiveLimit(String bucket, UUID userId) {
+        rateLimiter.hit(bucket, userId.toString(), config.rateLimit().accountSecurityPerUser(),
+                config.rateLimit().accountSecurityWindow()).ifPresent(wait -> {
+                    log.info("rate_limited bucket={}", bucket);
+                    throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMITED",
+                            "Too many attempts. Try again later.", wait);
+                });
+    }
+
+    /**
+     * A fresh random account number not used by anyone yet and never used by a deleted account (the
+     * unique index is the final guard against a live clash).
+     */
     String newAccountNumber() {
-        return AccountNumbers.generate(users::existsByAccountNumber);
+        return AccountNumbers.generate(this::accountNumberUnavailable);
+    }
+
+    /** In use now, or retired because its account was deleted. */
+    boolean accountNumberUnavailable(String accountNumber) {
+        return users.existsByAccountNumber(accountNumber) || reservations.isRetired(accountNumber);
     }
 
     /** A new session (token family) for {@code user}; call inside a transaction. */
@@ -218,7 +275,7 @@ public class AuthService {
     private TokenResponse tokens(UserEntity user, RefreshTokenService.Issued refresh) {
         JwtService.IssuedAccessToken access = jwt.issue(user.getId(), user.getRole());
         return new TokenResponse("Bearer", access.value(), access.expiresInSeconds(), refresh.value(),
-                refresh.expiresAt(), new TokenResponse.UserSummary(user.getId(), user.getDisplayName(),
+                refresh.expiresAt(), new TokenResponse.UserSummary(user.getId(),
                         user.getEmail(), user.getEmailVerifiedAt() != null, user.getUsername(), user.getAccountNumber(),
                         user.getRole().name()));
     }

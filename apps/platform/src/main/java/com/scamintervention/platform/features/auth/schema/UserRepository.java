@@ -3,7 +3,11 @@ package com.scamintervention.platform.features.auth.schema;
 import java.util.Optional;
 import java.util.UUID;
 
+import java.util.List;
+
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface UserRepository extends JpaRepository<UserEntity, UUID> {
 
@@ -22,4 +26,23 @@ public interface UserRepository extends JpaRepository<UserEntity, UUID> {
     Optional<UserEntity> findByAccountNumber(String accountNumber);
 
     boolean existsByAccountNumber(String accountNumber);
+
+    /**
+     * Wallet users whose username contains {@code q} (plain substring: no LIKE wildcards), exact
+     * match first, then names starting with {@code q}, then alphabetical. At most 10.
+     */
+    @Query(value = """
+            select * from app_user
+            where role = 'USER' and username is not null and id <> :me and strpos(username, :q) > 0
+            order by (username = :q) desc, (strpos(username, :q) = 1) desc, username
+            limit 10""", nativeQuery = true)
+    List<UserEntity> searchByUsername(@Param("q") String q, @Param("me") UUID me);
+
+    /** Wallet users whose account number starts with {@code digits}. At most 10. */
+    @Query(value = """
+            select * from app_user
+            where role = 'USER' and id <> :me and starts_with(account_number, :digits)
+            order by account_number
+            limit 10""", nativeQuery = true)
+    List<UserEntity> searchByAccountPrefix(@Param("digits") String digits, @Param("me") UUID me);
 }

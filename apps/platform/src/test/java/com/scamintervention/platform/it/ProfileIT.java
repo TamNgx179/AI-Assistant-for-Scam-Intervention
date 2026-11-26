@@ -28,9 +28,9 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * P5 over real HTTP on PostgreSQL: username at sign-up and once for Google accounts, unique
- * account numbers, /v1/me read and rename (nothing else changes), recipient lookup by username,
- * account number and QR payload.
+ * P5 over real HTTP on PostgreSQL: username at sign-up or chosen later by Google accounts, unique
+ * account numbers, /v1/me read (no display name since P9), recipient lookup by username,
+ * account number and QR payload. P9 profile controls are in ProfileControlsIT.
  */
 @ApiIntegrationTest
 class ProfileIT {
@@ -98,7 +98,7 @@ class ProfileIT {
     void signUpWithoutOrWithABadUsernameCreatesNothing() {
         String email = AuthFlowIT.newEmail();
         HttpResponse<String> missing = Http.send(Http.postJson(port, "/v1/auth/register",
-                "{\"email\":\"" + email + "\",\"password\":\"" + PASSWORD + "\",\"displayName\":\"A\"}"));
+                "{\"email\":\"" + email + "\",\"password\":\"" + PASSWORD + "\"}"));
         assertProblem(missing, 400, "VALIDATION_FAILED");
         assertThat(JsonPath.<List<String>>read(missing.body(), "$.errors[?(@.field=='username')].code")).containsExactly("REQUIRED");
 
@@ -144,9 +144,9 @@ class ProfileIT {
     // ---- AC-2 / P5 EC-3 ----
 
     @Test
-    void aGoogleAccountChoosesItsUsernameExactlyOnce() {
+    void aGoogleAccountChoosesItsUsernameThenChangesItAtMostOncePer30Days() {
         UserEntity google = users.save(UserEntity.withGoogle(AuthFlowIT.newEmail(), "sub-" + AuthFlowIT.newUsername(),
-                AuthFlowIT.newAccountNumber(), "Google User", 0, Instant.now()));
+                AuthFlowIT.newAccountNumber(), 0, Instant.now()));
         String access = jwt.issue(google.getId(), Role.USER).value();
         assertThat(JsonPath.<Boolean>read(get("/v1/me", access).body(), "$.usernameRequired")).isTrue();
         String username = AuthFlowIT.newUsername();
@@ -156,10 +156,13 @@ class ProfileIT {
         assertThat(chosen.statusCode()).as(chosen.body()).isEqualTo(200);
         assertThat(JsonPath.<String>read(chosen.body(), "$.username")).isEqualTo(username);
         assertThat(JsonPath.<Boolean>read(chosen.body(), "$.usernameRequired")).isFalse();
+        // The first choice is not a change: one change is allowed, the next within 30 days is not.
+        String changed = AuthFlowIT.newUsername();
+        assertThat(put("/v1/me/username", access, "{\"username\":\"" + changed + "\"}").statusCode()).isEqualTo(200);
         assertProblem(put("/v1/me/username", access, "{\"username\":\"" + AuthFlowIT.newUsername() + "\"}"),
-                409, "USERNAME_ALREADY_SET");
+                409, "USERNAME_CHANGE_TOO_SOON");
         assertThat(jdbc.queryForObject("select username from app_user where id = ?", String.class, google.getId()))
-                .isEqualTo(username);
+                .isEqualTo(changed);
     }
 
     @Test
@@ -167,7 +170,7 @@ class ProfileIT {
         String taken = AuthFlowIT.newUsername();
         register(AuthFlowIT.newEmail(), taken);
         UserEntity google = users.save(UserEntity.withGoogle(AuthFlowIT.newEmail(), "sub-" + AuthFlowIT.newUsername(),
-                AuthFlowIT.newAccountNumber(), "Google User", 0, Instant.now()));
+                AuthFlowIT.newAccountNumber(), 0, Instant.now()));
 
         assertProblem(put("/v1/me/username", jwt.issue(google.getId(), Role.USER).value(), "{\"username\":\"" + taken + "\"}"),
                 409, "USERNAME_TAKEN");
@@ -176,36 +179,23 @@ class ProfileIT {
     // ---- AC-3 / P5 EC-4 ----
 
     @Test
-    void patchMeChangesOnlyTheDisplayName() {
+    void thereIsNoDisplayNameAnyMoreAndPatchMeCannotChangeAnything() {
         HttpResponse<String> registered = register(AuthFlowIT.newEmail(), AuthFlowIT.newUsername());
         String access = JsonPath.read(registered.body(), "$.accessToken");
         String userId = JsonPath.read(registered.body(), "$.user.id");
         Map<String, Object> before = jdbc.queryForMap(
                 "select role, balance_minor, email, username, account_number from app_user where id = ?::uuid", userId);
 
-        HttpResponse<String> patched = patch("/v1/me", access, "{\"displayName\":\"  Tên Mới  \",\"role\":\"REVIEWER\","
-                + "\"balanceMinor\":999999999999,\"balance\":1,\"email\":\"x@example.com\",\"username\":\"hacker\","
+        HttpResponse<String> patched = patch("/v1/me", access, "{\"role\":\"REVIEWER\","
+                + "\"balanceMinor\":999999999999,\"email\":\"x@example.com\",\"username\":\"hacker\","
                 + "\"accountNumber\":\"1111111111\"}");
 
-        assertThat(patched.statusCode()).as(patched.body()).isEqualTo(200);
-        assertThat(JsonPath.<String>read(patched.body(), "$.displayName")).isEqualTo("Tên Mới");
+        assertThat(patched.statusCode()).isEqualTo(405);
         assertThat(jdbc.queryForMap("select role, balance_minor, email, username, account_number from app_user where id = ?::uuid",
                 userId)).isEqualTo(before);
-        assertThat(jdbc.queryForObject("select display_name from app_user where id = ?::uuid", String.class, userId))
-                .isEqualTo("Tên Mới");
-    }
-
-    @Test
-    void aBadOrMissingDisplayNameIsRejected() {
-        String access = newUserToken();
-        HttpResponse<String> blank = patch("/v1/me", access, "{\"displayName\":\"   \"}");
-        assertProblem(blank, 400, "VALIDATION_FAILED");
-        assertThat(JsonPath.<List<String>>read(blank.body(), "$.errors[?(@.field=='displayName')].code"))
-                .containsExactly("DISPLAY_NAME_INVALID");
-        assertProblem(patch("/v1/me", access, "{\"displayName\":\"" + "a".repeat(81) + "\"}"), 400, "VALIDATION_FAILED");
-        HttpResponse<String> missing = patch("/v1/me", access, "{}");
-        assertThat(JsonPath.<List<String>>read(missing.body(), "$.errors[?(@.field=='displayName')].code"))
-                .containsExactly("REQUIRED");
+        assertThat(get("/v1/me", access).body()).doesNotContain("displayName");
+        assertThat(jdbc.queryForObject("select count(*) from information_schema.columns"
+                + " where table_name = 'app_user' and column_name = 'display_name'", Integer.class)).isZero();
     }
 
     @Test
@@ -228,7 +218,7 @@ class ProfileIT {
             assertThat(found.statusCode()).as(q).isEqualTo(200);
             assertThat(JsonPath.<String>read(found.body(), "$.accountNumber")).isEqualTo(accountNumber);
             assertThat(JsonPath.<String>read(found.body(), "$.username")).isEqualTo(username);
-            assertThat(JsonPath.<String>read(found.body(), "$.displayName")).isEqualTo("Người Nhận");
+            assertThat(JsonPath.<String>read(found.body(), "$.avatarUrl")).isNull();
             assertThat(JsonPath.<Boolean>read(found.body(), "$.self")).isFalse();
             assertThat(found.body()).doesNotContain("@example.com").doesNotContain("balance").doesNotContain("\"id\"");
         }
@@ -274,7 +264,7 @@ class ProfileIT {
 
     private HttpResponse<String> register(String email, String username) {
         return Http.send(Http.postJson(port, "/v1/auth/register", "{\"email\":\"" + email + "\",\"password\":\"" + PASSWORD
-                + "\",\"displayName\":\"Người Nhận\",\"username\":\"" + username + "\"}"));
+                + "\",\"username\":\"" + username + "\"}"));
     }
 
     private HttpResponse<String> get(String path, String access) {
