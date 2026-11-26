@@ -88,8 +88,8 @@ App là ví nội bộ: mỗi người có một **số tài khoản** 10 chữ 
 
 | Route | Quyền | Body / tham số | Kết quả |
 | --- | --- | --- | --- |
-| `GET /v1/me` | USER, REVIEWER | — | hồ sơ, `accountNumber`, `qrPayload`, số dư |
-| `PUT /v1/me/username` | USER, REVIEWER | `username` | 200; đổi lần nữa trong 30 ngày → 409 `USERNAME_CHANGE_TOO_SOON`; `usernameChangeAvailableAt` trong `/v1/me` |
+| `GET /v1/me` | USER, REVIEWER, ADMIN | — | hồ sơ, `accountNumber`, `qrPayload`, số dư |
+| `PUT /v1/me/username` | USER, REVIEWER, ADMIN | `username` | 200; đổi lần nữa trong 30 ngày → 409 `USERNAME_CHANGE_TOO_SOON`; `usernameChangeAvailableAt` trong `/v1/me` |
 | `PUT /v1/me/avatar` | USER, REVIEWER | `imageBase64` (JPEG / PNG ≤ 1 MB, cạnh ≤ 4096) | 200; server cắt vuông 256 px, ghi lại JPEG (bỏ EXIF) |
 | `DELETE /v1/me/avatar` | USER, REVIEWER | — | 204 |
 | `GET /v1/accounts/{accountNumber}/avatar` | đã đăng nhập | `If-None-Match` tuỳ chọn | `image/jpeg` + `ETag` / 304 / 404 |
@@ -111,6 +111,29 @@ api đẩy yêu cầu thông báo lên exchange `transfer.events` (routing `noti
 
 Worker mặc định `PUSH_PROVIDER=log` (chỉ ghi log). Gửi thật thì đặt `PUSH_PROVIDER=fcm`, `FIREBASE_PROJECT_ID`, `FIREBASE_SERVICE_ACCOUNT_FILE` (đường dẫn file service account, để ngoài repo, không commit). Chi tiết ở `docs/mobile-setup.md` mục 3.5.
 
+## Feature flag (API)
+
+Quản trị viên tạm tắt tính năng mobile từ web console, không cần build lại app. Server tự chặn tính năng bị tắt (403 `FEATURE_DISABLED`, kèm `feature`); app ẩn hoặc khoá phần đó. Mỗi process đọc lại flag sau tối đa 5 giây.
+
+| Route | Quyền | Body / tham số | Kết quả |
+| --- | --- | --- | --- |
+| `GET /v1/features` | công khai | — | `{features: {REGISTRATION: true, …}}`, `Cache-Control: no-store` |
+| `GET /v1/admin/feature-flags` | REVIEWER, ADMIN | — | mỗi flag: `key`, `title`, `description`, `enabled`, `version`, `updatedAt`, `updatedBy` |
+| `GET /v1/admin/feature-flags/changes?limit=` | REVIEWER, ADMIN | `limit` 1–100 (mặc định 50) | lịch sử, mới nhất trước: `key`, `enabled`, `reason`, `actorEmail`, `changedAt` |
+| `PUT /v1/admin/feature-flags/{key}` | ADMIN | `enabled`, `expectedVersion`, `reason` (3–200 ký tự) | 200 flag mới; version lệch → 409 `FLAG_VERSION_CONFLICT`; khoá lạ → 404; lý do sai → 400 (30 lần / phút) |
+
+| Flag | Khi tắt |
+| --- | --- |
+| `REGISTRATION` | Không đăng ký mới được (cả Google lần đầu); tài khoản đã có vẫn đăng nhập |
+| `GOOGLE_SIGN_IN` | Không đăng nhập Google; app ẩn nút Google |
+| `RECIPIENT_SEARCH` | Không gợi ý khi gõ; vẫn tra chính xác username / số tài khoản |
+| `QR_SCAN` | App không mở camera quét QR (chỉ phía app) |
+| `AVATAR_UPLOAD` | Không tải ảnh mới; xoá ảnh vẫn được |
+| `USERNAME_CHANGE` | Không đổi username; chọn lần đầu vẫn được |
+| `PUSH_NOTIFICATIONS` | Worker bỏ thông báo, không gửi bù |
+
+Đăng nhập, đổi / quên mật khẩu và xoá tài khoản không có flag.
+
 ## Chạy app mobile
 
 App Expo (SDK 57, dev build) ở `apps/mobile`: đăng ký / đăng nhập (email, Google), quên mật khẩu bằng OTP, đặt username, trang chủ ví, lịch sử giao dịch (đang trống), mã QR của tôi, quét QR, tìm người nhận, danh bạ, hồ sơ, thông báo đẩy. Chưa có chuyển tiền (các phần sau).
@@ -128,7 +151,12 @@ Android build trên Windows / macOS / Linux; iOS build trên Mac (`npx expo run:
 
 ## Chạy web review
 
-Web cho tài khoản REVIEWER ở `apps/review-web` (Vite + React + TypeScript): đăng nhập reviewer, khung trang, trang "Lệnh chuyển" với bộ lọc (dữ liệu có khi phần chuyển tiền xong). Tài khoản USER bị chặn.
+Web console cho tài khoản REVIEWER và ADMIN ở `apps/review-web` (Vite + React + TypeScript):
+- đăng nhập, khung trang;
+- trang "Lệnh chuyển" với bộ lọc (dữ liệu có khi phần chuyển tiền xong);
+- trang "Feature flags": ADMIN bật / tắt có xác nhận và lý do, REVIEWER xem chỉ đọc.
+
+Tài khoản USER bị chặn.
 
 ```
 cd apps/review-web
@@ -138,7 +166,7 @@ npm test
 npm run build             # dist/ để Caddy phục vụ tĩnh
 ```
 
-Phiên web: `POST /v1/auth/web/login | /refresh | /logout` (cần header `X-Fraud-Review: 1`). Refresh token nằm trong cookie `fd_review_rt` (HttpOnly, SameSite=Strict, Path `/v1/auth/web`, Secure theo `WEB_COOKIE_SECURE`, mặc định bật); access token chỉ giữ trong bộ nhớ, tải lại trang thì web tự refresh bằng cookie. Web và API phải cùng origin (Vite proxy khi dev, Caddy khi deploy). Tài khoản reviewer tạo bằng `REVIEWER_EMAIL` / `REVIEWER_PASSWORD`.
+Phiên web: `POST /v1/auth/web/login | /refresh | /logout` (cần header `X-Fraud-Review: 1`). Refresh token nằm trong cookie `fd_review_rt` (HttpOnly, SameSite=Strict, Path `/v1/auth/web`, Secure theo `WEB_COOKIE_SECURE`, mặc định bật); access token chỉ giữ trong bộ nhớ, tải lại trang thì web tự refresh bằng cookie. Web và API phải cùng origin (Vite proxy khi dev, Caddy khi deploy). Tài khoản reviewer tạo bằng `REVIEWER_EMAIL` / `REVIEWER_PASSWORD`, tài khoản quản trị bằng `ADMIN_EMAIL` / `ADMIN_PASSWORD` (hai email phải khác nhau; API tạo hoặc đặt lại khi khởi động).
 
 ## Chạy stub AI
 

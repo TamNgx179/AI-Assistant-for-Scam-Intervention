@@ -67,7 +67,8 @@ describe('login', () => {
 
     expect(await screen.findByText('Email không hợp lệ.')).toBeTruthy();
     expect(screen.getByText('Nhập mật khẩu.')).toBeTruthy();
-    expect(server.requests).toHaveLength(0);
+    // Only the public feature-flag read (P10); no login attempt.
+    expect(server.requests.filter((call) => call.path !== '/v1/features')).toHaveLength(0);
   });
 
   // EC-11

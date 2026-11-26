@@ -38,7 +38,7 @@ public class JwtService {
     public static final String ISSUER = "scam-intervention-platform";
     public static final String ROLE_CLAIM = "role";
 
-    private static final Set<String> ROLES = Set.of(Role.USER.name(), Role.REVIEWER.name());
+    private static final Set<String> ROLES = Set.of(Role.USER.name(), Role.REVIEWER.name(), Role.ADMIN.name());
 
     private final JwtEncoder encoder;
     private final NimbusJwtDecoder decoder;

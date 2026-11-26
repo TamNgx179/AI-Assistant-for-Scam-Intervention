@@ -1,6 +1,6 @@
 /** Shapes of the platform API (apps/platform features auth, payee, notification). */
 
-export type Role = 'USER' | 'REVIEWER';
+export type Role = 'USER' | 'REVIEWER' | 'ADMIN';
 
 export interface UserSummary {
   id: string;
@@ -75,3 +75,15 @@ export interface GoogleChallenge {
 }
 
 export type DevicePlatform = 'ANDROID' | 'IOS';
+
+/** Mobile features an admin can switch off from the review console (GET /v1/features). */
+export type FeatureKey =
+  | 'REGISTRATION'
+  | 'GOOGLE_SIGN_IN'
+  | 'RECIPIENT_SEARCH'
+  | 'QR_SCAN'
+  | 'AVATAR_UPLOAD'
+  | 'USERNAME_CHANGE'
+  | 'PUSH_NOTIFICATIONS';
+
+export type Features = Record<FeatureKey, boolean>;

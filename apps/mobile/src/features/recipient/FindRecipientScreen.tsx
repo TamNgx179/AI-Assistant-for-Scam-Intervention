@@ -8,6 +8,7 @@ import Animated from 'react-native-reanimated';
 import { ApiError } from '@/api/errors';
 import { messageFor } from '@/api/messages';
 import type { Recipient, SearchResult } from '@/api/types';
+import { useFeatures } from '@/features/flags/useFeatures';
 import { fd } from '@/session/session';
 import { Avatar } from '@/ui/Avatar';
 import { Button } from '@/ui/Button';
@@ -23,6 +24,9 @@ import { RecipientCard } from './RecipientCard';
 
 const DEBOUNCE_MS = 300;
 const MIN_CHARS = 2;
+
+/** A whole username or a whole 10-digit account number: what an exact lookup can find. */
+const isComplete = (value: string) => /^\d{10}$/.test(value) || /^[a-z][a-z0-9._]{2,29}$/i.test(value);
 
 /** What the server will search for: no spaces, no leading @. */
 const searchTerm = (value: string) => value.trim().replace(/^@/, '').trim();
@@ -55,7 +59,9 @@ function ResultRow({ result, index, onPress }: { result: SearchResult; index: nu
 
 /**
  * Find who to pay: type a part of a username or the first digits of an account number and the
- * matching people appear while typing. A scanned QR (param `q`) opens that person directly.
+ * matching people appear while typing. A scanned QR (param `q`) opens that person directly. When
+ * an admin switches the live search off, a whole username or account number is still looked up
+ * exactly.
  */
 export function FindRecipientScreen() {
   const params = useLocalSearchParams<{ q?: string }>();
@@ -64,6 +70,7 @@ export function FindRecipientScreen() {
   const [term, setTerm] = useState('');
   const [picked, setPicked] = useState<Recipient | null>(null);
   const lookup = useMutation({ mutationFn: (q: string) => fd.lookup(q.trim()) });
+  const live = useFeatures().isOn('RECIPIENT_SEARCH');
 
   useEffect(() => {
     if (fromScan) lookup.mutate(params.q as string);
@@ -75,10 +82,19 @@ export function FindRecipientScreen() {
     return () => clearTimeout(timer);
   }, [query]);
 
-  const enabled = term.length >= MIN_CHARS;
+  const enabled = live ? term.length >= MIN_CHARS : isComplete(term);
   const results = useQuery({
-    queryKey: ['recipient-search', term],
-    queryFn: () => fd.search(term),
+    queryKey: [live ? 'recipient-search' : 'recipient-exact', term],
+    queryFn: async (): Promise<SearchResult[]> => {
+      if (live) return fd.search(term);
+      try {
+        const found = await fd.lookup(term);
+        return found.self ? [] : [{ accountNumber: found.accountNumber, username: found.username, avatarUrl: found.avatarUrl }];
+      } catch (cause) {
+        if (cause instanceof ApiError && cause.code === 'ACCOUNT_NOT_FOUND') return [];
+        throw cause;
+      }
+    },
     enabled,
     placeholderData: keepPreviousData,
     staleTime: 15_000,
@@ -133,7 +149,9 @@ export function FindRecipientScreen() {
           <View style={styles.hint}>
             <UserSearch size={20} color={colors.muted} />
             <Text variant="label" color={colors.muted} style={{ flex: 1 }}>
-              Gõ ít nhất 2 ký tự của username, hoặc vài số đầu của số tài khoản.
+              {live
+                ? 'Gõ ít nhất 2 ký tự của username, hoặc vài số đầu của số tài khoản.'
+                : 'Gợi ý khi gõ đang tạm tắt. Nhập đúng username hoặc đủ 10 số tài khoản.'}
             </Text>
           </View>
         )

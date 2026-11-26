@@ -94,9 +94,13 @@ app:
       search-per-user: 90
       account-security-per-user: 5
       account-security-window: 15m
+      flag-change-per-admin: 30
     reviewer:
       email: ${REVIEWER_EMAIL:}
       password: ${REVIEWER_PASSWORD:}
+    admin:
+      email: ${ADMIN_EMAIL:}
+      password: ${ADMIN_PASSWORD:}
     otp:
       ttl: 10m
       max-attempts: 5

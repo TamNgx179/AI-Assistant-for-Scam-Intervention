@@ -12,6 +12,10 @@ import java.util.function.Consumer;
 
 import com.jayway.jsonpath.JsonPath;
 import com.nimbusds.jwt.JWTClaimsSet;
+import com.scamintervention.platform.features.featureflag.Feature;
+import com.scamintervention.platform.features.featureflag.FeatureFlags;
+import com.scamintervention.platform.features.featureflag.FeatureFlagsTestAccess;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -34,6 +38,14 @@ class GoogleSignInIT {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    FeatureFlags flags;
+
+    @AfterEach
+    void switchEverythingBackOn() {
+        FeatureFlagsTestAccess.enableAll(jdbc, flags);
+    }
 
     @DynamicPropertySource
     static void googleKeys(DynamicPropertyRegistry registry) {
@@ -87,6 +99,38 @@ class GoogleSignInIT {
 
         assertThat(response.statusCode()).isEqualTo(201);
         assertThat(JsonPath.<String>read(response.body(), "$.user.username")).isNull();
+    }
+
+    // ---- P10 rule 1 / AC-2 / EC-3 ----
+
+    @Test
+    void googleSignInOffRefusesBothCalls() {
+        String challenge = JsonPath.read(start().body(), "$.challengeId");
+        FeatureFlagsTestAccess.set(jdbc, flags, Feature.GOOGLE_SIGN_IN, false);
+
+        HttpResponse<String> started = start();
+        HttpResponse<String> completed = complete(challenge, TestGoogleIdTokens.valid(newSub(), AuthFlowIT.newEmail(), "A", "n"));
+
+        assertProblem(started, 403, "FEATURE_DISABLED");
+        assertThat(JsonPath.<String>read(started.body(), "$.feature")).isEqualTo("GOOGLE_SIGN_IN");
+        assertProblem(completed, 403, "FEATURE_DISABLED");
+    }
+
+    @Test
+    void registrationOffStillSignsExistingGoogleAccountsInButCreatesNoNewOne() {
+        String existingEmail = AuthFlowIT.newEmail();
+        String existingSub = newSub();
+        assertThat(signIn(existingSub, existingEmail, "A").statusCode()).isEqualTo(201);
+        FeatureFlagsTestAccess.set(jdbc, flags, Feature.REGISTRATION, false);
+        String newEmail = AuthFlowIT.newEmail();
+
+        HttpResponse<String> existing = signIn(existingSub, existingEmail, "A");
+        HttpResponse<String> refused = signIn(newSub(), newEmail, "B");
+
+        assertThat(existing.statusCode()).as(existing.body()).isEqualTo(200);
+        assertProblem(refused, 403, "FEATURE_DISABLED");
+        assertThat(JsonPath.<String>read(refused.body(), "$.feature")).isEqualTo("REGISTRATION");
+        assertThat(jdbc.queryForObject("select count(*) from app_user where email = ?", Integer.class, newEmail)).isZero();
     }
 
     @Test

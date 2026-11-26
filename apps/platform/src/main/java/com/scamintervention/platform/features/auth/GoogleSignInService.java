@@ -8,6 +8,8 @@ import java.util.UUID;
 
 import com.scamintervention.platform.common.web.ApiException;
 import com.scamintervention.platform.config.AppProperties;
+import com.scamintervention.platform.features.featureflag.Feature;
+import com.scamintervention.platform.features.featureflag.FeatureFlags;
 import com.scamintervention.platform.features.auth.GoogleIdTokenVerifier.GoogleIdentity;
 import com.scamintervention.platform.features.auth.dto.GoogleChallengeResponse;
 import com.scamintervention.platform.features.auth.dto.TokenResponse;
@@ -45,11 +47,13 @@ class GoogleSignInService {
     private final DeviceService devices;
     private final NotificationPublisher notifications;
     private final TransactionTemplate transaction;
+    private final FeatureFlags features;
     private final AppProperties.Auth config;
 
     GoogleSignInService(GoogleIdTokenVerifier verifier, OAuthChallengeRepository challenges, UserRepository users,
             RefreshTokenService refreshTokens, AuthService auth, DeviceService devices, NotificationPublisher notifications,
-            TransactionTemplate transaction, AppProperties properties) {
+            TransactionTemplate transaction, FeatureFlags features, AppProperties properties) {
+        this.features = features;
         this.verifier = verifier;
         this.challenges = challenges;
         this.users = users;
@@ -66,6 +70,7 @@ class GoogleSignInService {
     }
 
     GoogleChallengeResponse start(String clientIp) {
+        features.require(Feature.GOOGLE_SIGN_IN);
         auth.limit("google-ip", clientIp, config.rateLimit().googlePerIp());
         byte[] bytes = new byte[32];
         RANDOM.nextBytes(bytes);
@@ -78,6 +83,7 @@ class GoogleSignInService {
     }
 
     SignIn signIn(UUID challengeId, String idToken, String clientIp) {
+        features.require(Feature.GOOGLE_SIGN_IN);
         auth.limit("google-ip", clientIp, config.rateLimit().googlePerIp());
         GoogleIdentity identity = verifier.verify(idToken).orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED,
                 "GOOGLE_TOKEN_INVALID", "The Google sign-in could not be verified. Try again."));
@@ -121,6 +127,8 @@ class GoogleSignInService {
                 notifications.publish(user.getId(), NotificationType.SECURITY_GOOGLE_LINKED);
                 return Optional.of(new SignIn(false, auth.issueTokens(user)));
             }
+            // No account yet: this is a sign-up. Thrown inside the transaction, so the challenge stays unused.
+            features.require(Feature.REGISTRATION);
             UserEntity created = users.saveAndFlush(UserEntity.withGoogle(identity.email(), identity.subject(),
                     auth.newAccountNumber(), config.initialBalanceMinor(), now));
             return Optional.of(new SignIn(true, auth.issueTokens(created)));

@@ -1,22 +1,27 @@
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'expo-camera';
 import * as Haptics from 'expo-haptics';
 import { router, useFocusEffect } from 'expo-router';
-import { Camera, Keyboard, QrCode } from 'lucide-react-native';
+import { Camera, CameraOff, Keyboard, QrCode } from 'lucide-react-native';
 import { useCallback, useRef, useState } from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useFeatures } from '@/features/flags/useFeatures';
 import { Button } from '@/ui/Button';
 import { EmptyState } from '@/ui/States';
 import { Text } from '@/ui/Text';
 import { colors, radius } from '@/ui/theme';
 
-/** Camera QR scanner. Stops after the first code and hands it to the recipient lookup. */
+/**
+ * Camera QR scanner. Stops after the first code and hands it to the recipient lookup. When an admin
+ * switches QR scanning off, the camera never opens and the screen points to typing instead.
+ */
 export function ScanScreen() {
   const insets = useSafeAreaInsets();
   const [permission, requestPermission] = useCameraPermissions();
   const [active, setActive] = useState(false);
   const handled = useRef(false);
+  const scanOn = useFeatures().isOn('QR_SCAN');
 
   // The camera runs only while this tab is on screen.
   useFocusEffect(
@@ -34,6 +39,19 @@ export function ScanScreen() {
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
     router.push({ pathname: '/find', params: { q: data } });
   };
+
+  if (!scanOn) {
+    return (
+      <View style={[styles.page, { paddingTop: insets.top + 40 }]}>
+        <EmptyState
+          icon={CameraOff}
+          title="Quét mã QR đang tạm tắt"
+          message="Bạn vẫn tìm được người nhận bằng username hoặc số tài khoản."
+        />
+        <Button title="Nhập username / số tài khoản" icon={<Keyboard size={18} color={colors.white} />} onPress={() => router.push('/find')} />
+      </View>
+    );
+  }
 
   if (!permission) return <View style={styles.dark} />;
 

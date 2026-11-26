@@ -1,0 +1,45 @@
+package com.scamintervention.platform.features.featureflag;
+
+import java.util.Arrays;
+import java.util.Optional;
+
+/**
+ * Mobile features an admin can switch off from the review console. The list lives in code; a
+ * flag's row in {@code feature_flag} only stores its state. Login, password change or reset and
+ * account deletion are deliberately absent: switching them off would lock people out of their
+ * account or stop them from deleting their data.
+ */
+public enum Feature {
+    REGISTRATION("Đăng ký tài khoản mới", "Tạo tài khoản bằng email, hoặc bằng Google lần đầu."),
+    GOOGLE_SIGN_IN("Đăng nhập bằng Google", "Nút Google ở màn đăng nhập và đăng ký."),
+    RECIPIENT_SEARCH("Tìm người nhận khi gõ", "Gợi ý theo username hoặc đầu số tài khoản. Khi tắt, người dùng phải nhập đúng username hoặc đủ số tài khoản."),
+    QR_SCAN("Quét mã QR", "Mở camera quét mã QR người nhận. Chỉ ẩn trong app; kết quả quét vẫn đi qua tra cứu thường."),
+    AVATAR_UPLOAD("Đổi ảnh đại diện", "Tải ảnh đại diện mới. Xoá ảnh vẫn luôn được."),
+    USERNAME_CHANGE("Đổi username", "Đổi username đã có. Đặt username lần đầu vẫn luôn được."),
+    PUSH_NOTIFICATIONS("Thông báo đẩy", "Worker gửi thông báo tới điện thoại. Khi tắt, thông báo bị bỏ và không gửi bù.");
+
+    private final String title;
+    private final String description;
+
+    Feature(String title, String description) {
+        this.title = title;
+        this.description = description;
+    }
+
+    public String title() {
+        return title;
+    }
+
+    public String description() {
+        return description;
+    }
+
+    /** Every flag starts switched on. */
+    public boolean defaultEnabled() {
+        return true;
+    }
+
+    public static Optional<Feature> parse(String key) {
+        return Arrays.stream(values()).filter(f -> f.name().equals(key)).findFirst();
+    }
+}

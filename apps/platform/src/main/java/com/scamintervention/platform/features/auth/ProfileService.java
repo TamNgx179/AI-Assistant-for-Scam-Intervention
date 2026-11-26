@@ -7,6 +7,8 @@ import java.util.UUID;
 import com.scamintervention.platform.common.ratelimit.RedisRateLimiter;
 import com.scamintervention.platform.common.web.ApiException;
 import com.scamintervention.platform.config.AppProperties;
+import com.scamintervention.platform.features.featureflag.Feature;
+import com.scamintervention.platform.features.featureflag.FeatureFlags;
 import com.scamintervention.platform.features.auth.dto.LookupResponse;
 import com.scamintervention.platform.features.auth.dto.MeResponse;
 import com.scamintervention.platform.features.auth.dto.SearchResult;
@@ -39,10 +41,13 @@ class ProfileService {
     private final Reservations reservations;
     private final RedisRateLimiter rateLimiter;
     private final TransactionTemplate transaction;
+    private final FeatureFlags features;
     private final AppProperties.RateLimit limits;
 
     ProfileService(UserRepository users, AccountDirectory directory, Reservations reservations,
-            RedisRateLimiter rateLimiter, TransactionTemplate transaction, AppProperties properties) {
+            RedisRateLimiter rateLimiter, TransactionTemplate transaction, FeatureFlags features,
+            AppProperties properties) {
+        this.features = features;
         this.users = users;
         this.directory = directory;
         this.reservations = reservations;
@@ -85,6 +90,8 @@ class ProfileService {
                     throw new ApiException(HttpStatus.BAD_REQUEST, "USERNAME_UNCHANGED", "This is already your username.");
                 }
                 if (previous != null) {
+                    // Choosing a first username always works; changing an existing one can be switched off.
+                    features.require(Feature.USERNAME_CHANGE);
                     Instant changedAt = user.getUsernameChangedAt();
                     if (changedAt != null && changedAt.plus(MeResponse.USERNAME_CHANGE_COOLDOWN).isAfter(now)) {
                         throw new ApiException(HttpStatus.CONFLICT, "USERNAME_CHANGE_TOO_SOON",
@@ -113,6 +120,7 @@ class ProfileService {
 
     List<SearchResult> search(UUID callerId, String query) {
         load(users, callerId); // a deleted account's leftover access token gets 401
+        features.require(Feature.RECIPIENT_SEARCH);
         limit("search-user", callerId.toString(), limits.searchPerUser());
         return directory.search(query, callerId).stream().map(SearchResult::of).toList();
     }

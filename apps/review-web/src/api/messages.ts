@@ -9,6 +9,10 @@ const MESSAGES: Record<string, string> = {
   INVALID_REFRESH_TOKEN: 'Phiên đã hết hạn. Hãy đăng nhập lại.',
   REFRESH_TOKEN_REUSED: 'Phiên đã bị kết thúc vì lý do an toàn. Hãy đăng nhập lại.',
   CSRF_HEADER_MISSING: 'Yêu cầu bị chặn vì không đến từ trang này.',
+  FORBIDDEN: 'Tài khoản của bạn không có quyền làm việc này.',
+  FLAG_VERSION_CONFLICT: 'Flag vừa được người khác đổi. Danh sách đã được tải lại, bạn xem rồi thử lại.',
+  FLAG_REASON_INVALID: 'Lý do cần từ 3 đến 200 ký tự.',
+  FLAG_NOT_FOUND: 'Không tìm thấy flag này.',
   NETWORK: 'Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.',
 };
 

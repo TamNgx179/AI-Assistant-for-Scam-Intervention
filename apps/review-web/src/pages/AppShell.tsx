@@ -5,10 +5,9 @@ import { NavLink, Navigate, Outlet, useLocation } from 'react-router';
 import icon from '../components/shark-hero.png';
 import { signOut, useSession } from '../session/session';
 
-const SOON = [
-  { label: 'Thống kê', Icon: BarChart3 },
-  { label: 'Feature flags', Icon: ToggleLeft },
-];
+const SOON = [{ label: 'Thống kê', Icon: BarChart3 }];
+
+const ROLE_LABEL = { ADMIN: 'Quản trị viên', REVIEWER: 'Kiểm duyệt', USER: 'Người dùng' } as const;
 
 /** Signed-in layout: top bar, side navigation (a drawer below 1024 px) and the page. */
 export function AppShell() {
@@ -42,6 +41,7 @@ export function AppShell() {
           <span className="topbar__email" title={session.user.email}>
             {session.user.email}
           </span>
+          <span className="pill topbar__role">{ROLE_LABEL[session.user.role]}</span>
           <button
             type="button"
             className="button button--ghost"
@@ -61,6 +61,10 @@ export function AppShell() {
         <NavLink to="/transfers" className={({ isActive }) => `sidenav__item${isActive ? ' sidenav__item--active' : ''}`}>
           <ListChecks size={20} aria-hidden="true" />
           <span>Lệnh chuyển</span>
+        </NavLink>
+        <NavLink to="/flags" className={({ isActive }) => `sidenav__item${isActive ? ' sidenav__item--active' : ''}`}>
+          <ToggleLeft size={20} aria-hidden="true" />
+          <span>Feature flags</span>
         </NavLink>
         {SOON.map(({ label, Icon }) => (
           <span key={label} className="sidenav__item sidenav__item--disabled" aria-disabled="true">

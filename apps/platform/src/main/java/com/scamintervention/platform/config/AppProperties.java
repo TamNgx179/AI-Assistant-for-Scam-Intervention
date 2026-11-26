@@ -89,7 +89,8 @@ public record AppProperties(@Valid @NotNull Ai ai, @Valid @NotNull Auth auth, @V
             @Min(0) long initialBalanceMinor,
             @Valid @NotNull Lockout lockout,
             @Valid @NotNull RateLimit rateLimit,
-            @Valid @NotNull Reviewer reviewer,
+            @Valid @NotNull StaffAccount reviewer,
+            @Valid @NotNull StaffAccount admin,
             @Valid @NotNull Otp otp,
             @Valid @NotNull Google google,
             boolean webCookieSecure) {
@@ -98,7 +99,7 @@ public record AppProperties(@Valid @NotNull Ai ai, @Valid @NotNull Auth auth, @V
         public String toString() {
             return "Auth[accessTokenTtl=" + accessTokenTtl + ", refreshTokenTtl=" + refreshTokenTtl
                     + ", initialBalanceMinor=" + initialBalanceMinor + ", lockout=" + lockout
-                    + ", rateLimit=" + rateLimit + ", jwtSecret=***, reviewer=" + reviewer
+                    + ", rateLimit=" + rateLimit + ", jwtSecret=***, reviewer=" + reviewer + ", admin=" + admin
                     + ", otp=" + otp + ", google=" + google + "]";
         }
     }
@@ -124,6 +125,7 @@ public record AppProperties(@Valid @NotNull Ai ai, @Valid @NotNull Auth auth, @V
             @Min(1) int usernameCheckPerIp,
             @Min(1) int searchPerUser,
             @Min(1) int accountSecurityPerUser,
+            @Min(1) int flagChangePerAdmin,
             @NotNull @DurationMin(seconds = 1) Duration accountSecurityWindow) {
     }
 
@@ -147,8 +149,8 @@ public record AppProperties(@Valid @NotNull Ai ai, @Valid @NotNull Auth auth, @V
             @NotNull @DurationMin(seconds = 30) Duration challengeTtl) {
     }
 
-    /** Seeded REVIEWER account; both blank means no reviewer is created. */
-    public record Reviewer(String email, String password) {
+    /** A seeded console account (REVIEWER or ADMIN); both blank means it is not created. */
+    public record StaffAccount(String email, String password) {
 
         public boolean configured() {
             return email != null && !email.isBlank() && password != null && !password.isBlank();
@@ -156,7 +158,7 @@ public record AppProperties(@Valid @NotNull Ai ai, @Valid @NotNull Auth auth, @V
 
         @Override
         public String toString() {
-            return "Reviewer[configured=" + configured() + "]";
+            return "StaffAccount[configured=" + configured() + "]";
         }
     }
 

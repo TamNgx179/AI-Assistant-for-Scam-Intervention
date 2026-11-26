@@ -136,7 +136,8 @@ describe('shell', () => {
     const nav = await screen.findByRole('navigation', { name: 'Điều hướng chính' });
     expect(within(nav).getByRole('link', { name: 'Lệnh chuyển' })).toHaveAttribute('aria-current', 'page');
     expect(within(nav).getByText('Thống kê').closest('[aria-disabled]')).toHaveAttribute('aria-disabled', 'true');
-    expect(within(nav).getByText('Feature flags').closest('[aria-disabled]')).toHaveAttribute('aria-disabled', 'true');
+    // P10: Feature flags is live now; only statistics is still upcoming.
+    expect(within(nav).getByRole('link', { name: 'Feature flags' })).toHaveAttribute('href', '/flags');
   });
 
   it('renders a 404 page with a way back', async () => {

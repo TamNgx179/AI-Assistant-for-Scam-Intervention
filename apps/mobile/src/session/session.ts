@@ -4,6 +4,7 @@ import { ApiError } from '@/api/errors';
 import { messageFor } from '@/api/messages';
 import type { Me, TokenResponse } from '@/api/types';
 import { config } from '@/config';
+import { reportFeatureDisabled } from '@/features/flags/events';
 import { unregisterPush } from '@/push/push';
 
 import { queryClient } from './queryClient';
@@ -18,6 +19,9 @@ export const api = createApiClient({
     getAccessToken: () => store().accessToken,
     refresh: () => refreshTokens(),
     onSessionLost: () => void clearLocal('Phiên đăng nhập đã hết. Vui lòng đăng nhập lại.'),
+  },
+  onApiError: (error) => {
+    if (error.code === 'FEATURE_DISABLED') reportFeatureDisabled();
   },
 });
 

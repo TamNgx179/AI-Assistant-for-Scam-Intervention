@@ -5,6 +5,7 @@ import { useRef } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 
+import { useFeatures } from '@/features/flags/useFeatures';
 import { fd, startSession } from '@/session/session';
 import { useSession } from '@/session/store';
 import { Button } from '@/ui/Button';
@@ -21,6 +22,7 @@ import { loginSchema, type LoginForm } from './validation';
 
 export function LoginScreen() {
   const { busy, error, setError, run, google } = useAuthAction();
+  const withGoogle = useFeatures().isOn('GOOGLE_SIGN_IN');
   const notice = useSession((state) => state.notice);
   const passwordRef = useRef<TextInput>(null);
   const {
@@ -107,8 +109,12 @@ export function LoginScreen() {
         <Button title="Đăng nhập" onPress={submit} loading={busy === 'form'} disabled={busy === 'google'} />
       </PrimaryAction>
       <WhenKeyboardClosed>
-        <Divider label="Hoặc tiếp tục với" />
-        <GoogleButton onPress={google} loading={busy === 'google'} disabled={busy === 'form'} />
+        {withGoogle ? (
+          <>
+            <Divider label="Hoặc tiếp tục với" />
+            <GoogleButton onPress={google} loading={busy === 'google'} disabled={busy === 'form'} />
+          </>
+        ) : null}
         <View style={styles.switchRow}>
           <Text variant="body" color={colors.muted}>
             Chưa có tài khoản?

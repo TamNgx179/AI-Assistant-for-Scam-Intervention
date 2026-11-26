@@ -16,6 +16,10 @@ public final class TestProperties {
     static final String REVIEWER_PASSWORD_VALUE = "reviewer-pass-1";
     static final String REVIEWER_EMAIL = "REVIEWER_EMAIL=" + REVIEWER_EMAIL_VALUE;
     static final String REVIEWER_PASSWORD = "REVIEWER_PASSWORD=" + REVIEWER_PASSWORD_VALUE;
+    static final String ADMIN_EMAIL_VALUE = "admin@fraud-detection.test";
+    static final String ADMIN_PASSWORD_VALUE = "admin-pass-1";
+    static final String ADMIN_EMAIL = "ADMIN_EMAIL=" + ADMIN_EMAIL_VALUE;
+    static final String ADMIN_PASSWORD = "ADMIN_PASSWORD=" + ADMIN_PASSWORD_VALUE;
     /** Every api IT shares 127.0.0.1; limits are tested in AuthLimitsIT with their own values. */
     static final String RELAXED_REGISTER = "app.auth.rate-limit.register-per-ip=100000";
     static final String RELAXED_LOGIN_IP = "app.auth.rate-limit.login-per-ip=100000";

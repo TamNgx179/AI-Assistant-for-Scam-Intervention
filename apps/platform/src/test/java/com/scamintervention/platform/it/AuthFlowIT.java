@@ -361,7 +361,7 @@ class AuthFlowIT {
             {"Upper@Example.com", "x", null, "USER", 0L},
             {"not-an-email", "x", null, "USER", 0L},
             {newEmail(), null, null, "USER", 0L},
-            {newEmail(), "x", null, "ADMIN", 0L},
+            {newEmail(), "x", null, "SUPERUSER", 0L},
             {newEmail(), "x", null, "USER", -1L}
         };
         for (Object[] row : bad) {

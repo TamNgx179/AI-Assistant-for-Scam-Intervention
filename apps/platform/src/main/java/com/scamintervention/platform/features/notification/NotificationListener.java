@@ -7,6 +7,8 @@ import java.util.List;
 
 import com.scamintervention.platform.common.messaging.RabbitTopology;
 import com.scamintervention.platform.config.AppProperties;
+import com.scamintervention.platform.features.featureflag.Feature;
+import com.scamintervention.platform.features.featureflag.FeatureFlags;
 import com.scamintervention.platform.features.notification.PushSender.Push;
 import com.scamintervention.platform.features.notification.PushSender.PushResult;
 import com.scamintervention.platform.features.notification.schema.DeviceTokenEntity;
@@ -42,10 +44,12 @@ class NotificationListener {
     private final StringRedisTemplate redis;
     private final TransactionTemplate transaction;
     private final JsonMapper json;
+    private final FeatureFlags features;
     private final AppProperties.Push config;
 
     NotificationListener(DeviceTokenRepository devices, PushSender sender, StringRedisTemplate redis,
-            TransactionTemplate transaction, JsonMapper json, AppProperties properties) {
+            TransactionTemplate transaction, JsonMapper json, FeatureFlags features, AppProperties properties) {
+        this.features = features;
         this.devices = devices;
         this.sender = sender;
         this.redis = redis;
@@ -59,6 +63,11 @@ class NotificationListener {
         NotificationMessage request = parse(message);
         NotificationType type = NotificationType.parse(request.type())
                 .orElseThrow(() -> reject("unknown_type", request.eventId() + " type=" + request.type()));
+        if (!features.isEnabled(Feature.PUSH_NOTIFICATIONS)) {
+            // Switched off by an admin: acknowledge and drop. Nothing is queued to be sent later.
+            log.info("push_skipped reason=feature_disabled event={} type={}", request.eventId(), type);
+            return;
+        }
         List<DeviceTokenEntity> targets = devices.findByUserIdOrderByLastSeenAtAscIdAsc(request.userId());
         if (targets.isEmpty()) {
             log.info("push_skipped reason=no_devices event={} user={} type={}", request.eventId(), request.userId(), type);

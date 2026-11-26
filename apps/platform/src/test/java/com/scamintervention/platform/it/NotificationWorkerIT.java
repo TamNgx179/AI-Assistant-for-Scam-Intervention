@@ -15,6 +15,9 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ThreadLocalRandom;
 
+import com.scamintervention.platform.features.featureflag.Feature;
+import com.scamintervention.platform.features.featureflag.FeatureFlags;
+import com.scamintervention.platform.features.featureflag.FeatureFlagsTestAccess;
 import com.scamintervention.platform.features.notification.NotificationType;
 import com.scamintervention.platform.features.notification.PushSender;
 import org.junit.jupiter.api.Test;
@@ -62,6 +65,9 @@ class NotificationWorkerIT {
 
     @Autowired
     ScriptedPushSender push;
+
+    @Autowired
+    FeatureFlags flags;
 
     // ---- AC-3 / AC-4 (worker side) ----
 
@@ -193,6 +199,29 @@ class NotificationWorkerIT {
         UUID event = publish(newUser(), "TEST");
         assertThat(dlqFor(event, Duration.ofSeconds(1))).isEmpty();
         assertThat(push.sendsFor(event)).isEmpty();
+    }
+
+    // ---- P10 rule 1 / AC-4 / EC-6 ----
+
+    @Test
+    void pushOffDropsTheNoticeAndSwitchingBackOnDoesNotSendItLater() {
+        UUID user = newUser();
+        String token = device(user);
+        FeatureFlagsTestAccess.set(jdbc, flags, Feature.PUSH_NOTIFICATIONS, false);
+        UUID dropped;
+        try {
+            dropped = publish(user, "TEST");
+            assertThat(dlqFor(dropped, Duration.ofSeconds(1))).as("acknowledged, not dead-lettered").isEmpty();
+            assertThat(push.sendsFor(dropped)).isEmpty();
+        } finally {
+            FeatureFlagsTestAccess.enableAll(jdbc, flags);
+        }
+
+        UUID next = publish(user, "TEST");
+
+        assertThat(push.awaitSends(next, 1)).extracting(ScriptedPushSender.Sent::token).containsExactly(token);
+        assertThat(push.sendsFor(dropped)).as("never sent afterwards").isEmpty();
+        assertThat(tokens(user)).containsExactly(token);
     }
 
     // ---- helpers ----

@@ -11,6 +11,8 @@ import com.scamintervention.platform.common.security.JwtService;
 import com.scamintervention.platform.common.security.Role;
 import com.scamintervention.platform.common.web.ApiException;
 import com.scamintervention.platform.config.AppProperties;
+import com.scamintervention.platform.features.featureflag.Feature;
+import com.scamintervention.platform.features.featureflag.FeatureFlags;
 import com.scamintervention.platform.features.auth.dto.ChangePasswordRequest;
 import com.scamintervention.platform.features.auth.dto.LoginRequest;
 import com.scamintervention.platform.features.auth.dto.PasswordResetRequest;
@@ -50,6 +52,7 @@ public class AuthService {
     private final TransactionTemplate transaction;
     private final Reservations reservations;
     private final NotificationPublisher notifications;
+    private final FeatureFlags features;
     private final AppProperties.Auth config;
     /** Hash checked when there is no password to compare, so every path spends one BCrypt comparison. */
     private final String dummyHash;
@@ -57,7 +60,8 @@ public class AuthService {
     AuthService(UserRepository users, RefreshTokenService refreshTokens, PasswordResetService passwordReset,
             JwtService jwt, PasswordEncoder passwords, RedisRateLimiter rateLimiter, LoginLockout lockout,
             TransactionTemplate transaction, Reservations reservations, NotificationPublisher notifications,
-            AppProperties properties) {
+            FeatureFlags features, AppProperties properties) {
+        this.features = features;
         this.users = users;
         this.refreshTokens = refreshTokens;
         this.passwordReset = passwordReset;
@@ -73,6 +77,7 @@ public class AuthService {
     }
 
     public TokenResponse register(RegisterRequest request, String clientIp) {
+        features.require(Feature.REGISTRATION);
         limit("register-ip", clientIp, config.rateLimit().registerPerIp());
         // The DTO validators already accepted these values; normalising again cannot fail.
         String email = EmailAddresses.normalize(request.email()).orElseThrow();
@@ -102,12 +107,13 @@ public class AuthService {
     }
 
     /**
-     * Review web sign-in: same checks as {@link #login}, but only a REVIEWER gets a session. Any other
-     * account is refused before a refresh token exists, so a USER never holds a web session.
+     * Review web sign-in: same checks as {@link #login}, but only a console account (REVIEWER or
+     * ADMIN) gets a session. Any other account is refused before a refresh token exists, so a USER
+     * never holds a web session.
      */
     public TokenResponse webLogin(LoginRequest request, String clientIp) {
         UserEntity account = authenticate(request, clientIp);
-        if (account.getRole() != Role.REVIEWER) {
+        if (!isConsoleRole(account.getRole())) {
             log.info("web_login_refused reason=not_reviewer");
             throw reviewerOnly();
         }
@@ -117,7 +123,7 @@ public class AuthService {
     /** Review web refresh: rotates like {@link #refresh}; a non-reviewer's family is ended and refused. */
     public TokenResponse webRefresh(String refreshToken) {
         TokenResponse next = refresh(refreshToken);
-        if (!Role.REVIEWER.name().equals(next.user().role())) {
+        if (!isConsoleRole(Role.valueOf(next.user().role()))) {
             refreshTokens.revokeFamily(next.refreshToken());
             throw reviewerOnly();
         }
@@ -127,6 +133,10 @@ public class AuthService {
     /** Review web logout: the cookie itself proves possession, so its family is ended whoever owns it. */
     public void webLogout(String refreshToken) {
         refreshTokens.revokeFamily(refreshToken);
+    }
+
+    static boolean isConsoleRole(Role role) {
+        return role == Role.REVIEWER || role == Role.ADMIN;
     }
 
     static ApiException reviewerOnly() {

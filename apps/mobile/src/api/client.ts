@@ -14,6 +14,8 @@ export interface ClientOptions {
   auth: AuthHooks;
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
+  /** Sees every error the server answered with (for example to reload feature flags on FEATURE_DISABLED). */
+  onApiError?: (error: ApiError) => void;
 }
 
 export interface RequestOptions {
@@ -30,7 +32,7 @@ export type ApiClient = ReturnType<typeof createApiClient>;
  * Fetch wrapper: JSON in and out, problem+json → ApiError, and on 401 one shared refresh for every
  * waiting request, each of which is then retried exactly once.
  */
-export function createApiClient({ baseUrl, auth, fetchImpl, timeoutMs = 15000 }: ClientOptions) {
+export function createApiClient({ baseUrl, auth, fetchImpl, timeoutMs = 15000, onApiError }: ClientOptions) {
   let refreshing: Promise<string> | null = null;
 
   const refreshOnce = () => {
@@ -82,7 +84,11 @@ export function createApiClient({ baseUrl, auth, fetchImpl, timeoutMs = 15000 }:
       }
       response = await send(method, path, options, fresh);
     }
-    if (!response.ok) throw await toApiError(response);
+    if (!response.ok) {
+      const error = await toApiError(response);
+      onApiError?.(error);
+      throw error;
+    }
     if (response.status === 204 || response.status === 202) return undefined as T;
     if (options.responseType === 'blob') return (await response.blob()) as T;
     const text = await response.text();

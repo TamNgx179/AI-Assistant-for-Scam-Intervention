@@ -77,7 +77,7 @@ class JwtServiceTest {
     void validSignatureButWrongIssuerRoleOrSubjectIsRejected() {
         assertThatThrownBy(() -> service.decoder().decode(sign("someone-else", UUID.randomUUID().toString(), "USER")))
                 .isInstanceOf(JwtException.class);
-        assertThatThrownBy(() -> service.decoder().decode(sign(JwtService.ISSUER, UUID.randomUUID().toString(), "ADMIN")))
+        assertThatThrownBy(() -> service.decoder().decode(sign(JwtService.ISSUER, UUID.randomUUID().toString(), "SUPERUSER")))
                 .isInstanceOf(JwtException.class);
         assertThatThrownBy(() -> service.decoder().decode(sign(JwtService.ISSUER, "not-a-uuid", "USER")))
                 .isInstanceOf(JwtException.class);

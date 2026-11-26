@@ -21,6 +21,8 @@ import org.springframework.test.context.ActiveProfiles;
             TestProperties.JWT_SECRET,
             TestProperties.REVIEWER_EMAIL,
             TestProperties.REVIEWER_PASSWORD,
+            TestProperties.ADMIN_EMAIL,
+            TestProperties.ADMIN_PASSWORD,
             TestProperties.RELAXED_REGISTER,
             TestProperties.RELAXED_LOGIN_IP,
             TestProperties.RELAXED_LOGIN_EMAIL,

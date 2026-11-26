@@ -8,7 +8,7 @@
 export interface UserSummary {
   id: string;
   email: string;
-  role: 'USER' | 'REVIEWER';
+  role: 'USER' | 'REVIEWER' | 'ADMIN';
 }
 
 export interface WebSession {
@@ -120,8 +120,9 @@ export async function webLogout(): Promise<void> {
 }
 
 /** Authenticated request: one refresh and one retry on 401, then the session is treated as lost. */
-export async function apiGet<T>(path: string): Promise<T> {
-  const call = () => send(path, { headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {} });
+async function authed<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const call = () =>
+    send(path, { ...init, headers: { ...(init.headers as Record<string, string>), ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}) } });
   let response = await call();
   if (response.status === 401) {
     try {
@@ -135,3 +136,36 @@ export async function apiGet<T>(path: string): Promise<T> {
   }
   return json<T>(response);
 }
+
+export function apiGet<T>(path: string): Promise<T> {
+  return authed<T>(path);
+}
+
+export function apiPut<T>(path: string, body: unknown): Promise<T> {
+  return authed<T>(path, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+}
+
+export interface FeatureFlag {
+  key: string;
+  title: string;
+  description: string;
+  enabled: boolean;
+  version: number;
+  updatedAt: string | null;
+  updatedBy: string | null;
+}
+
+export interface FeatureFlagChange {
+  key: string;
+  enabled: boolean;
+  reason: string;
+  actorEmail: string;
+  changedAt: string;
+}
+
+export const flagsApi = {
+  list: () => apiGet<FeatureFlag[]>('/v1/admin/feature-flags'),
+  history: () => apiGet<FeatureFlagChange[]>('/v1/admin/feature-flags/changes?limit=50'),
+  change: (key: string, enabled: boolean, expectedVersion: number, reason: string) =>
+    apiPut<FeatureFlag>(`/v1/admin/feature-flags/${encodeURIComponent(key)}`, { enabled, expectedVersion, reason }),
+};

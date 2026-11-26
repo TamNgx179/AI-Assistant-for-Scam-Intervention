@@ -40,6 +40,7 @@ const MESSAGES: Record<string, string> = {
   PAYEE_NOT_FOUND: 'Người này không còn trong danh bạ.',
   PAYEE_NAME_INVALID: 'Tên gợi nhớ dài 1–80 ký tự.',
   FORBIDDEN: 'Tài khoản không có quyền thực hiện thao tác này.',
+  FEATURE_DISABLED: 'Tính năng này đang tạm tắt. Bạn thử lại sau nhé.',
   REVIEWER_ACCOUNT: 'Tài khoản kiểm duyệt dùng trang web review, không dùng app.',
 };
 

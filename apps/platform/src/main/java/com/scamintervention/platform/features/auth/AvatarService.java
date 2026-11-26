@@ -10,6 +10,8 @@ import java.util.UUID;
 import com.scamintervention.platform.features.auth.dto.MeResponse;
 import com.scamintervention.platform.features.auth.schema.UserEntity;
 import com.scamintervention.platform.features.auth.schema.UserRepository;
+import com.scamintervention.platform.features.featureflag.Feature;
+import com.scamintervention.platform.features.featureflag.FeatureFlags;
 import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -27,14 +29,17 @@ class AvatarService {
     private final UserRepository users;
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transaction;
+    private final FeatureFlags features;
 
-    AvatarService(UserRepository users, JdbcTemplate jdbc, TransactionTemplate transaction) {
+    AvatarService(UserRepository users, JdbcTemplate jdbc, TransactionTemplate transaction, FeatureFlags features) {
+        this.features = features;
         this.users = users;
         this.jdbc = jdbc;
         this.transaction = transaction;
     }
 
     MeResponse set(UUID userId, String imageBase64) {
+        features.require(Feature.AVATAR_UPLOAD);
         byte[] raw;
         try {
             raw = Base64.getMimeDecoder().decode(imageBase64);

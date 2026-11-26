@@ -41,6 +41,7 @@ public class ProblemDetailsAdvice extends ResponseEntityExceptionHandler {
     @ExceptionHandler(ApiException.class)
     public ResponseEntity<Object> handleApi(ApiException ex, WebRequest request) {
         ProblemDetail body = ProblemDetail.forStatusAndDetail(ex.status(), ex.getMessage());
+        ex.properties().forEach(body::setProperty);
         HttpHeaders headers = new HttpHeaders();
         ex.retryAfter().ifPresent(wait ->
                 headers.set(HttpHeaders.RETRY_AFTER, Long.toString(ApiException.retryAfterSeconds(wait))));

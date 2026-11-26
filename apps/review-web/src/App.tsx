@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Navigate, RouterProvider, createBrowserRouter, createMemoryRouter, type RouteObject } from 'react-router';
 
 import { AppShell } from './pages/AppShell';
+import { FeatureFlagsPage } from './pages/FeatureFlagsPage';
 import { LoginPage } from './pages/LoginPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { TransfersPage } from './pages/TransfersPage';
@@ -16,6 +17,7 @@ export const routes: RouteObject[] = [
     children: [
       { index: true, element: <Navigate to="/transfers" replace /> },
       { path: 'transfers', element: <TransfersPage /> },
+      { path: 'flags', element: <FeatureFlagsPage /> },
     ],
   },
   { path: '*', element: <NotFoundPage /> },

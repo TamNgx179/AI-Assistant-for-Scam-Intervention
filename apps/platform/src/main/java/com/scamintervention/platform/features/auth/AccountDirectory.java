@@ -106,6 +106,12 @@ public class AccountDirectory {
         return found.stream().map(AccountDirectory::view).toList();
     }
 
+    /** The account's email, for staff features that record who did something (feature flag history). */
+    @Transactional(readOnly = true)
+    public Optional<String> emailOf(UUID id) {
+        return users.findById(id).map(UserEntity::getEmail);
+    }
+
     @Transactional(readOnly = true)
     public Map<UUID, Account> findAll(Collection<UUID> ids) {
         return users.findAllById(ids).stream().map(AccountDirectory::view)

@@ -19,6 +19,7 @@ import { Text } from '@/ui/Text';
 import { toast } from '@/ui/Toast';
 import { colors } from '@/ui/theme';
 
+import { useFeatures } from '@/features/flags/useFeatures';
 import { useMe, useRemoveAvatar, useSetAvatar, useSetUsername } from '../wallet/queries';
 
 /** Picks a square photo from the library and shrinks it to 512 px on the phone; the server re-encodes it to a 256 px JPEG. */
@@ -44,10 +45,15 @@ export function EditProfileScreen() {
   const [nameError, setNameError] = useState<string | undefined>();
   const [error, setError] = useState<string | null>(null);
   const check = useUsernameCheck(name, me?.username);
+  const features = useFeatures();
 
   if (!me) return null;
   const lockedUntil = me.usernameChangeAvailableAt;
   const firstChoice = !me.username;
+  const uploadOn = features.isOn('AVATAR_UPLOAD');
+  // Choosing a first username always works; changing one can be switched off by an admin.
+  const changeOff = !firstChoice && !features.isOn('USERNAME_CHANGE');
+  const locked = !!lockedUntil || changeOff;
 
   const changePhoto = async () => {
     setError(null);
@@ -119,14 +125,16 @@ export function EditProfileScreen() {
       <Card raised={2} style={styles.photoCard}>
         <Avatar name={me.username ?? me.email} uri={me.avatarUrl} size={96} />
         <View style={styles.photoButtons}>
-          <Button
-            title={me.avatarUrl ? 'Đổi ảnh' : 'Chọn ảnh'}
-            kind="secondary"
-            icon={<Camera size={18} color={colors.ink} />}
-            loading={setAvatar.isPending}
-            onPress={() => void changePhoto()}
-            style={{ flex: 1 }}
-          />
+          {uploadOn && (
+            <Button
+              title={me.avatarUrl ? 'Đổi ảnh' : 'Chọn ảnh'}
+              kind="secondary"
+              icon={<Camera size={18} color={colors.ink} />}
+              loading={setAvatar.isPending}
+              onPress={() => void changePhoto()}
+              style={{ flex: 1 }}
+            />
+          )}
           {me.avatarUrl && (
             <Button
               title="Gỡ ảnh"
@@ -139,7 +147,9 @@ export function EditProfileScreen() {
           )}
         </View>
         <Text variant="caption" color={colors.muted} center>
-          Ảnh được cắt vuông và thu nhỏ. Thông tin vị trí trong ảnh được xoá.
+          {uploadOn
+            ? 'Ảnh được cắt vuông và thu nhỏ. Thông tin vị trí trong ảnh được xoá.'
+            : 'Đổi ảnh đại diện đang tạm tắt. Bạn thử lại sau nhé.'}
         </Text>
       </Card>
 
@@ -148,14 +158,16 @@ export function EditProfileScreen() {
       </Text>
       {lockedUntil ? (
         <Notice tone="info" message={`Bạn vừa đổi username. Có thể đổi lại từ ngày ${formatDate(lockedUntil)}.`} />
+      ) : changeOff ? (
+        <Notice tone="info" message="Đổi username đang tạm tắt. Bạn thử lại sau nhé." />
       ) : (
         <Text variant="label" color={colors.muted} style={{ marginBottom: 12 }}>
           Username đổi được 1 lần mỗi 30 ngày. Username cũ được giữ 30 ngày để không ai mạo danh bạn.
         </Text>
       )}
       <UsernameField
-        check={lockedUntil ? 'current' : check}
-        editable={!lockedUntil}
+        check={locked ? 'current' : check}
+        editable={!locked}
         returnKeyType="done"
         onSubmitEditing={save}
         value={name}
@@ -165,7 +177,7 @@ export function EditProfileScreen() {
         }}
         error={nameError}
       />
-      <Button title="Lưu username" onPress={save} loading={setUsername.isPending} disabled={!!lockedUntil || unchanged} />
+      <Button title="Lưu username" onPress={save} loading={setUsername.isPending} disabled={locked || unchanged} />
     </Screen>
   );
 }

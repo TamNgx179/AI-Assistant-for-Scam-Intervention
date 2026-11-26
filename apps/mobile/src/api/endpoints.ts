@@ -1,5 +1,5 @@
 import type { ApiClient } from './client';
-import type { DevicePlatform, GoogleChallenge, Me, Payee, Recipient, SearchResult, TokenResponse, UsernameAvailability } from './types';
+import type { DevicePlatform, Features, GoogleChallenge, Me, Payee, Recipient, SearchResult, TokenResponse, UsernameAvailability } from './types';
 
 const PUBLIC = { auth: false } as const;
 
@@ -17,6 +17,8 @@ export function endpoints(api: ApiClient) {
       api.post<void>('/v1/auth/password/reset', body, PUBLIC),
     refresh: (refreshToken: string) => api.post<TokenResponse>('/v1/auth/refresh', { refreshToken }, PUBLIC),
     logout: (refreshToken: string) => api.post<void>('/v1/auth/logout', { refreshToken }),
+
+    features: () => api.get<{ features: Partial<Features> }>('/v1/features', PUBLIC),
 
     me: () => api.get<Me>('/v1/me'),
     usernameAvailable: (username: string) =>
