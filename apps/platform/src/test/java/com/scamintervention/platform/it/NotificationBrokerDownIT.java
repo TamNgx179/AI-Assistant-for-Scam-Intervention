@@ -17,6 +17,7 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -25,8 +26,9 @@ import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
- * P6 EC-13: with nothing listening on the RabbitMQ port, a password reset still succeeds and the
- * lost notice is logged as {@code notification_publish_failed}; the request does not hang.
+ * P6 EC-13, revised by P11: with nothing listening on the RabbitMQ port, a password reset still
+ * succeeds quickly. The notice is no longer lost: it waits in the outbox as PENDING while the
+ * publisher's attempts fail ({@code outbox_publish_failed}) and back off.
  */
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -50,6 +52,9 @@ class NotificationBrokerDownIT {
     @Autowired
     CapturingMailSender mail;
 
+    @Autowired
+    JdbcTemplate jdbc;
+
     @DynamicPropertySource
     static void rabbitPortWithNothingListening(DynamicPropertyRegistry registry) throws IOException {
         int closed;
@@ -61,7 +66,7 @@ class NotificationBrokerDownIT {
     }
 
     @Test
-    void passwordResetSucceedsAndTheLostNoticeIsLogged(CapturedOutput output) {
+    void passwordResetSucceedsAndTheNoticeWaitsInTheOutbox(CapturedOutput output) {
         String email = AuthFlowIT.newEmail();
         HttpResponse<String> registered = Http.send(Http.postJson(port, "/v1/auth/register",
                 "{\"email\":\"" + email + "\",\"password\":\"matkhau2024\",\"username\":\""
@@ -76,8 +81,18 @@ class NotificationBrokerDownIT {
         long millis = (System.nanoTime() - started) / 1_000_000;
 
         assertThat(reset.statusCode()).as(reset.body()).isEqualTo(204);
-        assertThat(millis).as("bounded by the 2 s connection timeout").isLessThan(5_000);
-        assertThat(output).contains("notification_publish_failed").contains("type=SECURITY_PASSWORD_CHANGED");
+        assertThat(millis).as("the request only writes the outbox row").isLessThan(1_500);
+        OutboxIT.awaitTrue(() -> attempts(email) >= 1, java.time.Duration.ofSeconds(20), "a failed publish attempt");
+        assertThat(jdbc.queryForObject("select o.status from outbox_event o join app_user u on o.payload->>'userId' = u.id::text "
+                + "where u.email = ? and o.type = 'SECURITY_PASSWORD_CHANGED'", String.class, email)).isEqualTo("PENDING");
+        assertThat(output).contains("outbox_publish_failed").contains("SECURITY_PASSWORD_CHANGED");
+    }
+
+    private int attempts(String email) {
+        Integer value = jdbc.queryForObject("select coalesce(max(o.attempts), 0) from outbox_event o join app_user u "
+                + "on o.payload->>'userId' = u.id::text where u.email = ? and o.type = 'SECURITY_PASSWORD_CHANGED'",
+                Integer.class, email);
+        return value == null ? 0 : value;
     }
 
     /** The usual containers minus RabbitMQ. */

@@ -18,7 +18,22 @@ import org.springframework.validation.annotation.Validated;
 @ConfigurationProperties("app")
 @Validated
 public record AppProperties(@Valid @NotNull Ai ai, @Valid @NotNull Auth auth, @Valid @NotNull Mail mail,
-        @Valid @NotNull Push push) {
+        @Valid @NotNull Push push, @Valid @NotNull Outbox outbox) {
+
+    /**
+     * Transactional outbox publisher (P11, api only). Every {@code pollInterval} it sends up to
+     * {@code batchSize} due rows and waits at most {@code confirmTimeout} for the broker's confirms;
+     * a failed row is retried after {@code initialBackoff}, doubled each time, capped at
+     * {@code maxBackoff}. {@code enabled=false} stops the scheduled loop (tests drive it by hand).
+     */
+    public record Outbox(
+            boolean enabled,
+            @NotNull @DurationMin(millis = 10) Duration pollInterval,
+            @Min(1) @Max(500) int batchSize,
+            @NotNull @DurationMin(millis = 100) Duration confirmTimeout,
+            @NotNull @DurationMin(millis = 1) Duration initialBackoff,
+            @NotNull @DurationMin(millis = 1) Duration maxBackoff) {
+    }
 
     /**
      * Push notifications (P6). {@code provider} is {@code log} (development: written to the log) or

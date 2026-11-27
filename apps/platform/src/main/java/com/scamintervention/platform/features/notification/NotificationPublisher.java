@@ -1,45 +1,35 @@
 package com.scamintervention.platform.features.notification;
 
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
 
-import com.scamintervention.platform.common.messaging.RabbitTopology;
+import com.scamintervention.platform.common.outbox.OutboxWriter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.amqp.AmqpException;
-import org.springframework.amqp.core.Message;
-import org.springframework.amqp.core.MessageBuilder;
-import org.springframework.amqp.core.MessageDeliveryMode;
-import org.springframework.amqp.core.MessageProperties;
-import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Asks the worker to push a notification. Inside a transaction the message leaves only after the
- * commit, so a rolled-back change never notifies. A broker failure is logged as
- * {@code notification_publish_failed} and never fails the caller's request: that notification is
- * lost (security and test notices only; transfer notices will go through the outbox).
+ * Asks the worker to push a notification by writing an outbox row in the caller's transaction
+ * (P11). The row exists only if that transaction commits, and the outbox publisher keeps retrying
+ * until the broker has it, so a broker outage delays a notice instead of losing it. The event id
+ * travels as the AMQP {@code message_id}; the worker deduplicates on it.
  */
 @Component
 @Profile("api")
 public class NotificationPublisher {
 
     private static final Logger log = LoggerFactory.getLogger(NotificationPublisher.class);
+    static final int SCHEMA_VERSION = 1;
 
-    private final RabbitTemplate rabbit;
-    private final JsonMapper json;
+    private final OutboxWriter outbox;
 
-    NotificationPublisher(RabbitTemplate rabbit, JsonMapper json) {
-        this.rabbit = rabbit;
-        this.json = json;
+    NotificationPublisher(OutboxWriter outbox) {
+        this.outbox = outbox;
     }
 
+    /** Must run inside a transaction (the outbox row commits with the change it announces). */
     public void publish(UUID userId, NotificationType type) {
         publish(userId, type, Map.of());
     }
@@ -47,33 +37,7 @@ public class NotificationPublisher {
     public void publish(UUID userId, NotificationType type, Map<String, String> params) {
         NotificationMessage message = new NotificationMessage(UUID.randomUUID(), userId, type.name(), Map.copyOf(params),
                 Instant.now());
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    send(message, type);
-                }
-            });
-        } else {
-            send(message, type);
-        }
-    }
-
-    private void send(NotificationMessage message, NotificationType type) {
-        try {
-            Message amqp = MessageBuilder.withBody(json.writeValueAsString(message).getBytes(StandardCharsets.UTF_8))
-                    .setContentType(MessageProperties.CONTENT_TYPE_JSON)
-                    .setContentEncoding(StandardCharsets.UTF_8.name())
-                    .setMessageId(message.eventId().toString())
-                    .setDeliveryMode(MessageDeliveryMode.PERSISTENT)
-                    .setHeader("type", type.name())
-                    .setHeader("schemaVersion", 1)
-                    .build();
-            rabbit.send(RabbitTopology.EVENTS_EXCHANGE, type.routingKey(), amqp);
-            log.info("notification_published event={} user={} type={}", message.eventId(), message.userId(), type);
-        } catch (AmqpException | tools.jackson.core.JacksonException e) {
-            log.error("notification_publish_failed event={} user={} type={} ({})", message.eventId(), message.userId(), type,
-                    e.getClass().getSimpleName());
-        }
+        outbox.append(message.eventId(), type.name(), type.routingKey(), message, SCHEMA_VERSION);
+        log.info("notification_queued event={} user={} type={}", message.eventId(), userId, type);
     }
 }

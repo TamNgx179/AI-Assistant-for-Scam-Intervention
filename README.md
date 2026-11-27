@@ -107,7 +107,7 @@ Lưu vào danh bạ không làm người nhận thành "quen"; cờ đó tính t
 
 App đăng ký token FCM của máy bằng `POST /v1/devices` (`token`, `platform` = `ANDROID` | `IOS`) và xoá bằng `DELETE /v1/devices` khi đăng xuất; `POST /v1/devices/test` gửi thông báo thử cho chính mình (3 lần / phút). Quyền: USER, REVIEWER.
 
-api đẩy yêu cầu thông báo lên exchange `transfer.events` (routing `notification.*`) **sau khi transaction commit**; worker nhận ở hàng `worker.notifications` và gửi qua FCM HTTP v1. Token chết thì xoá; lỗi tạm thử lại 3 lần rồi vào `worker.notifications.dlq`; cùng một sự kiện không gửi hai lần. Hiện có thông báo đổi mật khẩu, liên kết Google và thông báo thử.
+api ghi yêu cầu thông báo vào bảng `outbox_event` trong cùng transaction với thay đổi; publisher trong api gửi lên exchange `transfer.events` (routing `notification.*`) và chỉ coi là xong khi RabbitMQ xác nhận, lỗi thì thử lại sau 1 s, 2 s, 4 s … tối đa 60 s, không bỏ event nào (RabbitMQ tắt thì thông báo đến muộn chứ không mất); worker nhận ở hàng `worker.notifications` và gửi qua FCM HTTP v1. Token chết thì xoá; lỗi tạm thử lại 3 lần rồi vào `worker.notifications.dlq`; cùng một sự kiện không gửi hai lần. Hiện có thông báo đổi mật khẩu, liên kết Google và thông báo thử.
 
 Worker mặc định `PUSH_PROVIDER=log` (chỉ ghi log). Gửi thật thì đặt `PUSH_PROVIDER=fcm`, `FIREBASE_PROJECT_ID`, `FIREBASE_SERVICE_ACCOUNT_FILE` (đường dẫn file service account, để ngoài repo, không commit). Chi tiết ở `docs/mobile-setup.md` mục 3.5.
 

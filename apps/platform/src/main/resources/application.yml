@@ -34,8 +34,14 @@ spring:
     port: ${RABBITMQ_AMQP_HOST_PORT:55672}
     username: ${RABBITMQ_USER:platform}
     password: ${RABBITMQ_PASSWORD}
-    # A request that publishes after commit must not hang when the broker is unreachable.
+    # The outbox publisher must not hang when the broker is unreachable.
     connection-timeout: 2s
+    # P11: a message counts as sent only after the broker's ack; mandatory + returns turn an
+    # unroutable message into a failure instead of a silent drop.
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
 
 management:
   endpoints:
@@ -119,6 +125,13 @@ app:
     brevo-api-key: ${BREVO_API_KEY:}
     brevo-base-url: https://api.brevo.com
   # Push notifications (P6). provider: log (dev) | fcm. FCM settings are needed by the worker only.
+  outbox:
+    enabled: true
+    poll-interval: 500ms
+    batch-size: 50
+    confirm-timeout: 5s
+    initial-backoff: 1s
+    max-backoff: 60s
   push:
     provider: ${PUSH_PROVIDER:log}
     firebase-project-id: ${FIREBASE_PROJECT_ID:}

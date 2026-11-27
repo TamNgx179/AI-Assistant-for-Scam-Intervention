@@ -1,11 +1,11 @@
 # Kiến trúc kỹ thuật — Secure Shark (AI Assistant for Scam Intervention)
 
-Cập nhật: **26/11/2026**, khớp code tới P10 trên nhánh `feat/foundation`. Yêu cầu nghiệm thu nằm trong [spec.md](spec.md).
+Cập nhật: **27/11/2026**, khớp code tới P11 trên nhánh `feat/foundation`. Yêu cầu nghiệm thu nằm trong [spec.md](spec.md).
 
 Tài liệu có hai loại nội dung, ghi rõ ở từng mục:
 
-- **Đã có code** (P1–P10): hạ tầng local, platform hai process, tài khoản và ví nội bộ, danh bạ, thông báo đẩy, web console, feature flag, contract AI và adapter.
-- **Thiết kế đích, chưa có code** (P11–P20): phiên theo dõi hành vi, chuyển tiền, hội thoại xác minh, outbox, worker job, read model review, giám sát đầy đủ, deploy EC2.
+- **Đã có code** (P1–P11): hạ tầng local, platform hai process, tài khoản và ví nội bộ, danh bạ, thông báo đẩy, web console, feature flag, contract AI và adapter, transactional outbox + publisher.
+- **Thiết kế đích, chưa có code** (P12–P20): phiên theo dõi hành vi, chuyển tiền, hội thoại xác minh, consumer read model, worker job, giám sát đầy đủ, deploy EC2.
 
 Tên hiển thị của sản phẩm là **Secure Shark**. Các định danh đã đăng ký giữ nguyên, vì đổi sẽ làm hỏng Firebase, Google Sign-In và mã QR đã phát:
 
@@ -131,7 +131,8 @@ AI-Assistant-for-Scam-Intervention/
           ratelimit/ RedisRateLimiter        # cửa sổ cố định, Lua INCR + EXPIRE
           messaging/ RabbitTopology          # exchange, queue, DLX
           mail/      MailSender, BrevoMailSender, LogMailSender
-          outbox/    (P11)  money/ (P12)  metrics/ (P18)
+          outbox/    OutboxWriter, OutboxPublisher, OutboxEventEntity, OutboxRepository (P11)
+          money/ (P12)  metrics/ (P18)
         features/
           auth/          # đăng ký, đăng nhập, Google, OTP, refresh, web cookie, hồ sơ, ví
             AuthController, WebAuthController, ProfileController
@@ -319,14 +320,14 @@ Topology khai báo trong `RabbitTopology` (idempotent khi khởi động):
 | Read model | routing `transfer.held`, `transfer.released`, `transfer.cancelled`, `intervention.closed` → queue `worker.read-model`; DLX `transfer.events.dlx` → `worker.read-model.dlq` | Queue có, producer P11–P12 |
 | Message | persistent, `message_id` = id sự kiện, header `type`, `schemaVersion`, `correlationId` | |
 
-**Hiện tại (P6)**, `NotificationPublisher` gửi thông báo bảo mật và thông báo thử **sau khi transaction commit**. Nếu broker lỗi lúc đó thì thông báo đó mất, request của người dùng không lỗi. Từ P11, thông báo giao dịch đi qua outbox để không mất.
+**Từ P11**, mọi message đi qua outbox (Luồng 3): `NotificationPublisher` ghi một dòng `outbox_event` trong transaction của thay đổi, publisher trong api gửi đi và chỉ đánh dấu `SENT` khi broker ack. Broker lỗi thì thông báo đến muộn chứ không mất; request của người dùng chỉ ghi DB.
 
 Envelope read model (P11): `eventId`, `type`, `schemaVersion`, `transferId`, `transferVersion`, `occurredAt`, `payload`. Payload không chứa số tài khoản đầy đủ hay nội dung hội thoại.
 
 ## Luồng P — Thông báo đẩy (đã có, P6)
 
 1. App xin quyền thông báo, lấy token FCM và gọi `POST /v1/devices`. Một token thuộc tài khoản đăng ký nó gần nhất.
-2. API publish `NotificationMessage{eventId, userId, type}` vào `transfer.events` với routing `notification.<type>` sau commit.
+2. API ghi `NotificationMessage{eventId, userId, type}` vào outbox trong transaction của thay đổi; publisher gửi nó lên `transfer.events` với routing `notification.<type>`, `message_id` = `eventId`.
 3. Worker (`NotificationListener`):
    - nhận message, kiểm flag `PUSH_NOTIFICATIONS` (tắt thì ack và bỏ, không gửi bù);
    - giữ khoá chống trùng Redis `notif:{eventId}`;
@@ -437,7 +438,7 @@ Chỉ làn xám khi phải gọi `Assess` mới cần ghi trước trạng thái
 
 AI chỉ đưa khuyến nghị. Quyết định thả hay giữ do luật trong platform đưa ra, kể cả khi AI trả `RELEASE_OK`.
 
-## Luồng 3 — Outbox, RabbitMQ và worker (thiết kế đích, P11 / P15)
+## Luồng 3 — Outbox, RabbitMQ và worker (outbox + publisher đã có từ P11; consumer read model P15)
 
 ```mermaid
 sequenceDiagram
@@ -457,7 +458,14 @@ sequenceDiagram
   W-->>MQ: ack sau commit
 ```
 
-- **Publisher** chạy trong `platform-api`. Lỗi publish hoặc không có confirm trong 5 giây thì tăng `attempts` và lùi `next_attempt_at` theo backoff (1 s nhân đôi, cap 60 s), không bao giờ bỏ event.
+- **Ghi (đã có):** `OutboxWriter.append(eventId, type, routingKey, payload, schemaVersion)` chỉ chạy trong transaction đang có (`MANDATORY`), lưu kèm `correlationId` của request. Rollback thì không có dòng nào.
+- **Publisher (đã có):** `OutboxPublisher` chạy trong `platform-api`, `@Scheduled` 500 ms sau lượt trước.
+  - Mỗi lượt khoá tối đa 50 dòng đến hạn theo `id` (`FOR UPDATE SKIP LOCKED`), nên nhiều api không gửi trùng; còn tồn thì chạy lượt tiếp ngay.
+  - Gửi persistent với `message_id` = `event_id`, header `type`, `schemaVersion`, `correlationId`; publisher confirm theo từng message (`correlated`) và `mandatory`.
+  - Chỉ ack và không bị return mới thành `SENT`. Nack, return, quá 5 giây hay mất kết nối thì tăng `attempts` và lùi `next_attempt_at` 1 s, 2 s, 4 s … tối đa 60 s. Không bao giờ bỏ event.
+  - Broker đang chặn publisher (memory alarm) thì bỏ qua lượt, không giữ khoá dòng.
+  - Gửi ít nhất một lần: api chết sau ack mà trước commit thì gửi lại cùng `event_id`; bên nhận chống trùng theo id.
+  - Metric `outbox_pending_events`, `outbox_oldest_pending_age_seconds`, `outbox_publish_total{result}`.
 - **Consumer** dùng manual ack, chỉ ack sau khi transaction DB commit. Lỗi tạm thời được retry tối đa 3 lần (1 s, 2 s, 4 s), sau đó reject không requeue để vào DLQ.
 - **Idempotent và đúng thứ tự:**
   - `processed_event(event_id, consumer)` chặn xử lý lặp;
@@ -492,6 +500,7 @@ Mỗi job ghi `worker_job_last_success_timestamp_seconds{job}` để Prometheus 
 | `user_avatar` | PostgreSQL | Ảnh JPEG 256 px (`bytea` ≤ 256 KB), FK cascade |
 | `feature_flag` | PostgreSQL | `flag_key` PK, `enabled`, `version`, `updated_at`, `updated_by` |
 | `feature_flag_change` | PostgreSQL | Lịch sử đổi flag: `enabled`, `reason`, `actor_email`, `changed_at` |
+| `outbox_event` | PostgreSQL | `id` tăng dần, `event_id` unique (= `message_id`), `type`, `routing_key`, `payload jsonb`, `schema_version`, `correlation_id`, `status` (`PENDING` / `SENT`), `attempts`, `next_attempt_at`, `last_error`, `sent_at`; index một phần (next_attempt_at, id) cho dòng `PENDING` |
 | `rl:{bucket}:…` | Redis | Bộ đếm rate limit cửa sổ cố định |
 | `login:lock:{hash(email)}` | Redis | Đếm sai mật khẩu và khoá 15 phút |
 | `notif:{eventId}` | Redis | Chống gửi push trùng khi message bị giao lại |
@@ -503,7 +512,6 @@ Mỗi job ghi `worker_job_last_success_timestamp_seconds{job}` để Prometheus 
 | `transfer` | PostgreSQL | **Nguồn chuẩn trạng thái**: `amount_minor bigint check > 0`, `recipient_id`, `status`, `risk_level`, `hold_reason`, `signals jsonb`, `expires_at`, `version`. Unique(user_id, idempotency_key); index (status, expires_at), (user_id, created_at) |
 | `ledger_entry` | PostgreSQL | Unique(transfer_id, chiều): mỗi lệnh ghi sổ đúng một lần cho mỗi bên |
 | `intervention`, `dialogue_turn` | PostgreSQL | Unique(intervention_id, seq), giữ để audit |
-| `outbox_event` | PostgreSQL | `status`, `attempts`, `next_attempt_at`, index (status, next_attempt_at) |
 | `review_transfer_view` | PostgreSQL | Read model, có `transfer_version` và `last_event_at` |
 | `processed_event`, `shedlock` | PostgreSQL | PK(event_id, consumer); khoá job định kỳ |
 | `idem:{userId}:{key}` | Redis | TTL 24 giờ, chỉ là đường kiểm tra nhanh |
@@ -545,7 +553,8 @@ Mỗi job ghi `worker_job_last_success_timestamp_seconds{job}` để Prometheus 
 
 **Metric đã có:**
 - metric mặc định của Spring Boot (HTTP, JVM, Hikari);
-- `feature_flag_refresh_failures_total`.
+- `feature_flag_refresh_failures_total`;
+- `outbox_pending_events`, `outbox_oldest_pending_age_seconds`, `outbox_publish_total{result}`.
 
 **Metric dự kiến (P18):** `transfer_decision_seconds{lane}`, `transfer_decisions_total{lane,outcome}`, `session_signal_batches_total{result}`, `session_scoring_total{result}`, `session_scoring_dropped_total`, `session_score_age_seconds`, `transfer_holds_open`, `transfer_holds_expired_total`, `ai_call_duration_seconds{op}`, `ai_call_total{op,result}`, `ai_fallback_total{reason}`, `outbox_pending_events`, `outbox_oldest_pending_age_seconds`, `outbox_publish_total{result}`, `worker_events_total{type,result}`, `worker_event_duration_seconds`, `read_model_lag_seconds`, `redis_degraded_total{feature}`, `idempotency_replays_total`, `worker_job_last_success_timestamp_seconds{job}`.
 
@@ -627,7 +636,7 @@ Grafana: trên t4g.small chạy ở máy dev, nối Prometheus qua SSH tunnel. N
 | Modular monolith | Package theo feature + ArchUnit | Ranh giới rõ mà vẫn một lần deploy |
 | Feature toggle (kill switch) | `featureflag` + kiểm ở service | Tắt tính năng khi có sự cố mà không deploy lại |
 | Optimistic concurrency | `@Version` + `expectedVersion` | Hai admin không ghi đè nhau; sau này transfer |
-| Transactional Outbox (P11) | `OutboxWriter` + `OutboxPublisher` | Không mất event giữa commit và publish |
+| Transactional Outbox | `OutboxWriter` + `OutboxPublisher` | Không mất event giữa commit và publish |
 | Idempotent Consumer | `notif:` (push), sau này `processed_event` + `transferVersion` | Chịu được giao lặp và lệch thứ tự |
 | CQRS (read model, P15) | `review_transfer_view` | Console không đọc bảng nóng |
 | State Machine (P12) | `TransferStateMachine` | Chỉ cho chuyển trạng thái hợp lệ |

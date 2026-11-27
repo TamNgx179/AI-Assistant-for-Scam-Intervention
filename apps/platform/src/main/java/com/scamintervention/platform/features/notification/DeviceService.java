@@ -91,7 +91,8 @@ public class DeviceService {
             log.info("rate_limited bucket=device-test-user");
             throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMITED", "Too many requests. Try again later.", wait);
         });
-        publisher.publish(userId, NotificationType.TEST);
+        // The outbox row needs a transaction; it is sent to the worker by the outbox publisher.
+        transaction.executeWithoutResult(status -> publisher.publish(userId, NotificationType.TEST));
     }
 
     /**
