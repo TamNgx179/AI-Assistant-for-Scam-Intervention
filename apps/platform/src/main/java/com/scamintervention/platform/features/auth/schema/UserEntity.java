@@ -56,7 +56,11 @@ public class UserEntity {
     @Column(nullable = false, length = 16)
     private Role role;
 
-    @Column(name = "balance_minor", nullable = false)
+    /**
+     * Written by JPA only on insert. After that only {@code Wallets} changes it, with conditional SQL
+     * updates, so saving an entity loaded before a transfer can never write back a stale balance.
+     */
+    @Column(name = "balance_minor", nullable = false, updatable = false)
     private long balanceMinor;
 
     @Column(name = "created_at", nullable = false, updatable = false)

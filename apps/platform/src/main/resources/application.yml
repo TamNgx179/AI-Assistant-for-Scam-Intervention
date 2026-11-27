@@ -125,6 +125,21 @@ app:
     brevo-api-key: ${BREVO_API_KEY:}
     brevo-base-url: https://api.brevo.com
   # Push notifications (P6). provider: log (dev) | fcm. FCM settings are needed by the worker only.
+  transfer:
+    min-amount-minor: 1000
+    max-amount-minor: 50000000
+    hold-ttl: 15m
+    create-per-user: 10
+    idempotency-ttl: 24h
+    baseline-size: 30
+    baseline-ttl: 1h
+    # docs/spec.md rule 4: new recipient and (pasted account, confirm < 5 s, background >= 2),
+    # amount > 3 x baseline, or >= 3 confirm attempts -> hold.
+    fast-confirm-ms: 5000
+    background-count-hold: 2
+    confirm-attempts-hold: 3
+    amount-vs-baseline-hold: 3.0
+    green-amount-ratio: 1.5
   outbox:
     enabled: true
     poll-interval: 500ms

@@ -111,6 +111,23 @@ api ghi yêu cầu thông báo vào bảng `outbox_event` trong cùng transactio
 
 Worker mặc định `PUSH_PROVIDER=log` (chỉ ghi log). Gửi thật thì đặt `PUSH_PROVIDER=fcm`, `FIREBASE_PROJECT_ID`, `FIREBASE_SERVICE_ACCOUNT_FILE` (đường dẫn file service account, để ngoài repo, không commit). Chi tiết ở `docs/mobile-setup.md` mục 3.5.
 
+## Chuyển tiền (API)
+
+Chuyển tiền giữa các tài khoản trong ví. Server tự quyết định thả ngay hay tạm giữ để xác minh; lỗi của AI hay Redis chỉ làm lệnh bị giữ, không bao giờ làm tiền đi sai.
+
+| Route | Quyền | Body / tham số | Kết quả |
+| --- | --- | --- | --- |
+| `POST /v1/transfers` | USER | header `Idempotency-Key` (UUID); `recipient` (username, `@username`, số TK 10 số hoặc `qrPayload`), `amountMinor` (1.000–50.000.000), `note` (≤ 140, tuỳ chọn), `signals` (`msFromOpenToConfirm`, `accountPasted`, `backgroundCount`, `confirmAttempts`), `sessionId` (tuỳ chọn, dùng từ P13) | 201 `{id, status: RELEASED \| HELD, lane: GREEN \| GREY \| RED, hold?, balanceMinor, …}`; cùng key cùng body → 200 lệnh cũ; cùng key khác body → 409 `IDEMPOTENCY_KEY_REUSED`; số dư không đủ → 422 `INSUFFICIENT_BALANCE`; 10 lệnh / phút |
+| `GET /v1/transfers/{id}` | USER | — | người gửi: đủ thông tin; người nhận: chỉ lệnh `RELEASED` (`direction: IN`); người khác → 404 |
+| `GET /v1/transfers?cursor=&limit=` | USER | `limit` 1–50 (mặc định 20) | `{items, nextCursor}`, lệnh gửi và lệnh nhận, mới nhất trước |
+
+Phân làn (ngưỡng trong `app.transfer.*`):
+- **Đỏ:** người nhận mới kèm dán số TK / xác nhận dưới 5 giây / xuống nền từ 2 lần; số tiền > 3 lần baseline; bấm xác nhận từ 3 lần → giữ ngay, không gọi AI.
+- **Xanh:** người nhận quen (đã có lệnh thả) và số tiền ≤ 1,5 lần baseline → thả ngay.
+- **Xám:** còn lại → `Assess` (800 ms); chỉ thả khi AI trả `LOW`, mọi lỗi → giữ.
+
+Thả lệnh trừ người gửi và cộng người nhận trong cùng transaction, kèm hai dòng `ledger_entry`; event và thông báo đẩy ("Bạn vừa nhận tiền", "Lệnh chuyển đang được giữ") đi qua outbox. Hội thoại xác minh và thả / huỷ lệnh bị giữ có ở P14.
+
 ## Feature flag (API)
 
 Quản trị viên tạm tắt tính năng mobile từ web console, không cần build lại app. Server tự chặn tính năng bị tắt (403 `FEATURE_DISABLED`, kèm `feature`); app ẩn hoặc khoá phần đó. Mỗi process đọc lại flag sau tối đa 5 giây.

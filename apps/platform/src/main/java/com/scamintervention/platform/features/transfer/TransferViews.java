@@ -1,0 +1,133 @@
+package com.scamintervention.platform.features.transfer;
+
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+import com.scamintervention.platform.common.web.ApiException;
+import com.scamintervention.platform.features.auth.AccountDirectory;
+import com.scamintervention.platform.features.transfer.TransferTypes.Direction;
+import com.scamintervention.platform.features.transfer.TransferTypes.Status;
+import com.scamintervention.platform.features.transfer.dto.TransferPage;
+import com.scamintervention.platform.features.transfer.dto.TransferResponse;
+import com.scamintervention.platform.features.transfer.schema.TransferEntity;
+import com.scamintervention.platform.features.transfer.schema.TransferRepository;
+import org.springframework.context.annotation.Profile;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * What each party may see (P12 rule 17): the sender sees everything of their transfer; the
+ * recipient sees a transfer only once it is RELEASED, without lane or hold details; anyone else
+ * gets 404, as if it did not exist.
+ */
+@Component
+@Profile("api")
+class TransferViews {
+
+    static final int DEFAULT_LIMIT = 20;
+    static final int MAX_LIMIT = 50;
+
+    private final TransferRepository transfers;
+    private final AccountDirectory accounts;
+
+    TransferViews(TransferRepository transfers, AccountDirectory accounts) {
+        this.transfers = transfers;
+        this.accounts = accounts;
+    }
+
+    @Transactional(readOnly = true)
+    TransferResponse get(UUID transferId, UUID viewer) {
+        TransferEntity transfer = transfers.findById(transferId).filter(t -> visibleTo(t, viewer))
+                .orElseThrow(TransferViews::notFound);
+        return of(transfer, viewer);
+    }
+
+    @Transactional(readOnly = true)
+    TransferPage history(UUID viewer, String cursor, Integer limit) {
+        int size = limit == null ? DEFAULT_LIMIT : limit;
+        if (size < 1 || size > MAX_LIMIT) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "LIMIT_OUT_OF_RANGE", "limit must be between 1 and 50.");
+        }
+        Instant beforeAt = null;
+        UUID beforeId = null;
+        if (cursor != null && !cursor.isBlank()) {
+            try {
+                String[] parts = new String(Base64.getUrlDecoder().decode(cursor), StandardCharsets.UTF_8).split("\\|", 2);
+                beforeAt = Instant.parse(parts[0]);
+                beforeId = UUID.fromString(parts[1]);
+            } catch (RuntimeException e) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "CURSOR_INVALID", "The cursor is not valid.");
+            }
+        }
+        List<TransferEntity> rows = transfers.history(viewer, beforeAt, beforeId, size + 1);
+        boolean more = rows.size() > size;
+        List<TransferEntity> page = more ? rows.subList(0, size) : rows;
+        Map<UUID, AccountDirectory.Account> parties = parties(page);
+        List<TransferResponse> items = new ArrayList<>(page.size());
+        for (TransferEntity transfer : page) {
+            items.add(view(transfer, viewer, parties));
+        }
+        String next = null;
+        if (more) {
+            TransferEntity last = page.get(page.size() - 1);
+            next = Base64.getUrlEncoder().withoutPadding().encodeToString(
+                    (last.getCreatedAt() + "|" + last.getId()).getBytes(StandardCharsets.UTF_8));
+        }
+        return new TransferPage(items, next);
+    }
+
+    TransferResponse of(TransferEntity transfer, UUID viewer) {
+        return view(transfer, viewer, parties(List.of(transfer)));
+    }
+
+    private Map<UUID, AccountDirectory.Account> parties(List<TransferEntity> transfers) {
+        Set<UUID> ids = new HashSet<>();
+        for (TransferEntity transfer : transfers) {
+            if (transfer.getUserId() != null) {
+                ids.add(transfer.getUserId());
+            }
+            if (transfer.getRecipientId() != null) {
+                ids.add(transfer.getRecipientId());
+            }
+        }
+        return accounts.findAll(ids);
+    }
+
+    private static TransferResponse view(TransferEntity t, UUID viewer, Map<UUID, AccountDirectory.Account> parties) {
+        boolean sender = viewer.equals(t.getUserId());
+        TransferResponse.Party counterparty;
+        if (sender) {
+            AccountDirectory.Account recipient = t.getRecipientId() == null ? null : parties.get(t.getRecipientId());
+            counterparty = new TransferResponse.Party(t.getRecipientAccountNumber(),
+                    recipient == null ? null : recipient.username(), recipient == null ? null : recipient.avatarUrl());
+        } else {
+            AccountDirectory.Account from = t.getUserId() == null ? null : parties.get(t.getUserId());
+            counterparty = from == null ? new TransferResponse.Party(null, null, null)
+                    : new TransferResponse.Party(from.accountNumber(), from.username(), from.avatarUrl());
+        }
+        TransferResponse.Hold hold = sender && t.getStatus() == Status.HELD
+                ? new TransferResponse.Hold(t.getHoldReason().name(), t.getHoldMode().name(), t.getFirstQuestion(),
+                        t.getExpiresAt())
+                : null;
+        return new TransferResponse(t.getId(), sender ? Direction.OUT.name() : Direction.IN.name(), t.getStatus().name(),
+                sender ? t.getLane().name() : null, t.getAmountMinor(), t.getNote(), counterparty, hold, t.getCreatedAt(),
+                t.getReleasedAt(), t.getVersion(), null);
+    }
+
+    private static boolean visibleTo(TransferEntity transfer, UUID viewer) {
+        return viewer.equals(transfer.getUserId())
+                || (viewer.equals(transfer.getRecipientId()) && transfer.getStatus() == Status.RELEASED);
+    }
+
+    static ApiException notFound() {
+        return new ApiException(HttpStatus.NOT_FOUND, "TRANSFER_NOT_FOUND", "There is no such transfer.");
+    }
+}

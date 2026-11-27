@@ -18,7 +18,27 @@ import org.springframework.validation.annotation.Validated;
 @ConfigurationProperties("app")
 @Validated
 public record AppProperties(@Valid @NotNull Ai ai, @Valid @NotNull Auth auth, @Valid @NotNull Mail mail,
-        @Valid @NotNull Push push, @Valid @NotNull Outbox outbox) {
+        @Valid @NotNull Push push, @Valid @NotNull Outbox outbox, @Valid @NotNull Transfer transfer) {
+
+    /**
+     * Transfers (P12). Amounts are in dong. The rule thresholds implement docs/spec.md rule 4; the
+     * green lane accepts at most {@code greenAmountRatio} times the sender's baseline (median of the
+     * last {@code baselineSize} released transfers, cached {@code baselineTtl}).
+     */
+    public record Transfer(
+            @Min(1) long minAmountMinor,
+            @Min(1) long maxAmountMinor,
+            @NotNull @DurationMin(minutes = 1) Duration holdTtl,
+            @Min(1) int createPerUser,
+            @NotNull @DurationMin(minutes = 1) Duration idempotencyTtl,
+            @Min(1) @Max(1000) int baselineSize,
+            @NotNull @DurationMin(seconds = 1) Duration baselineTtl,
+            @Min(0) long fastConfirmMs,
+            @Min(1) int backgroundCountHold,
+            @Min(1) int confirmAttemptsHold,
+            @jakarta.validation.constraints.DecimalMin("1.0") double amountVsBaselineHold,
+            @jakarta.validation.constraints.DecimalMin("0.1") double greenAmountRatio) {
+    }
 
     /**
      * Transactional outbox publisher (P11, api only). Every {@code pollInterval} it sends up to

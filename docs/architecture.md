@@ -1,11 +1,11 @@
 # Kiến trúc kỹ thuật — Secure Shark (AI Assistant for Scam Intervention)
 
-Cập nhật: **27/11/2026**, khớp code tới P11 trên nhánh `feat/foundation`. Yêu cầu nghiệm thu nằm trong [spec.md](spec.md).
+Cập nhật: **27/11/2026**, khớp code tới P12 trên nhánh `feat/foundation`. Yêu cầu nghiệm thu nằm trong [spec.md](spec.md).
 
 Tài liệu có hai loại nội dung, ghi rõ ở từng mục:
 
-- **Đã có code** (P1–P11): hạ tầng local, platform hai process, tài khoản và ví nội bộ, danh bạ, thông báo đẩy, web console, feature flag, contract AI và adapter, transactional outbox + publisher.
-- **Thiết kế đích, chưa có code** (P12–P20): phiên theo dõi hành vi, chuyển tiền, hội thoại xác minh, consumer read model, worker job, giám sát đầy đủ, deploy EC2.
+- **Đã có code** (P1–P12): hạ tầng local, platform hai process, tài khoản và ví nội bộ, danh bạ, thông báo đẩy, web console, feature flag, contract AI và adapter, transactional outbox + publisher, tạo lệnh chuyển (phân làn, `Assess`, ghi sổ kép, idempotency) và xem lệnh.
+- **Thiết kế đích, chưa có code** (P13–P20): phiên theo dõi hành vi, hội thoại xác minh và thả / huỷ lệnh bị giữ, consumer read model, worker job, giám sát đầy đủ, deploy EC2.
 
 Tên hiển thị của sản phẩm là **Secure Shark**. Các định danh đã đăng ký giữ nguyên, vì đổi sẽ làm hỏng Firebase, Google Sign-In và mã QR đã phát:
 
@@ -144,7 +144,9 @@ AI-Assistant-for-Scam-Intervention/
           notification/  # DeviceController, NotificationPublisher (api), NotificationListener (worker), FcmPushSender
           featureflag/   # Feature (enum), FeatureFlags (ảnh chụp 5 s), FeatureFlagService, FeatureFlagController
           ai/            # AiRiskPort, GrpcAiRiskAdapter, AiClientConfig (Resilience4j)
-          session/ transfer/ intervention/ review/   (P12–P16)
+          transfer/      # TransferController, TransferService, TransferStateMachine, RiskRules, TransferCaches,
+                         # TransferEvents, TransferViews, dto/, schema/ (transfer, ledger_entry) (P12)
+          session/ intervention/ review/   (P13–P16)
         worker/ projector/ jobs/                      (P15)
       src/main/resources/
         application.yml
@@ -265,6 +267,8 @@ Tất cả route có tiền tố `/v1`, JSON, lỗi theo `application/problem+js
 | `POST`, `DELETE /v1/devices`, `POST /v1/devices/test` | USER / REVIEWER | Token FCM của máy; gửi push thử |
 | `GET /v1/admin/feature-flags`, `/changes` | REVIEWER / ADMIN | Danh sách flag và lịch sử thay đổi |
 | `PUT /v1/admin/feature-flags/{key}` | ADMIN | `enabled`, `expectedVersion`, `reason` (3–200 ký tự) |
+| `POST /v1/transfers` | USER | Header `Idempotency-Key` (UUID, bắt buộc). Body: `recipient` (username / số TK / QR như lookup), `amountMinor` (1.000–50.000.000), `note` (≤ 140), `signals`, `sessionId` (dùng từ P13). 201 kèm `status` (`RELEASED` / `HELD`), `lane`, `hold` (lý do, chế độ, câu hỏi đầu, hạn) và số dư mới; gửi lại cùng key và body trả 200 với lệnh cũ, khác body 409. Số dư không đủ 422, 10 lệnh / phút (P12) |
+| `GET /v1/transfers/{id}`, `GET /v1/transfers?cursor=&limit=` | USER | Người gửi thấy đủ; người nhận chỉ thấy lệnh `RELEASED` (không có làn, lý do giữ); người khác 404. Lịch sử gồm lệnh gửi và lệnh nhận, mới nhất trước, phân trang cursor (P12) |
 
 **Thiết kế đích (P12–P16):**
 
@@ -272,8 +276,6 @@ Tất cả route có tiền tố `/v1`, JSON, lỗi theo `application/problem+js
 | --- | --- | --- |
 | `POST /v1/sessions` | USER | Mở phiên khi vào màn chuyển tiền → `sessionId`, `expiresAt` (15 phút) |
 | `POST /v1/sessions/{id}/signals` | USER (chủ phiên) | Lô tín hiệu có `seq` tăng dần, tối đa 50 sự kiện / lô. Trả **202** ngay kèm `risk` hiện tại (`level`, `interrupt`, câu hỏi đầu nếu cần can thiệp sớm). Không chờ AI |
-| `POST /v1/transfers` | USER | Header `Idempotency-Key` (UUID, bắt buộc). Body: `sessionId`, `recipient` (username / số TK / QR như lookup), `amountMinor`, `note`, `signals`. Trả 201 kèm `status` (`RELEASED` hoặc `HELD`) và câu hỏi đầu nếu bị giữ. Gửi lại cùng key và body trả 200 với kết quả cũ |
-| `GET /v1/transfers/{id}`, `GET /v1/transfers` | USER (chủ sở hữu) | Trạng thái, `version`, intervention hiện tại; danh sách phân trang cursor |
 | `POST /v1/transfers/{id}/answers` | USER | `turnSeq`, `answer` (≤ 500 ký tự) → câu hỏi tiếp hoặc `closed` kèm khuyến nghị |
 | `POST /v1/transfers/{id}/release`, `/cancel` | USER | `expectedVersion`. Thả chỉ khi luật cho phép (xem spec); huỷ luôn được khi `HELD` |
 | `GET /v1/review/transfers`, `/{id}`, `/review/stats` | REVIEWER / ADMIN | Read model, transcript, thống kê kèm `asOf` |
@@ -337,9 +339,8 @@ Envelope read model (P11): `eventId`, `type`, `schemaVersion`, `transferId`, `tr
 Loại thông báo hiện có:
 - `SECURITY_PASSWORD_CHANGED`;
 - `SECURITY_GOOGLE_LINKED`;
-- `TEST`.
-
-Thông báo giao dịch ("nhận tiền", "lệnh bị giữ"…) thêm từ P12.
+- `TEST`;
+- `TRANSFER_RECEIVED` (người nhận, khi lệnh `RELEASED`) và `TRANSFER_HELD` (người gửi, khi lệnh bị giữ), từ P12. Text không chứa số tiền, số tài khoản hay số dư.
 
 ## Luồng F — Feature flag (đã có, P10)
 
@@ -385,7 +386,18 @@ AI chạy liên tục trong lúc người dùng thao tác, nhưng **không bao g
 
 Nếu `platform-api` restart, chỉ mất các lượt chấm đang chạy dở. Snapshot vẫn nằm ở Redis, lượt tín hiệu sau sẽ chấm lại.
 
-## Luồng 1 — Bấm "Chuyển" và quyết định giữ / thả (thiết kế đích, P12)
+## Luồng 1 — Bấm "Chuyển" và quyết định giữ / thả (đã có từ P12, trừ điểm phiên P13)
+
+**Đã có (P12):**
+- Kiểm theo thứ tự: dữ liệu → idempotency (lệnh cũ trả lại, không tính rate limit) → rate limit → người nhận → số dư.
+- `TransferCaches` giữ hai đường tắt Redis: claim `idem:{userId}:{key}` (SET NX 24 giờ) và `baseline:{userId}` (trung vị 30 lệnh `RELEASED` gần nhất, 1 giờ, xoá sau mỗi lần thả). Redis lỗi thì đi thẳng PostgreSQL và **không gọi AI**.
+- `RiskRules` (không I/O) chọn làn. Chưa có điểm phiên (P13), nên mọi lệnh coi như thiếu điểm.
+- Làn xanh / đỏ quyết định trong một transaction. Làn xám ghi `ASSESSING`, gọi `Assess` ngoài transaction, rồi áp quyết định trong transaction thứ hai.
+- Thả: `Wallets.move` (trong `auth`) cập nhật hai tài khoản theo thứ tự id, trừ có điều kiện `balance_minor >= amount`; ghi hai `ledger_entry`; event `transfer.released` và push `TRANSFER_RECEIVED` vào outbox. Hết tiền giữa chừng thì không có lệnh nào và trả 422.
+- Giữ: lưu `hold_reason`, `hold_mode` (`AI` / `SCRIPTED`), câu hỏi đầu, `expires_at` (15 phút) trên lệnh; event `transfer.held` và push `TRANSFER_HELD`. Bảng `intervention` và hội thoại ở P14.
+- `app_user.balance_minor` không ghi được qua JPA sau khi tạo (`updatable = false`), nên lưu entity tài khoản không bao giờ ghi đè số dư cũ.
+
+**Thiết kế đầy đủ:**
 
 Lúc này điểm phiên thường đã có sẵn, nên request chỉ còn đọc Redis, chạy luật và ghi DB. RabbitMQ không nằm trên đường này.
 
@@ -505,20 +517,21 @@ Mỗi job ghi `worker_job_last_success_timestamp_seconds{job}` để Prometheus 
 | `login:lock:{hash(email)}` | Redis | Đếm sai mật khẩu và khoá 15 phút |
 | `notif:{eventId}` | Redis | Chống gửi push trùng khi message bị giao lại |
 
-**Thiết kế đích (P11–P15):**
+| `transfer` (P12) | PostgreSQL | **Nguồn chuẩn trạng thái**: `user_id`, `recipient_id` (`ON DELETE SET NULL`), `recipient_account_number` (chép lúc tạo), `amount_minor > 0`, `note`, `status`, `lane`, `risk_level`, `hold_reason`, `hold_mode`, `first_question`, `signals jsonb`, `idempotency_key`, `request_hash`, `expires_at`, `version`, `released_at`. Unique(user_id, idempotency_key); index (user_id, created_at), (recipient_id, created_at) cho lệnh `RELEASED`, (status, expires_at), (user_id, recipient_id) cho lệnh `RELEASED` |
+| `ledger_entry` (P12) | PostgreSQL | Unique(transfer_id, direction): một `DEBIT` và một `CREDIT` cho mỗi lệnh `RELEASED`, kèm `balance_after >= 0` |
+| `idem:{userId}:{key}` (P12) | Redis | TTL 24 giờ, chỉ là đường kiểm tra nhanh |
+| `baseline:{userId}` (P12) | Redis | TTL 1 giờ, xoá sau mỗi lần thả; thiếu thì tính lại từ 30 lệnh `RELEASED` gần nhất |
+
+**Thiết kế đích (P13–P15):**
 
 | Bảng / key | Nơi lưu | Ghi chú |
 | --- | --- | --- |
-| `transfer` | PostgreSQL | **Nguồn chuẩn trạng thái**: `amount_minor bigint check > 0`, `recipient_id`, `status`, `risk_level`, `hold_reason`, `signals jsonb`, `expires_at`, `version`. Unique(user_id, idempotency_key); index (status, expires_at), (user_id, created_at) |
-| `ledger_entry` | PostgreSQL | Unique(transfer_id, chiều): mỗi lệnh ghi sổ đúng một lần cho mỗi bên |
 | `intervention`, `dialogue_turn` | PostgreSQL | Unique(intervention_id, seq), giữ để audit |
 | `review_transfer_view` | PostgreSQL | Read model, có `transfer_version` và `last_event_at` |
 | `processed_event`, `shedlock` | PostgreSQL | PK(event_id, consumer); khoá job định kỳ |
-| `idem:{userId}:{key}` | Redis | TTL 24 giờ, chỉ là đường kiểm tra nhanh |
 | `sess:{sessionId}`, `sess:{sessionId}:events` | Redis | Chủ phiên, `lastSeq`, 200 sự kiện cuối, TTL 15 phút |
 | `risk:{sessionId}`, `score-lock:{sessionId}` | Redis | `RiskSnapshot` mới nhất; debounce chấm điểm |
 | `iv:{transferId}`, `lock:converse:{transferId}` | Redis | Session hội thoại (dựng lại được từ PostgreSQL); khoá lượt |
-| `baseline:{userId}` | Redis | TTL 1 giờ, thiếu thì tính lại từ 30 lệnh gần nhất |
 
 **Redis không phải nguồn chuẩn.** Mất toàn bộ Redis thì hệ thống chậm hơn và giữ lệnh nhiều hơn, nhưng không mất lệnh, không tạo trùng và không thả tiền sai.
 - Redis chạy không persistence, `maxmemory 64mb`, `maxmemory-policy volatile-ttl`; mọi key đều có TTL.

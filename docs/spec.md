@@ -2,9 +2,9 @@
 
 Đây là yêu cầu nghiệm thu cho phần **platform** (platform-api, platform-worker và hạ tầng Redis, RabbitMQ, PostgreSQL, Prometheus, Grafana).
 
-**Cập nhật 27/11/2026, khớp code tới P11.**
-- **Đã có code và test:** rule 37–60 (tài khoản, ví nội bộ, danh bạ, thông báo đẩy, vai trò, feature flag) và AC-33..AC-42 (trừ AC-37, nghiệm thu ở P12); phần outbox của rule 17 và 18 (P11), kèm EC-21, EC-23, EC-24, EC-29. Bằng chứng nằm trong bảng đối chiếu của từng part.
-- **Thiết kế đích, chưa nghiệm thu (P12–P20):** phần còn lại của rule 1–36 (chuyển tiền, phiên, hội thoại, consumer read model, worker job, giám sát, deploy) và AC-1..AC-32. AC-8 và AC-9 cần read model (P15).
+**Cập nhật 27/11/2026, khớp code tới P12.**
+- **Đã có code và test:** rule 37–60 (tài khoản, ví nội bộ, danh bạ, thông báo đẩy, vai trò, feature flag) và AC-33..AC-42 (trừ AC-37, nghiệm thu ở P12); phần outbox của rule 17 và 18 (P11), kèm EC-21, EC-23, EC-24, EC-29; tạo lệnh, phân làn khi chưa có điểm phiên, idempotency và ghi sổ của rule 1–8, 15 (tạo lệnh), 16 (khi tạo lệnh), 26 (P12), kèm EC-1..EC-4, EC-9..EC-13, EC-15 và AC-1..AC-4 (phần tạo lệnh). Bằng chứng nằm trong bảng đối chiếu của từng part.
+- **Thiết kế đích, chưa nghiệm thu (P13–P20):** phần còn lại của rule 1–36 (chuyển tiền, phiên, hội thoại, consumer read model, worker job, giám sát, deploy) và AC-1..AC-32. AC-8 và AC-9 cần read model (P15).
 
 Tên hiển thị của sản phẩm là **Secure Shark**. Thiết kế chi tiết nằm trong [architecture.md](architecture.md). Mô hình, prompt và chất lượng câu hỏi của AI service do đội AI sở hữu và **không** được đặc tả ở đây. Spec này chỉ quy định cách platform gọi AI và xử lý khi AI lỗi.
 

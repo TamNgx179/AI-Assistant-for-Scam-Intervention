@@ -13,7 +13,11 @@ public enum NotificationType {
             "Mật khẩu tài khoản của bạn vừa được đổi. Nếu không phải bạn, hãy đặt lại mật khẩu ngay."),
     SECURITY_GOOGLE_LINKED("Đã liên kết Google",
             "Tài khoản của bạn vừa được liên kết với Google. Nếu không phải bạn, hãy đặt lại mật khẩu ngay."),
-    TEST("Thông báo thử", "Thông báo đẩy đã hoạt động trên thiết bị này.");
+    TEST("Thông báo thử", "Thông báo đẩy đã hoạt động trên thiết bị này."),
+    TRANSFER_RECEIVED("Bạn vừa nhận tiền",
+            "Có một khoản tiền vừa chuyển vào ví Secure Shark của bạn. Mở app để xem chi tiết."),
+    TRANSFER_HELD("Lệnh chuyển đang được giữ",
+            "Secure Shark tạm giữ lệnh chuyển của bạn để xác minh. Mở app để trả lời vài câu hỏi trước khi tiền đi.");
 
     private final String title;
     private final String body;
