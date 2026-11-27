@@ -69,7 +69,7 @@ API và worker là **hai process role của cùng một codebase**, không phả
 
 **Chốt 23/11/2026:** Platform là một ứng dụng Spring Boot chia package theo feature và chạy thành hai process bằng Spring profile `api` và `worker`. Không tách Transfer, Review hay Worker thành service riêng.
 
-Feature hiện có: `auth` (tài khoản, hồ sơ, ví), `payee`, `notification`, `featureflag`, `ai`. Sẽ thêm `session`, `transfer`, `intervention`, `review` từ P12.
+Feature hiện có: `auth` (tài khoản, hồ sơ, ví), `payee`, `notification`, `featureflag`, `ai`. `session` (P13) và `transfer` (P12). Sẽ thêm `intervention`, `review`.
 
 Lý do:
 
@@ -275,7 +275,7 @@ Tất cả route có tiền tố `/v1`, JSON, lỗi theo `application/problem+js
 | Route | Quyền | Hợp đồng tối thiểu |
 | --- | --- | --- |
 | `POST /v1/sessions` | USER | Mở phiên khi vào màn chuyển tiền → `sessionId`, `expiresAt` (15 phút) |
-| `POST /v1/sessions/{id}/signals` | USER (chủ phiên) | Lô tín hiệu có `seq` tăng dần, tối đa 50 sự kiện / lô. Trả **202** ngay kèm `risk` hiện tại (`level`, `interrupt`, câu hỏi đầu nếu cần can thiệp sớm). Không chờ AI |
+| `POST /v1/sessions/{id}/signals` | USER (chủ phiên) | Lô tín hiệu có `seq` tăng dần, tối đa 50 sự kiện / lô. Trả **202** ngay, body `{accepted, risk}`. `risk` luôn là object `{level, interrupt, firstQuestion?, scoredAt?, seq?}` với `level` ∈ `UNKNOWN`/`LOW`/`MEDIUM`/`HIGH` (`UNKNOWN` khi chưa chấm hoặc Redis mất; khi đó `accepted=false`). `seq` lặp hoặc cũ → 202 `accepted=false`. Phiên của người khác hoặc đã hết hạn → 404 `SESSION_NOT_FOUND`. Không chờ AI |
 | `POST /v1/transfers/{id}/answers` | USER | `turnSeq`, `answer` (≤ 500 ký tự) → câu hỏi tiếp hoặc `closed` kèm khuyến nghị |
 | `POST /v1/transfers/{id}/release`, `/cancel` | USER | `expectedVersion`. Thả chỉ khi luật cho phép (xem spec); huỷ luôn được khi `HELD` |
 | `GET /v1/review/transfers`, `/{id}`, `/review/stats` | REVIEWER / ADMIN | Read model, transcript, thống kê kèm `asOf` |
@@ -371,16 +371,16 @@ Mục đích: quản trị viên tạm tắt một tính năng mobile mà không
 
 Flag cho luồng chuyển tiền (P12+) nếu thêm thì flag nào ảnh hưởng quyết định giữ / thả phải **fail closed**.
 
-## Luồng 0 — Theo dõi hành vi trong phiên (thiết kế đích, P13)
+## Luồng 0 — Theo dõi hành vi trong phiên (P13)
 
 AI chạy liên tục trong lúc người dùng thao tác, nhưng **không bao giờ nằm trên đường request của người dùng**.
 
 1. Vào màn chuyển tiền, app gọi `POST /v1/sessions` lấy `sessionId`.
 2. App gom sự kiện hành vi, gửi lô mỗi khoảng 2 giây hoặc ngay khi có sự kiện mạnh (`field_paste`, `app_background`, `call_active`).
-3. `SessionSignalService` kiểm chủ phiên, `seq` và giới hạn, append vào Redis `sess:{id}:events` (giữ 200 sự kiện cuối), rồi trả 202 kèm `risk:{id}` hiện tại. Thời gian xử lý mục tiêu dưới 30 ms.
+3. `SessionService` kiểm chủ phiên, `seq` và giới hạn bằng một script Lua (hai lô cùng `seq` song song chỉ lưu một), append vào Redis `sess:{id}:events` (giữ 200 sự kiện cuối), rồi trả 202 kèm `risk:{id}` hiện tại. Thời gian xử lý mục tiêu dưới 30 ms.
 4. `SessionScoringService` debounce:
    - chỉ chấm lại khi có sự kiện mới đáng kể, tối đa 1 lần mỗi 3 giây và 20 lần mỗi phiên (khoá `score-lock:{id}`);
-   - việc chấm chạy trong executor có giới hạn (32 việc đồng thời, hàng chờ 100); đầy thì bỏ lượt này, lượt sau chấm bù.
+   - việc chấm chạy trong executor có giới hạn (32 luồng, hàng chờ 100, `AbortPolicy`); đầy thì bỏ lượt này, trả lại lượt đã giữ, lô sau chấm bù. Snapshot ghi theo `seq` (không bao giờ giảm).
 5. Executor gọi `ScoreSession` với deadline 300 ms, ghi `RiskSnapshot` vào `risk:{id}` (level, lý do, `scoredAt`, `seq` đã chấm). Lỗi thì giữ snapshot cũ và ghi metric, không ném lỗi cho app.
 6. Nếu snapshot báo `interrupt=true`, lô tín hiệu tiếp theo trả kèm cờ can thiệp và câu hỏi đầu. App hiện bước xác minh ngay, trước cả khi người dùng bấm "Chuyển".
 
@@ -391,7 +391,7 @@ Nếu `platform-api` restart, chỉ mất các lượt chấm đang chạy dở.
 **Đã có (P12):**
 - Kiểm theo thứ tự: dữ liệu → idempotency (lệnh cũ trả lại, không tính rate limit) → rate limit → người nhận → số dư.
 - `TransferCaches` giữ hai đường tắt Redis: claim `idem:{userId}:{key}` (SET NX 24 giờ) và `baseline:{userId}` (trung vị 30 lệnh `RELEASED` gần nhất, 1 giờ, xoá sau mỗi lần thả). Redis lỗi thì đi thẳng PostgreSQL và **không gọi AI**.
-- `RiskRules` (không I/O) chọn làn. Chưa có điểm phiên (P13), nên mọi lệnh coi như thiếu điểm.
+- `RiskRules` (không I/O) chọn làn, nhận thêm điểm phiên từ `SessionScores` nếu request có `sessionId`. Điểm phiên chỉ được giữ thêm: `HIGH`/`interrupt` (dù cũ) → đỏ `SESSION_RISK`; `MEDIUM` còn mới ở làn xám → giữ `SESSION_RISK` không gọi `Assess`; làn xanh cần điểm `LOW` còn mới (hoặc phiên chưa có điểm). Làn xám có điểm `LOW` vẫn gọi `Assess` vì `ScoreSession` có thể chấm trước khi user chọn người nhận hay số tiền. `sessionId` của user khác → 404; phiên hết hạn, không tồn tại hoặc Redis mất → coi như không có điểm.
 - Làn xanh / đỏ quyết định trong một transaction. Làn xám ghi `ASSESSING`, gọi `Assess` ngoài transaction, rồi áp quyết định trong transaction thứ hai.
 - Thả: `Wallets.move` (trong `auth`) cập nhật hai tài khoản theo thứ tự id, trừ có điều kiện `balance_minor >= amount`; ghi hai `ledger_entry`; event `transfer.released` và push `TRANSFER_RECEIVED` vào outbox. Hết tiền giữa chừng thì không có lệnh nào và trả 422.
 - Giữ: lưu `hold_reason`, `hold_mode` (`AI` / `SCRIPTED`), câu hỏi đầu, `expires_at` (15 phút) trên lệnh; event `transfer.held` và push `TRANSFER_HELD`. Bảng `intervention` và hội thoại ở P14.
@@ -415,7 +415,7 @@ Lúc này điểm phiên thường đã có sẵn, nên request chỉ còn đọ
 | --- | --- | --- | --- |
 | **Xanh** | Luật không bắt gì, người nhận quen, số tiền trong baseline, và điểm phiên (nếu có, còn mới) là `LOW` | Thả ngay, không gọi AI | < 150 ms |
 | **Đỏ** | Luật bắt dấu hiệu rõ, hoặc điểm phiên `HIGH` / `interrupt` | Giữ ngay, câu hỏi đầu lấy từ snapshot hoặc câu dự phòng | < 300 ms |
-| **Xám** | Còn lại | Điểm phiên còn mới (≤ 5 giây) thì dùng luôn. Thiếu hoặc cũ thì gọi `Assess` deadline 800 ms; lỗi hoặc quá hạn thì giữ | < 150 ms khi có điểm, < 1 s khi phải gọi AI |
+| **Xám** | Còn lại | Gọi `Assess` deadline 800 ms; lỗi hoặc quá hạn thì giữ. Điểm phiên `MEDIUM` còn mới (≤ 5 giây) giữ lệnh ngay không gọi AI; điểm `LOW` không thả lệnh | < 150 ms khi giữ bằng điểm phiên, < 1 s khi phải gọi AI |
 
 5. **Một transaction duy nhất:**
    - insert `transfer` (unique `(user_id, idempotency_key)`, `request_hash`);
@@ -569,7 +569,7 @@ Mỗi job ghi `worker_job_last_success_timestamp_seconds{job}` để Prometheus 
 - `feature_flag_refresh_failures_total`;
 - `outbox_pending_events`, `outbox_oldest_pending_age_seconds`, `outbox_publish_total{result}`.
 
-**Metric dự kiến (P18):** `transfer_decision_seconds{lane}`, `transfer_decisions_total{lane,outcome}`, `session_signal_batches_total{result}`, `session_scoring_total{result}`, `session_scoring_dropped_total`, `session_score_age_seconds`, `transfer_holds_open`, `transfer_holds_expired_total`, `ai_call_duration_seconds{op}`, `ai_call_total{op,result}`, `ai_fallback_total{reason}`, `outbox_pending_events`, `outbox_oldest_pending_age_seconds`, `outbox_publish_total{result}`, `worker_events_total{type,result}`, `worker_event_duration_seconds`, `read_model_lag_seconds`, `redis_degraded_total{feature}`, `idempotency_replays_total`, `worker_job_last_success_timestamp_seconds{job}`.
+**Metric (P13 đã phát: `session_signal_seconds`, `session_signal_batches_total{result}`, `session_scoring_total{result}`, `session_scoring_dropped_total`, `session_score_age_seconds`, `executor_*{name=session-scoring}`; còn lại dự kiến P18):** `transfer_decision_seconds{lane}`, `transfer_decisions_total{lane,outcome}`, `session_signal_batches_total{result}`, `session_scoring_total{result}`, `session_scoring_dropped_total`, `session_score_age_seconds`, `transfer_holds_open`, `transfer_holds_expired_total`, `ai_call_duration_seconds{op}`, `ai_call_total{op,result}`, `ai_fallback_total{reason}`, `outbox_pending_events`, `outbox_oldest_pending_age_seconds`, `outbox_publish_total{result}`, `worker_events_total{type,result}`, `worker_event_duration_seconds`, `read_model_lag_seconds`, `redis_degraded_total{feature}`, `idempotency_replays_total`, `worker_job_last_success_timestamp_seconds{job}`.
 
 Label không bao giờ chứa userId, transferId hay số tài khoản.
 

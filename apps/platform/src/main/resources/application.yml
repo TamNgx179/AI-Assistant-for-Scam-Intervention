@@ -140,6 +140,17 @@ app:
     confirm-attempts-hold: 3
     amount-vs-baseline-hold: 3.0
     green-amount-ratio: 1.5
+  # Behaviour sessions (P13): Redis state, background ScoreSession, fresh score for the lane choice.
+  session:
+    ttl: 15m
+    kept-events: 200
+    score-debounce: 3s
+    max-scores-per-session: 20
+    executor-threads: 32
+    executor-queue: 100
+    fresh-for: 5s
+    open-per-user-per-minute: 20
+    batches-per-session-per-minute: 60
   outbox:
     enabled: true
     poll-interval: 500ms

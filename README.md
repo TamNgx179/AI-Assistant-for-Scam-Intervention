@@ -128,6 +128,21 @@ Phân làn (ngưỡng trong `app.transfer.*`):
 
 Thả lệnh trừ người gửi và cộng người nhận trong cùng transaction, kèm hai dòng `ledger_entry`; event và thông báo đẩy ("Bạn vừa nhận tiền", "Lệnh chuyển đang được giữ") đi qua outbox. Hội thoại xác minh và thả / huỷ lệnh bị giữ có ở P14.
 
+## Phiên hành vi (API)
+
+App mở phiên khi vào màn chuyển tiền rồi gửi lô tín hiệu. Tất cả cần token USER.
+
+```
+POST /v1/sessions                    -> 201 {sessionId, expiresAt}   (hết hạn sau 15 phút không có tín hiệu)
+POST /v1/sessions/{id}/signals       -> 202 {accepted, risk{level, interrupt, firstQuestion?, scoredAt?, seq?}}
+     body {"seq": 1, "events": [{"type": "field_paste", "atMs": 1200, "values": {"len": 12}}]}
+```
+
+- Tối đa 50 sự kiện mỗi lô, 5 giá trị số mỗi sự kiện (khoá `[a-z_]{1,24}`, trị tuyệt đối ≤ 1e9), `atMs` 0..86 400 000. Sự kiện có `type` lạ bị bỏ; vi phạm khác trả 400 `VALIDATION_FAILED`. Không có trường nào chứa chữ người dùng gõ.
+- `seq` lặp hoặc cũ: 202 với `accepted=false`. Phiên của người khác hoặc hết hạn: 404 `SESSION_NOT_FOUND`. Quá giới hạn (20 lần mở/phút/user, 60 lô/phút/phiên): 429.
+- Điểm phiên chấm nền (tối đa 1 lần mỗi 3 giây, 20 lần mỗi phiên), nên 202 không chờ AI. `risk.level=UNKNOWN` khi chưa chấm hoặc Redis mất.
+- `POST /v1/transfers` nhận `sessionId` tuỳ chọn. Điểm phiên chỉ giữ thêm lệnh (`hold.reason=SESSION_RISK`), không thả thêm. `sessionId` của user khác trả 404; phiên hết hạn hoặc không có thì bỏ qua điểm.
+
 ## Feature flag (API)
 
 Quản trị viên tạm tắt tính năng mobile từ web console, không cần build lại app. Server tự chặn tính năng bị tắt (403 `FEATURE_DISABLED`, kèm `feature`); app ẩn hoặc khoá phần đó. Mỗi process đọc lại flag sau tối đa 5 giây.

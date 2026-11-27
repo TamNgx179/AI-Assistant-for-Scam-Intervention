@@ -33,7 +33,9 @@ public final class TransferTypes {
         /** Assess failed (timeout, error, breaker open, bulkhead full, invalid answer). */
         AI_UNAVAILABLE,
         /** Redis was unusable, so the AI was not called (its quota cannot be checked). */
-        REDIS_DEGRADED
+        REDIS_DEGRADED,
+        /** The session the app named scored this transfer's context as risky (docs/spec.md rule 36). */
+        SESSION_RISK
     }
 
     /** Who asks the verification questions (P14): the AI, or the platform's fixed questions. */

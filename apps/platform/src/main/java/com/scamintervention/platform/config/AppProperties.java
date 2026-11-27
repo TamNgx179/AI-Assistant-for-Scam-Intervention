@@ -18,7 +18,8 @@ import org.springframework.validation.annotation.Validated;
 @ConfigurationProperties("app")
 @Validated
 public record AppProperties(@Valid @NotNull Ai ai, @Valid @NotNull Auth auth, @Valid @NotNull Mail mail,
-        @Valid @NotNull Push push, @Valid @NotNull Outbox outbox, @Valid @NotNull Transfer transfer) {
+        @Valid @NotNull Push push, @Valid @NotNull Outbox outbox, @Valid @NotNull Transfer transfer,
+        @Valid @NotNull Session session) {
 
     /**
      * Transfers (P12). Amounts are in dong. The rule thresholds implement docs/spec.md rule 4; the
@@ -40,6 +41,24 @@ public record AppProperties(@Valid @NotNull Ai ai, @Valid @NotNull Auth auth, @V
             @jakarta.validation.constraints.DecimalMin("0.1") double greenAmountRatio) {
     }
 
+    /**
+     * Behaviour sessions (P13, api only). A session lives {@code ttl} after its last accepted batch.
+     * Scoring runs in the background: at most one call per {@code scoreDebounce}, {@code maxScoresPerSession}
+     * per session, on {@code executorThreads} threads with {@code executorQueue} waiting jobs (a full
+     * queue drops the job). A score is "fresh" for {@code freshFor}. Batch size and value ranges are
+     * part of the API contract (SessionLimits), like the ranges of SignalsDto.
+     */
+    public record Session(
+            @NotNull @DurationMin(minutes = 1) Duration ttl,
+            @Min(10) @Max(1000) int keptEvents,
+            @NotNull @DurationMin(millis = 100) Duration scoreDebounce,
+            @Min(1) int maxScoresPerSession,
+            @Min(1) @Max(256) int executorThreads,
+            @Min(1) @Max(10000) int executorQueue,
+            @NotNull @DurationMin(millis = 100) Duration freshFor,
+            @Min(1) int openPerUserPerMinute,
+            @Min(1) int batchesPerSessionPerMinute) {
+    }
     /**
      * Transactional outbox publisher (P11, api only). Every {@code pollInterval} it sends up to
      * {@code batchSize} due rows and waits at most {@code confirmTimeout} for the broker's confirms;

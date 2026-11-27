@@ -9,6 +9,8 @@ import com.scamintervention.platform.config.AppProperties;
 import com.scamintervention.platform.features.ai.grpc.v1.AssessRequest;
 import com.scamintervention.platform.features.ai.grpc.v1.AssessResponse;
 import com.scamintervention.platform.features.ai.grpc.v1.RiskServiceGrpc;
+import com.scamintervention.platform.features.ai.grpc.v1.ScoreSessionRequest;
+import com.scamintervention.platform.features.ai.grpc.v1.ScoreSessionResponse;
 import io.grpc.ManagedChannel;
 import io.grpc.Server;
 import io.grpc.Status;
@@ -36,6 +38,16 @@ public class ScriptedAiConfig {
         INVALID
     }
 
+    /** How the scripted ai-service answers ScoreSession. */
+    public enum SessionMode {
+        LOW,
+        MEDIUM,
+        HIGH_WITH_QUESTION,
+        SLOW,
+        UNAVAILABLE
+    }
+
+    public static final String SESSION_QUESTION = "Co ai dang huong dan ban chuyen khoan luc nay khong?";
     public static final String QUESTION = "Bạn có quen người nhận này ngoài đời không?";
 
     /** Shared by every test of the context; tests set {@link #mode} before acting. */
@@ -63,6 +75,42 @@ public class ScriptedAiConfig {
 
         public volatile Mode mode = Mode.LOW;
         public final AtomicInteger assessCalls = new AtomicInteger();
+        public volatile SessionMode sessionMode = SessionMode.LOW;
+        public final AtomicInteger scoreCalls = new AtomicInteger();
+        /** Highest {@code last_seq} any ScoreSession call carried. */
+        public final java.util.concurrent.atomic.AtomicLong lastSeqSeen = new java.util.concurrent.atomic.AtomicLong();
+        /** Delay of the SLOW session mode, in milliseconds. */
+        public volatile long slowMillis = 1500;
+
+        @Override
+        public void scoreSession(ScoreSessionRequest request, StreamObserver<ScoreSessionResponse> observer) {
+            scoreCalls.incrementAndGet();
+            lastSeqSeen.accumulateAndGet(request.getLastSeq(), Math::max);
+            var low = com.scamintervention.platform.features.ai.grpc.v1.RiskLevel.RISK_LEVEL_LOW;
+            switch (sessionMode) {
+                case LOW -> reply(observer, ScoreSessionResponse.newBuilder().setRiskLevel(low).build());
+                case MEDIUM -> reply(observer, ScoreSessionResponse.newBuilder()
+                        .setRiskLevel(com.scamintervention.platform.features.ai.grpc.v1.RiskLevel.RISK_LEVEL_MEDIUM)
+                        .addPressureSignals("field_paste").build());
+                case HIGH_WITH_QUESTION -> reply(observer, ScoreSessionResponse.newBuilder()
+                        .setRiskLevel(com.scamintervention.platform.features.ai.grpc.v1.RiskLevel.RISK_LEVEL_HIGH)
+                        .addPressureSignals("call_active").setInterrupt(true).setFirstQuestion(SESSION_QUESTION).build());
+                case SLOW -> {
+                    try {
+                        TimeUnit.MILLISECONDS.sleep(slowMillis);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                    reply(observer, ScoreSessionResponse.newBuilder().setRiskLevel(low).build());
+                }
+                case UNAVAILABLE -> observer.onError(Status.UNAVAILABLE.withDescription("ai-service down").asRuntimeException());
+            }
+        }
+
+        private static void reply(StreamObserver<ScoreSessionResponse> observer, ScoreSessionResponse response) {
+            observer.onNext(response);
+            observer.onCompleted();
+        }
 
         @Override
         public void assess(AssessRequest request, StreamObserver<AssessResponse> observer) {

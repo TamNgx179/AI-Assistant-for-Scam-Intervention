@@ -19,6 +19,7 @@ import com.scamintervention.platform.features.ai.ConfirmSignals;
 import com.scamintervention.platform.features.ai.RiskLevel;
 import com.scamintervention.platform.features.auth.AccountDirectory;
 import com.scamintervention.platform.features.auth.Wallets;
+import com.scamintervention.platform.features.session.SessionScores;
 import com.scamintervention.platform.features.transfer.TransferTypes.HoldMode;
 import com.scamintervention.platform.features.transfer.TransferTypes.HoldReason;
 import com.scamintervention.platform.features.transfer.TransferTypes.Lane;
@@ -91,6 +92,7 @@ class TransferService {
     private final TransferEvents events;
     private final TransferViews views;
     private final RedisRateLimiter rateLimiter;
+    private final SessionScores sessionScores;
     private final TransactionTemplate transaction;
     private final JsonMapper json;
     private final AppProperties.Transfer config;
@@ -100,7 +102,7 @@ class TransferService {
     @Autowired
     TransferService(TransferRepository transfers, LedgerEntryRepository ledger, Wallets wallets, AccountDirectory accounts,
             AiRiskPort ai, TransferCaches caches, TransferEvents events, TransferViews views, RedisRateLimiter rateLimiter,
-            TransactionTemplate transaction, JsonMapper json, AppProperties properties, MeterRegistry meters) {
+            SessionScores sessionScores, TransactionTemplate transaction, JsonMapper json, AppProperties properties, MeterRegistry meters) {
         this.transfers = transfers;
         this.ledger = ledger;
         this.wallets = wallets;
@@ -110,6 +112,7 @@ class TransferService {
         this.events = events;
         this.views = views;
         this.rateLimiter = rateLimiter;
+        this.sessionScores = sessionScores;
         this.transaction = transaction;
         this.json = json;
         this.config = properties.transfer();
@@ -158,6 +161,7 @@ class TransferService {
             log.info("rate_limited bucket=transfer-create-user");
             throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMITED", "Too many requests. Try again later.", wait);
         });
+        SessionScores.Score session = sessionScore(userId, request.sessionId(), redisDown);
         AccountDirectory.Account recipient = resolveRecipient(userId, request.recipient());
         long balance = wallets.balanceOf(userId).orElseThrow(TransferService::unauthorized);
         if (balance < amount) {
@@ -166,7 +170,7 @@ class TransferService {
         boolean newRecipient = !transfers.hasReleasedTo(userId, recipient.id());
         Double baseline = caches.baseline(userId).orElse(null);
         SignalsDto signals = request.signals();
-        RiskRules.Verdict verdict = RiskRules.evaluate(newRecipient, amount, baseline, signals, config);
+        RiskRules.Verdict verdict = RiskRules.evaluate(newRecipient, amount, baseline, signals, config, session);
         String signalsJson = json.writeValueAsString(signals);
         Timer.Sample timing = Timer.start(meters);
         TransferEntity draft = new TransferEntity(userId, recipient.id(), recipient.accountNumber(), amount, note,
@@ -174,8 +178,11 @@ class TransferService {
 
         TransferEntity decided = switch (verdict.lane()) {
             case GREEN -> decideNew(draft, Decision.released(null));
-            case RED -> decideNew(draft, Decision.held(null, HoldReason.RULES, HoldMode.SCRIPTED, SCRIPTED_FIRST_QUESTION));
-            case GREY -> assessAndDecide(draft, newRecipient, verdict.amountVsBaseline(), signals, redisDown);
+            case RED -> decideNew(draft, verdict.session() == RiskRules.SessionEffect.RED
+                    ? sessionHold(session) : Decision.held(null, HoldReason.RULES, HoldMode.SCRIPTED, SCRIPTED_FIRST_QUESTION));
+            case GREY -> verdict.session() == RiskRules.SessionEffect.HOLD
+                    ? decideNew(draft, sessionHold(session))
+                    : assessAndDecide(draft, newRecipient, verdict.amountVsBaseline(), signals, redisDown);
         };
         if (decided.getStatus() == Status.RELEASED) {
             caches.forgetBaseline(userId);
@@ -188,6 +195,31 @@ class TransferService {
                 decided.getStatus(), decided.getHoldReason(), verdict.fired());
         long newBalance = wallets.balanceOf(userId).orElse(balance);
         return new Created(views.of(decided, userId).withBalance(newBalance), true);
+    }
+
+    /**
+     * The score of the session named in the request. A session that is verifiably another user's
+     * is refused with 404 (it must not be told apart from one that does not exist); one that is
+     * gone, unscored or unreadable counts as "no session score" (docs/spec.md rule 31).
+     */
+    private SessionScores.Score sessionScore(UUID userId, UUID sessionId, boolean redisDown) {
+        if (sessionId == null || redisDown) {
+            return null;
+        }
+        return switch (sessionScores.lookup(userId, sessionId)) {
+            case SessionScores.NotOwned notOwned -> throw new ApiException(HttpStatus.NOT_FOUND, "SESSION_NOT_FOUND",
+                    "Session not found or expired.");
+            case SessionScores.NoScore noScore -> null;
+            case SessionScores.Score score -> score;
+        };
+    }
+
+    /** Hold caused by the session score: the AI's question when it gave one, the scripted one otherwise. */
+    private static Decision sessionHold(SessionScores.Score session) {
+        String question = session.firstQuestion().filter(q -> !q.isBlank()).orElse(null);
+        return question == null
+                ? Decision.held(session.level().name(), HoldReason.SESSION_RISK, HoldMode.SCRIPTED, SCRIPTED_FIRST_QUESTION)
+                : Decision.held(session.level().name(), HoldReason.SESSION_RISK, HoldMode.AI, question);
     }
 
     /** Green / red: insert and decide in one transaction. */
