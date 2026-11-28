@@ -22,7 +22,7 @@ class MailConfig {
             log.info("Mail provider: brevo");
             return new BrevoMailSender(mail.brevoBaseUrl(), mail.brevoApiKey(), mail.from(), SENDER_NAME);
         }
-        log.warn("Mail provider: log. Mail is written to the log and NOT sent; use MAIL_PROVIDER=brevo outside development.");
+        log.warn("Mail provider is log. Messages are discarded. Configure MAIL_PROVIDER=brevo for email delivery.");
         return new LogMailSender();
     }
 }
