@@ -75,7 +75,11 @@ class GrpcAiRiskAdapterTest {
                 .setInterrupt(true)
                 .setFirstQuestion("Ai đang gọi cho bạn?")
                 .build();
-        AiRiskPort port = adapter(new TestAiConfig());
+        // This test checks field mapping, not the deadline: a generous one keeps a cold first call
+        // (class loading, JIT) from turning into a TIMEOUT. Deadlines are tested elsewhere in this class.
+        TestAiConfig config = new TestAiConfig();
+        config.scoreSession = Duration.ofSeconds(5);
+        AiRiskPort port = adapter(config);
 
         AiResult<SessionScore> result = port.scoreSession(new ScoreSessionQuery("s-1", true, null,
                 List.of(new BehaviourEvent("field_paste", 1200, Map.of("length", 12L))), 7));
@@ -200,12 +204,41 @@ class GrpcAiRiskAdapterTest {
         assertThat(port.breakerState("Assess")).isEqualTo(CircuitBreaker.State.CLOSED);
     }
 
+    // ---- warm-up: one throwaway call that never counts against the real breakers ----
+    @Test
+    void warmUpMakesOneCallWithAGenerousDeadlineAndNeverTouchesTheBreakers() {
+        TestAiConfig config = new TestAiConfig();
+        config.window = 1; // a single failure would open a breaker that counted it
+        config.scoreSession = Duration.ofMillis(100);
+        service.delayMs = 250; // slower than the production deadline, faster than the warm-up one
+        service.failWith = Status.INTERNAL;
+        GrpcAiRiskAdapter port = adapter(config);
+        port.warmUp();
+        assertThat(service.calls.get()).isEqualTo(1);
+        assertThat(port.breakerState("ScoreSession")).isEqualTo(CircuitBreaker.State.CLOSED);
+        assertThat(service.lastScoreSession.get().getSessionId()).isEqualTo("warm-up");
+        assertThat(service.lastScoreSession.get().getEventsCount()).as("warms the path real jobs use").isEqualTo(1);
+    }
+
+    @Test
+    void warmUpWithNoAiServiceReturnsQuicklyAndDoesNotThrow() {
+        GrpcAiRiskAdapter port = new GrpcAiRiskAdapter(
+                io.grpc.inprocess.InProcessChannelBuilder.forName("nobody-listens-" + System.nanoTime()).build(),
+                new TestAiConfig().build());
+        long started = System.nanoTime();
+        port.warmUp();
+        assertThat(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started)).isLessThan(2000);
+    }
+
     @Test
     void slowButSuccessfulCallsAlsoOpenTheBreaker() {
         TestAiConfig config = new TestAiConfig();
         config.window = 4;
-        config.assess = Duration.ofMillis(500); // slow threshold = 80% = 400 ms
-        service.delayMs = 450;
+        // Wide margins on both sides so a busy machine cannot turn "slow" into "timed out":
+        // slow threshold = 50% of 2 s = 1 s, answer after 1.2 s, deadline 2 s.
+        config.assess = Duration.ofSeconds(2);
+        config.slowPercent = 50;
+        service.delayMs = 1200;
         service.assess = request -> AssessResponse.newBuilder()
                 .setRiskLevel(com.scamintervention.platform.features.ai.grpc.v1.RiskLevel.RISK_LEVEL_LOW).build();
         GrpcAiRiskAdapter port = adapter(config);

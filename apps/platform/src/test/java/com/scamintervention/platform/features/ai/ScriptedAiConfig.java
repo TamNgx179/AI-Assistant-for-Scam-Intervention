@@ -68,7 +68,40 @@ public class ScriptedAiConfig {
     @Bean
     @Primary
     AiRiskPort scriptedAiRiskPort(ManagedChannel scriptedAiChannel, AppProperties properties) {
-        return new GrpcAiRiskAdapter(scriptedAiChannel, properties.ai());
+        return new ThreadRecordingPort(new GrpcAiRiskAdapter(scriptedAiChannel, properties.ai()));
+    }
+
+    /** Names of the threads that called {@link AiRiskPort#scoreSession}, newest last. */
+    public static final java.util.Queue<String> SCORE_SESSION_THREADS = new java.util.concurrent.ConcurrentLinkedQueue<>();
+
+    /** Delegates to the real adapter and records which thread asked for a session score. */
+    static final class ThreadRecordingPort implements AiRiskPort {
+        private final AiRiskPort delegate;
+
+        ThreadRecordingPort(AiRiskPort delegate) {
+            this.delegate = delegate;
+        }
+
+        @Override
+        public AiResult<SessionScore> scoreSession(ScoreSessionQuery query) {
+            SCORE_SESSION_THREADS.add(Thread.currentThread().getName());
+            return delegate.scoreSession(query);
+        }
+
+        @Override
+        public AiResult<Assessment> assess(AssessQuery query) {
+            return delegate.assess(query);
+        }
+
+        @Override
+        public AiResult<ConverseReply> converse(ConverseQuery query) {
+            return delegate.converse(query);
+        }
+
+        @Override
+        public void warmUp() {
+            delegate.warmUp();
+        }
     }
 
     public static final class ScriptedRiskService extends RiskServiceGrpc.RiskServiceImplBase {

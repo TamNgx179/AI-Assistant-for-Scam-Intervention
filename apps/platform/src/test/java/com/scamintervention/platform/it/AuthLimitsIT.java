@@ -32,7 +32,8 @@ import org.springframework.test.context.ActiveProfiles;
             TestProperties.POSTGRES_PASSWORD, TestProperties.REDIS_PASSWORD, TestProperties.RABBITMQ_PASSWORD,
             TestProperties.JWT_SECRET, TestProperties.RANDOM_MANAGEMENT_PORT,
             TestProperties.GOOGLE_WEB_CLIENT_ID, TestProperties.MAIL_PROVIDER,
-            "app.auth.rate-limit.window=4s",
+            // 8 s: four BCrypt registrations must fit in one window even when the machine is busy.
+            "app.auth.rate-limit.window=8s",
             "app.auth.rate-limit.register-per-ip=3",
             "app.auth.rate-limit.login-per-ip=8",
             "app.auth.rate-limit.login-per-email=7",
@@ -83,7 +84,7 @@ class AuthLimitsIT {
         HttpResponse<String> limited = register(AuthFlowIT.newEmail());
 
         assertProblem(limited, 429, "RATE_LIMITED");
-        assertThat(Long.parseLong(limited.headers().firstValue("Retry-After").orElseThrow())).isBetween(1L, 4L);
+        assertThat(Long.parseLong(limited.headers().firstValue("Retry-After").orElseThrow())).isBetween(1L, 8L);
     }
 
     @Test
@@ -97,10 +98,16 @@ class AuthLimitsIT {
 
     @Test
     void loginIsLimitedPerIpAcrossEmails() {
-        for (int i = 0; i < 8; i++) {
-            assertThat(login(existingUser(), PASSWORD).statusCode()).isEqualTo(200);
+        // Users first: creating one costs a BCrypt hash, and nine of them inside the loop could
+        // outlast the 4 s window on a busy machine, resetting the counter before the 9th login.
+        java.util.List<String> emails = new java.util.ArrayList<>();
+        for (int i = 0; i < 9; i++) {
+            emails.add(existingUser());
         }
-        assertProblem(login(existingUser(), PASSWORD), 429, "RATE_LIMITED");
+        for (int i = 0; i < 8; i++) {
+            assertThat(login(emails.get(i), PASSWORD).statusCode()).isEqualTo(200);
+        }
+        assertProblem(login(emails.get(8), PASSWORD), 429, "RATE_LIMITED");
     }
 
     @Test
@@ -115,7 +122,7 @@ class AuthLimitsIT {
 
         assertProblem(limited, 429, "RATE_LIMITED");
         // Being rate limited does not burn the session: the same token works once the window passes.
-        sleep(4_200);
+        sleep(8_200);
         assertThat(refresh(token).statusCode()).isEqualTo(200);
     }
 

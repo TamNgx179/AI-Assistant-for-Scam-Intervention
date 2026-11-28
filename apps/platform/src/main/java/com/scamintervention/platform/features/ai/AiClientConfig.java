@@ -2,6 +2,7 @@ package com.scamintervention.platform.features.ai;
 
 import com.scamintervention.platform.config.AppProperties;
 import io.grpc.ManagedChannel;
+import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
@@ -27,6 +28,17 @@ class AiClientConfig {
         ManagedChannel channel = channels.createChannel(CHANNEL);
         channel.getState(true);
         return channel;
+    }
+
+    /**
+     * Warms the AI path before the api reports ready (runners finish before the readiness state
+     * changes), so the first real call does not spend its 300 ms deadline on a cold start. It
+     * warms the {@link AiRiskPort} actually in use, waits at most a few seconds, and an AI that is
+     * down does not stop the api from starting.
+     */
+    @Bean
+    ApplicationRunner aiWarmUp(AiRiskPort port) {
+        return args -> port.warmUp();
     }
 
     @Bean

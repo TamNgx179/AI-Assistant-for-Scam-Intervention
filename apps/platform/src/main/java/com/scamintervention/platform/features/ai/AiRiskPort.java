@@ -11,4 +11,12 @@ public interface AiRiskPort {
     AiResult<Assessment> assess(AssessQuery query);
 
     AiResult<ConverseReply> converse(ConverseQuery query);
+
+    /**
+     * Makes one throwaway call with a generous deadline so the first real call does not pay for the
+     * cold start (class loading, HTTP/2 handshake, JIT). Never throws and never touches the circuit
+     * breakers. The default does nothing, for implementations with nothing to warm.
+     */
+    default void warmUp() {
+    }
 }

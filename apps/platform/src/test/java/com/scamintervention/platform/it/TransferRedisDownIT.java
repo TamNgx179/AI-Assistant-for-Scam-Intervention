@@ -77,7 +77,11 @@ class TransferRedisDownIT {
             ids.add(JsonPath.read(response.body(), "$.id"));
         }
         assertThat(ids).hasSize(1);
-        HttpResponse<String> held = responses.get(0);
+        // The one 201 is the request that decided; a 200 replay may have read the row while it was
+        // still ASSESSING, which the API allows.
+        List<HttpResponse<String>> created = responses.stream().filter(r -> r.statusCode() == 201).toList();
+        assertThat(created).hasSize(1);
+        HttpResponse<String> held = created.get(0);
         assertThat(JsonPath.<String>read(held.body(), "$.status")).isEqualTo("HELD");
         assertThat(JsonPath.<String>read(held.body(), "$.hold.reason")).isEqualTo("REDIS_DEGRADED");
         assertThat(ScriptedAiConfig.SERVICE.assessCalls.get()).as("the AI is not called without Redis").isEqualTo(callsBefore);
