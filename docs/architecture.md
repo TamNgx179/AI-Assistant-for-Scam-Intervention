@@ -690,5 +690,5 @@ Xem [worker.md](worker.md) cho schema V12, consumer, retry và giới hạn vậ
 - ShedLock core/JDBC dùng programmatic executor với giờ DB. Khóa có lease, nghiệp vụ vẫn cần parent lock và kiểm lại trạng thái.
 - Worker yêu cầu migration V12 hoàn tất trước khi mở consumer. Shutdown dừng các listener đồng thời trong một ngân sách chung dưới 20 giây.
 
-### P16 appeal extension
-Source-owned customer appeal GET/POST and ADMIN-only decision API use V13 transfer_appeal/transfer_appeal_decision. Approval is bound to the held transfer version, at most five minutes and never beyond original expiry. Existing sender release requires PIN and sufficient balance; admin never releases funds. Original AI signals/recommendations stay unchanged. See [review console](review-console.md).
+### P16 proactive held review
+ADMIN reviews HELD transfers directly without a customer request. V14 appends manual decisions with command UUID idempotency and expected-latest-decision concurrency checks under the parent transfer lock. Approval grants at most five minutes, bounded by original hold expiry and version; sender PIN release remains mandatory. Cancellation closes the held transfer without debit/refund and emits ADMIN_REVIEW provenance. Existing V13 audit is preserved and imported with original deadlines. See [review console](review-console.md).
