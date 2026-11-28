@@ -1,0 +1,25 @@
+# Role "worker": no business endpoints. Its single HTTP port serves Actuator only.
+# Migrations belong to the api role, so Flyway is off here.
+server:
+  port: ${PLATFORM_WORKER_PORT:8091}
+
+spring:
+  datasource:
+    hikari:
+      pool-name: worker
+      maximum-pool-size: 4
+  flyway:
+    enabled: false
+  # The schema belongs to the api's Flyway migrations. The worker may start before the api has
+  # migrated a fresh database, so it does not validate entities against the schema (the api does).
+  jpa:
+    hibernate:
+      ddl-auto: none
+  rabbitmq:
+    listener:
+      simple:
+        # A listener exception dead-letters the message (queue DLX) instead of redelivering it forever.
+        default-requeue-rejected: false
+        prefetch: 10
+        concurrency: 1
+        max-concurrency: 2

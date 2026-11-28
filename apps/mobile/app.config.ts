@@ -1,0 +1,74 @@
+import type { ConfigContext, ExpoConfig } from 'expo/config';
+
+/**
+ * Secure Shark app config (Android + iOS, dev build).
+ * Firebase client files are not committed: point GOOGLE_SERVICES_FILE (Android) and
+ * GOOGLE_SERVICE_INFO_PLIST (iOS) at your local copies. See docs/mobile-setup.md.
+ */
+const androidGoogleServices = process.env.GOOGLE_SERVICES_FILE;
+const iosGoogleServices = process.env.GOOGLE_SERVICE_INFO_PLIST;
+const apiUrl = process.env.EXPO_PUBLIC_API_URL ?? '';
+// Reversed iOS OAuth client id (public identifier), used when no plist is supplied.
+const iosUrlScheme = process.env.GOOGLE_IOS_URL_SCHEME
+  ?? 'com.googleusercontent.apps.30459317863-odd5535a9e91uivudvfvfmu69hsaubrv';
+
+export default ({ config }: ConfigContext): ExpoConfig => ({
+  ...config,
+  name: 'Secure Shark',
+  slug: 'fraud-detection',
+  scheme: 'frauddetection',
+  version: '0.1.0',
+  orientation: 'portrait',
+  icon: './assets/icon.png',
+  userInterfaceStyle: 'light',
+  backgroundColor: '#F4F7FF',
+  ios: {
+    bundleIdentifier: 'com.frauddetection.app',
+    supportsTablet: false,
+    ...(iosGoogleServices ? { googleServicesFile: iosGoogleServices } : {}),
+    infoPlist: {
+      NSCameraUsageDescription: 'Secure Shark dùng camera để quét mã QR nhận tiền.',
+      UIBackgroundModes: ['remote-notification'],
+    },
+    entitlements: { 'aps-environment': 'development' },
+  },
+  android: {
+    package: 'com.frauddetection.app',
+    ...(androidGoogleServices ? { googleServicesFile: androidGoogleServices } : {}),
+    adaptiveIcon: {
+      // Navy of the brand icon artwork, so the adaptive icon matches the full-bleed iOS icon.
+      backgroundColor: '#1B3C54',
+      foregroundImage: './assets/android-icon-foreground.png',
+      backgroundImage: './assets/android-icon-background.png',
+      monochromeImage: './assets/android-icon-monochrome.png',
+    },
+    permissions: ['android.permission.CAMERA', 'android.permission.POST_NOTIFICATIONS'],
+    predictiveBackGestureEnabled: false,
+  },
+  plugins: [
+    'expo-router',
+    'expo-font',
+    'expo-secure-store',
+    ['expo-splash-screen', { backgroundColor: '#1F5EFF', image: './assets/splash-icon.png', imageWidth: 160 }],
+    ['expo-camera', { cameraPermission: 'Secure Shark dùng camera để quét mã QR nhận tiền.', recordAudioAndroid: false }],
+    ['expo-notifications', { color: '#1F5EFF' }],
+    ['expo-image-picker', {
+      photosPermission: 'Secure Shark dùng thư viện ảnh để bạn chọn ảnh đại diện.',
+      cameraPermission: false,
+      microphonePermission: false,
+    }],
+    '@react-native-firebase/app',
+    '@react-native-firebase/messaging',
+    // Always the explicit scheme: Firebase plists without Google Sign-In enabled have no REVERSED_CLIENT_ID.
+    // Firebase files themselves are wired by @react-native-firebase/app from ios/android.googleServicesFile.
+    ['react-native-nitro-google-signin', { iosUrlScheme }],
+    ['expo-build-properties', {
+      // React Native Firebase on iOS needs static frameworks.
+      ios: { useFrameworks: 'static', deploymentTarget: '16.4' },
+      // Plain HTTP only for a local development API; production uses HTTPS.
+      android: { usesCleartextTraffic: apiUrl.startsWith('http://') },
+    }],
+    './plugins/with-short-cxx-dir',
+  ],
+  experiments: { typedRoutes: true },
+});

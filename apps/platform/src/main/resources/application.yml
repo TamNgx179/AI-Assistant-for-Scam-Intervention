@@ -1,0 +1,174 @@
+# Shared settings for both process roles. Start with exactly one profile: api or worker.
+# Connection values come from the repo-root .env used by deploy/compose.yaml (key names in
+# .env.example); real environment variables override it. Passwords have no default on purpose.
+spring:
+  application:
+    name: platform
+  config:
+    import: "optional:file:${PLATFORM_ENV_FILE:../../.env}[.properties]"
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:127.0.0.1}:${POSTGRES_HOST_PORT:55432}/${POSTGRES_DB:scam_intervention}
+    username: ${POSTGRES_USER:platform}
+    password: ${POSTGRES_PASSWORD}
+    hikari:
+      connection-timeout: 2000 # ms (Hikari binds a long); wait at most 2 s for a pooled connection
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    locations: classpath:db/migration
+  data:
+    redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_HOST_PORT:56379}
+      password: ${REDIS_PASSWORD}
+      # Redis is never the source of truth: a slow Redis is treated as down (docs/architecture.md).
+      timeout: 200ms
+      connect-timeout: 200ms
+  rabbitmq:
+    host: ${RABBITMQ_HOST:127.0.0.1}
+    port: ${RABBITMQ_AMQP_HOST_PORT:55672}
+    username: ${RABBITMQ_USER:platform}
+    password: ${RABBITMQ_PASSWORD}
+    # The outbox publisher must not hang when the broker is unreachable.
+    connection-timeout: 2s
+    # P11: a message counts as sent only after the broker's ack; mandatory + returns turn an
+    # unroutable message into a failure instead of a silent drop.
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-components: always
+      show-details: never
+
+logging:
+  pattern:
+    correlation: "[%X{correlationId:-}] "
+
+# Platform policy (AppProperties, validated at startup). Values from docs/architecture.md.
+app:
+  ai:
+    deadlines:
+      score-session: 300ms
+      assess: 800ms
+      converse: 4s
+    circuit-breaker:
+      sliding-window-size: 20
+      failure-rate-threshold: 50
+      slow-call-rate-threshold: 80
+      slow-call-percent-of-deadline: 80
+      wait-in-open-state: 30s
+      permitted-calls-in-half-open-state: 3
+    bulkhead:
+      max-concurrent-calls: 20
+  auth:
+    jwt-secret: ${JWT_SECRET:}
+    access-token-ttl: 15m
+    refresh-token-ttl: 30d
+    # Secure flag of the review web refresh cookie. Keep true (browsers accept it on http://localhost too).
+    web-cookie-secure: ${WEB_COOKIE_SECURE:true}
+    initial-balance-minor: 50000000
+    lockout:
+      max-failures: 5
+      duration: 15m
+    rate-limit:
+      window: 1m
+      register-per-ip: 5
+      login-per-email: 5
+      login-per-ip: 20
+      refresh-per-user: 30
+      otp-per-ip: 5
+      otp-per-email: 3
+      otp-email-window: 10m
+      reset-per-ip: 5
+      google-per-ip: 20
+      lookup-per-user: 30
+      payee-create-per-user: 20
+      username-check-per-ip: 30
+      search-per-user: 90
+      account-security-per-user: 5
+      account-security-window: 15m
+      flag-change-per-admin: 30
+    reviewer:
+      email: ${REVIEWER_EMAIL:}
+      password: ${REVIEWER_PASSWORD:}
+    admin:
+      email: ${ADMIN_EMAIL:}
+      password: ${ADMIN_PASSWORD:}
+    otp:
+      ttl: 10m
+      max-attempts: 5
+      resend-cooldown: 60s
+      max-per-day: 10
+    # Google sign-in: ID tokens are verified with Google's public keys; client ids are not secrets.
+    google:
+      web-client-id: ${GOOGLE_WEB_CLIENT_ID:}
+      allowed-client-ids: ${GOOGLE_ALLOWED_CLIENT_IDS:}
+      jwk-set-uri: https://www.googleapis.com/oauth2/v3/certs
+      challenge-ttl: 5m
+  # Outgoing mail over HTTPS (no SMTP). provider: log (dev) | brevo.
+  mail:
+    provider: ${MAIL_PROVIDER:log}
+    from: ${MAIL_FROM:}
+    brevo-api-key: ${BREVO_API_KEY:}
+    brevo-base-url: https://api.brevo.com
+  # Push notifications (P6). provider: log (dev) | fcm. FCM settings are needed by the worker only.
+  transfer:
+    min-amount-minor: 1000
+    max-amount-minor: 50000000
+    hold-ttl: 15m
+    create-per-user: 10
+    idempotency-ttl: 24h
+    baseline-size: 30
+    baseline-ttl: 1h
+    # docs/spec.md rule 4: new recipient and (pasted account, confirm < 5 s, background >= 2),
+    # amount > 3 x baseline, or >= 3 confirm attempts -> hold.
+    fast-confirm-ms: 5000
+    background-count-hold: 2
+    confirm-attempts-hold: 3
+    amount-vs-baseline-hold: 3.0
+    green-amount-ratio: 1.5
+  # Behaviour sessions (P13): Redis state, background ScoreSession, fresh score for the lane choice.
+  session:
+    ttl: 15m
+    kept-events: 200
+    score-debounce: 3s
+    max-scores-per-session: 20
+    executor-threads: 32
+    executor-queue: 100
+    fresh-for: 5s
+    open-per-user-per-minute: 20
+    batches-per-session-per-minute: 60
+  outbox:
+    enabled: true
+    poll-interval: 500ms
+    batch-size: 50
+    confirm-timeout: 5s
+    initial-backoff: 1s
+    max-backoff: 60s
+  push:
+    provider: ${PUSH_PROVIDER:log}
+    firebase-project-id: ${FIREBASE_PROJECT_ID:}
+    service-account-file: ${FIREBASE_SERVICE_ACCOUNT_FILE:}
+    fcm-base-url: https://fcm.googleapis.com
+    # true = FCM checks each request but delivers nothing (smoke tests against the real FCM).
+    fcm-validate-only: ${FCM_VALIDATE_ONLY:false}
+    request-timeout: 10s
+    max-retries: 3
+    retry-initial-delay: 1s
+    max-retry-after: 30s
+    dedup-ttl: 24h
+    max-devices-per-user: 10
+    test-per-user: 3

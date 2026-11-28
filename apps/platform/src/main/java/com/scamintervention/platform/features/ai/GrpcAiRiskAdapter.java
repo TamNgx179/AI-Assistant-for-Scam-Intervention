@@ -1,0 +1,254 @@
+package com.scamintervention.platform.features.ai;
+
+import java.time.Duration;
+import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
+
+import com.scamintervention.platform.config.AppProperties;
+import com.scamintervention.platform.features.ai.grpc.v1.AssessRequest;
+import com.scamintervention.platform.features.ai.grpc.v1.AssessResponse;
+import com.scamintervention.platform.features.ai.grpc.v1.ConverseRequest;
+import com.scamintervention.platform.features.ai.grpc.v1.ConverseResponse;
+import com.scamintervention.platform.features.ai.grpc.v1.DialogueTurn;
+import com.scamintervention.platform.features.ai.grpc.v1.RiskServiceGrpc;
+import com.scamintervention.platform.features.ai.grpc.v1.ScoreSessionRequest;
+import com.scamintervention.platform.features.ai.grpc.v1.ScoreSessionResponse;
+import com.scamintervention.platform.features.ai.grpc.v1.SessionEvent;
+import com.scamintervention.platform.features.ai.grpc.v1.TransferSignals;
+import com.scamintervention.platform.features.ai.grpc.v1.UserContext;
+import io.github.resilience4j.bulkhead.Bulkhead;
+import io.github.resilience4j.bulkhead.BulkheadConfig;
+import io.github.resilience4j.bulkhead.BulkheadFullException;
+import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
+import io.grpc.Channel;
+import io.grpc.StatusRuntimeException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * {@link AiRiskPort} over gRPC. Each call goes: shared bulkhead (no waiting) -> the operation's
+ * circuit breaker -> blocking stub with a per-call deadline -> response validation. Every
+ * failure becomes an {@link AiResult.Fallback}; nothing is thrown to the caller, and no gRPC
+ * or protobuf type leaves this package.
+ */
+final class GrpcAiRiskAdapter implements AiRiskPort {
+
+    private static final Logger log = LoggerFactory.getLogger(GrpcAiRiskAdapter.class);
+
+    private final RiskServiceGrpc.RiskServiceBlockingStub stub;
+    private final AppProperties.Deadlines deadlines;
+    private final Bulkhead bulkhead;
+    private final CircuitBreaker scoreSessionBreaker;
+    private final CircuitBreaker assessBreaker;
+    private final CircuitBreaker converseBreaker;
+
+    GrpcAiRiskAdapter(Channel channel, AppProperties.Ai config) {
+        this.stub = RiskServiceGrpc.newBlockingStub(channel);
+        this.deadlines = config.deadlines();
+        this.bulkhead = Bulkhead.of("ai", BulkheadConfig.custom()
+                .maxConcurrentCalls(config.bulkhead().maxConcurrentCalls())
+                .maxWaitDuration(Duration.ZERO)
+                .build());
+        this.scoreSessionBreaker = breaker("ai-score-session", config.circuitBreaker(), deadlines.scoreSession());
+        this.assessBreaker = breaker("ai-assess", config.circuitBreaker(), deadlines.assess());
+        this.converseBreaker = breaker("ai-converse", config.circuitBreaker(), deadlines.converse());
+    }
+
+    @Override
+    public AiResult<SessionScore> scoreSession(ScoreSessionQuery query) {
+        return call("ScoreSession", scoreSessionBreaker, () -> toSessionScore(
+                stub.withDeadlineAfter(deadlines.scoreSession().toMillis(), TimeUnit.MILLISECONDS)
+                        .scoreSession(toProto(query))));
+    }
+
+    @Override
+    public AiResult<Assessment> assess(AssessQuery query) {
+        return call("Assess", assessBreaker, () -> toAssessment(
+                stub.withDeadlineAfter(deadlines.assess().toMillis(), TimeUnit.MILLISECONDS)
+                        .assess(toProto(query))));
+    }
+
+    @Override
+    public AiResult<ConverseReply> converse(ConverseQuery query) {
+        return call("Converse", converseBreaker, () -> toConverseReply(
+                stub.withDeadlineAfter(deadlines.converse().toMillis(), TimeUnit.MILLISECONDS)
+                        .converse(toProto(query))));
+    }
+
+    CircuitBreaker.State breakerState(String operation) {
+        return switch (operation) {
+            case "ScoreSession" -> scoreSessionBreaker.getState();
+            case "Assess" -> assessBreaker.getState();
+            case "Converse" -> converseBreaker.getState();
+            default -> throw new IllegalArgumentException(operation);
+        };
+    }
+
+    private <T> AiResult<T> call(String operation, CircuitBreaker breaker, Supplier<T> rpc) {
+        Supplier<T> guarded = Bulkhead.decorateSupplier(bulkhead, CircuitBreaker.decorateSupplier(breaker, rpc));
+        try {
+            return new AiResult.Ok<>(guarded.get());
+        } catch (BulkheadFullException e) {
+            return fallback(operation, AiResult.Reason.BULKHEAD_FULL, null);
+        } catch (CallNotPermittedException e) {
+            return fallback(operation, AiResult.Reason.CIRCUIT_OPEN, null);
+        } catch (StatusRuntimeException e) {
+            AiResult.Reason reason = switch (e.getStatus().getCode()) {
+                case DEADLINE_EXCEEDED -> AiResult.Reason.TIMEOUT;
+                case UNAVAILABLE -> AiResult.Reason.UNAVAILABLE;
+                default -> AiResult.Reason.ERROR;
+            };
+            return fallback(operation, reason, e.getStatus().getCode().name());
+        } catch (InvalidAiResponseException e) {
+            return fallback(operation, AiResult.Reason.INVALID_RESPONSE, e.getMessage());
+        } catch (RuntimeException e) {
+            return fallback(operation, AiResult.Reason.ERROR, e.getClass().getSimpleName());
+        }
+    }
+
+    private static <T> AiResult<T> fallback(String operation, AiResult.Reason reason, String detail) {
+        // Never log request or response content: answers and notes are personal data.
+        log.warn("AI {} fell back: {}{}", operation, reason, detail == null ? "" : " (" + detail + ")");
+        return new AiResult.Fallback<>(reason);
+    }
+
+    private static CircuitBreaker breaker(String name, AppProperties.CircuitBreaker config, Duration deadline) {
+        Duration slow = deadline.multipliedBy(config.slowCallPercentOfDeadline()).dividedBy(100);
+        return CircuitBreaker.of(name, CircuitBreakerConfig.custom()
+                .slidingWindowType(CircuitBreakerConfig.SlidingWindowType.COUNT_BASED)
+                .slidingWindowSize(config.slidingWindowSize())
+                .minimumNumberOfCalls(config.slidingWindowSize())
+                .failureRateThreshold(config.failureRateThreshold())
+                .slowCallRateThreshold(config.slowCallRateThreshold())
+                .slowCallDurationThreshold(slow.isZero() ? Duration.ofMillis(1) : slow)
+                .waitDurationInOpenState(config.waitInOpenState())
+                .permittedNumberOfCallsInHalfOpenState(config.permittedCallsInHalfOpenState())
+                .build());
+    }
+
+    // ---- domain -> protobuf ----
+
+    private static ScoreSessionRequest toProto(ScoreSessionQuery query) {
+        UserContext.Builder context = UserContext.newBuilder();
+        if (query.isNewPayee() != null) {
+            context.setIsNewPayee(query.isNewPayee());
+        }
+        if (query.amountVsBaseline() != null) {
+            context.setAmountVsBaseline(query.amountVsBaseline());
+        }
+        ScoreSessionRequest.Builder request = ScoreSessionRequest.newBuilder()
+                .setSessionId(query.sessionId())
+                .setUserContext(context)
+                .setLastSeq(query.lastSeq());
+        for (BehaviourEvent event : query.events()) {
+            request.addEvents(SessionEvent.newBuilder()
+                    .setType(event.type())
+                    .setAtMs(event.atMs())
+                    .putAllValues(event.values()));
+        }
+        return request.build();
+    }
+
+    private static AssessRequest toProto(AssessQuery query) {
+        ConfirmSignals signals = query.signals();
+        AssessRequest.Builder request = AssessRequest.newBuilder()
+                .setTransferId(query.transferId())
+                .setAmountMinor(query.amountMinor())
+                .setIsNewPayee(query.isNewPayee())
+                .setSignals(TransferSignals.newBuilder()
+                        .setTimeToConfirmMs(signals.timeToConfirmMs())
+                        .setAccountPasted(signals.accountPasted())
+                        .setBackgroundCount(signals.backgroundCount())
+                        .setConfirmTapCount(signals.confirmTapCount()))
+                .setNote(query.note() == null ? "" : query.note());
+        if (query.amountVsBaseline() != null) {
+            request.setAmountVsBaseline(query.amountVsBaseline());
+        }
+        return request.build();
+    }
+
+    private static ConverseRequest toProto(ConverseQuery query) {
+        ConverseRequest.Builder request = ConverseRequest.newBuilder()
+                .setTransferId(query.transferId())
+                .setTurnSeq(query.turnSeq())
+                .setAnswer(query.answer());
+        for (PastTurn turn : query.history()) {
+            request.addHistory(DialogueTurn.newBuilder()
+                    .setTurnSeq(turn.turnSeq())
+                    .setQuestion(turn.question())
+                    .setAnswer(turn.answer()));
+        }
+        return request.build();
+    }
+
+    // ---- protobuf -> domain, rejecting anything the platform cannot act on ----
+
+    private static SessionScore toSessionScore(ScoreSessionResponse response) {
+        RiskLevel level = riskLevel(response.getRiskLevel());
+        Optional<String> question = question(response.hasFirstQuestion(), response.getFirstQuestion());
+        requireQuestionWhenInterrupting(response.getInterrupt(), question);
+        return new SessionScore(level, response.getPressureSignalsList(), response.getInterrupt(), question);
+    }
+
+    private static Assessment toAssessment(AssessResponse response) {
+        RiskLevel level = riskLevel(response.getRiskLevel());
+        Optional<String> question = question(response.hasFirstQuestion(), response.getFirstQuestion());
+        requireQuestionWhenInterrupting(response.getInterrupt(), question);
+        return new Assessment(level, response.getInterrupt(), question, response.getReasonCodesList());
+    }
+
+    private static ConverseReply toConverseReply(ConverseResponse response) {
+        List<String> reasons = response.getReasonCodesList();
+        return switch (response.getOutcomeCase()) {
+            case NEXT_QUESTION -> {
+                if (response.getNextQuestion().isBlank()) {
+                    throw new InvalidAiResponseException("next_question is blank");
+                }
+                yield new ConverseReply.NextQuestion(response.getNextQuestion(), reasons);
+            }
+            case CLOSE -> new ConverseReply.Closed(recommendation(response.getClose().getRecommendation()), reasons);
+            case OUTCOME_NOT_SET -> throw new InvalidAiResponseException("outcome not set");
+        };
+    }
+
+    private static RiskLevel riskLevel(com.scamintervention.platform.features.ai.grpc.v1.RiskLevel level) {
+        return switch (level) {
+            case RISK_LEVEL_LOW -> RiskLevel.LOW;
+            case RISK_LEVEL_MEDIUM -> RiskLevel.MEDIUM;
+            case RISK_LEVEL_HIGH -> RiskLevel.HIGH;
+            case RISK_LEVEL_UNSPECIFIED, UNRECOGNIZED -> throw new InvalidAiResponseException("risk_level " + level);
+        };
+    }
+
+    private static Recommendation recommendation(
+            com.scamintervention.platform.features.ai.grpc.v1.Recommendation recommendation) {
+        return switch (recommendation) {
+            case RECOMMENDATION_RELEASE_OK -> Recommendation.RELEASE_OK;
+            case RECOMMENDATION_CANCEL_SUGGESTED -> Recommendation.CANCEL_SUGGESTED;
+            case RECOMMENDATION_UNSURE -> Recommendation.UNSURE;
+            case RECOMMENDATION_UNSPECIFIED, UNRECOGNIZED ->
+                    throw new InvalidAiResponseException("recommendation " + recommendation);
+        };
+    }
+
+    private static Optional<String> question(boolean present, String text) {
+        return present && !text.isBlank() ? Optional.of(text) : Optional.empty();
+    }
+
+    private static void requireQuestionWhenInterrupting(boolean interrupt, Optional<String> question) {
+        if (interrupt && question.isEmpty()) {
+            throw new InvalidAiResponseException("interrupt without first_question");
+        }
+    }
+
+    /** The answer cannot be acted on; counted as a failure by the circuit breaker. */
+    static final class InvalidAiResponseException extends RuntimeException {
+        InvalidAiResponseException(String message) {
+            super(message, null, false, false);
+        }
+    }
+}

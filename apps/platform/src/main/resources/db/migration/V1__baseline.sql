@@ -1,0 +1,3 @@
+-- Baseline for the platform schema. Intentionally creates no table: it proves Flyway runs
+-- (flyway_schema_history records version 1) before the first feature migration, V2, adds
+-- the user tables in P4.

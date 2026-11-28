@@ -27,3 +27,6 @@ Thumbs.db
 
 # Log
 *.log
+
+# Local verification output
+deploy/scripts/verify-infra-output.txt

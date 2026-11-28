@@ -1,0 +1,387 @@
+package com.scamintervention.platform.features.transfer;
+
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.UUID;
+
+import com.scamintervention.platform.common.ratelimit.RedisRateLimiter;
+import com.scamintervention.platform.common.web.ApiException;
+import com.scamintervention.platform.config.AppProperties;
+import com.scamintervention.platform.features.ai.AiResult;
+import com.scamintervention.platform.features.ai.AiRiskPort;
+import com.scamintervention.platform.features.ai.AssessQuery;
+import com.scamintervention.platform.features.ai.Assessment;
+import com.scamintervention.platform.features.ai.ConfirmSignals;
+import com.scamintervention.platform.features.ai.RiskLevel;
+import com.scamintervention.platform.features.auth.AccountDirectory;
+import com.scamintervention.platform.features.auth.Wallets;
+import com.scamintervention.platform.features.session.SessionScores;
+import com.scamintervention.platform.features.transfer.TransferTypes.HoldMode;
+import com.scamintervention.platform.features.transfer.TransferTypes.HoldReason;
+import com.scamintervention.platform.features.transfer.TransferTypes.Lane;
+import com.scamintervention.platform.features.transfer.TransferTypes.Status;
+import com.scamintervention.platform.features.transfer.dto.CreateTransferRequest;
+import com.scamintervention.platform.features.transfer.dto.SignalsDto;
+import com.scamintervention.platform.features.transfer.dto.TransferResponse;
+import com.scamintervention.platform.features.transfer.schema.LedgerEntryEntity;
+import com.scamintervention.platform.features.transfer.schema.LedgerEntryRepository;
+import com.scamintervention.platform.features.transfer.schema.TransferEntity;
+import com.scamintervention.platform.features.transfer.schema.TransferRepository;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Profile;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * Creates transfers (docs/spec.md rules 1–8, P12 spec). The decision is the platform's: fixed rules
+ * first, the AI's Assess only in the grey lane, and every failure of the AI or of Redis ends in
+ * HELD, never RELEASED. Money moves only in the transaction that marks a transfer RELEASED.
+ */
+@Service
+@Profile("api")
+class TransferService {
+
+    private static final Logger log = LoggerFactory.getLogger(TransferService.class);
+    /** Asked when the AI cannot ask (P14 continues with the platform's own questions). */
+    static final String SCRIPTED_FIRST_QUESTION =
+            "Có ai đang hướng dẫn hoặc hối thúc bạn thực hiện giao dịch này không, ví dụ qua điện thoại hay tin nhắn?";
+    private static final Duration RATE_WINDOW = Duration.ofMinutes(1);
+    private static final Duration DUPLICATE_WAIT = Duration.ofSeconds(3);
+
+    /** What the controller answers: 201 for a new transfer, 200 for a replay of the same key. */
+    record Created(TransferResponse body, boolean fresh) {
+    }
+
+    /** A decision for an ASSESSING / new transfer. */
+    private record Decision(Status status, String riskLevel, HoldReason reason, HoldMode mode, String question) {
+
+        static Decision released(String riskLevel) {
+            return new Decision(Status.RELEASED, riskLevel, null, null, null);
+        }
+
+        static Decision held(String riskLevel, HoldReason reason, HoldMode mode, String question) {
+            return new Decision(Status.HELD, riskLevel, reason, mode, question);
+        }
+    }
+
+    /** Thrown inside a transaction to roll it back when the sender's money ran out meanwhile. */
+    private static final class InsufficientDuringRelease extends RuntimeException {
+        InsufficientDuringRelease() {
+            super(null, null, false, false);
+        }
+    }
+
+    private final TransferRepository transfers;
+    private final LedgerEntryRepository ledger;
+    private final Wallets wallets;
+    private final AccountDirectory accounts;
+    private final AiRiskPort ai;
+    private final TransferCaches caches;
+    private final TransferEvents events;
+    private final TransferViews views;
+    private final RedisRateLimiter rateLimiter;
+    private final SessionScores sessionScores;
+    private final TransactionTemplate transaction;
+    private final JsonMapper json;
+    private final AppProperties.Transfer config;
+    private final MeterRegistry meters;
+    private final Clock clock;
+
+    @Autowired
+    TransferService(TransferRepository transfers, LedgerEntryRepository ledger, Wallets wallets, AccountDirectory accounts,
+            AiRiskPort ai, TransferCaches caches, TransferEvents events, TransferViews views, RedisRateLimiter rateLimiter,
+            SessionScores sessionScores, TransactionTemplate transaction, JsonMapper json, AppProperties properties, MeterRegistry meters) {
+        this.transfers = transfers;
+        this.ledger = ledger;
+        this.wallets = wallets;
+        this.accounts = accounts;
+        this.ai = ai;
+        this.caches = caches;
+        this.events = events;
+        this.views = views;
+        this.rateLimiter = rateLimiter;
+        this.sessionScores = sessionScores;
+        this.transaction = transaction;
+        this.json = json;
+        this.config = properties.transfer();
+        this.meters = meters;
+        this.clock = Clock.systemUTC();
+    }
+
+    Created create(UUID userId, String rawKey, CreateTransferRequest request) {
+        UUID key = parseKey(rawKey);
+        long amount = request.amountMinor();
+        if (amount < config.minAmountMinor() || amount > config.maxAmountMinor()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "AMOUNT_OUT_OF_RANGE",
+                    "The amount must be between " + config.minAmountMinor() + " and " + config.maxAmountMinor() + " dong.")
+                    .withProperty("minAmountMinor", config.minAmountMinor())
+                    .withProperty("maxAmountMinor", config.maxAmountMinor());
+        }
+        String note = request.note() == null || request.note().isBlank() ? null : request.note().strip();
+        String hash = requestHash(request, note);
+
+        Optional<TransferEntity> existing = transfers.findByUserIdAndIdempotencyKey(userId, key);
+        if (existing.isPresent()) {
+            return replay(existing.get(), hash, userId);
+        }
+        TransferCaches.Claim claim = caches.claim(userId, key);
+        if (claim == TransferCaches.Claim.SEEN) {
+            return awaitDuplicate(userId, key, hash);
+        }
+        try {
+            return createNew(userId, key, hash, request, amount, note, claim == TransferCaches.Claim.REDIS_DOWN);
+        } catch (DataIntegrityViolationException sameKeyRace) {
+            // Redis did not see the other request (down or evicted): the unique index chose it.
+            return transfers.findByUserIdAndIdempotencyKey(userId, key)
+                    .map(winner -> replay(winner, hash, userId))
+                    .orElseThrow(() -> sameKeyRace);
+        } catch (ApiException refused) {
+            if (claim == TransferCaches.Claim.FIRST) {
+                caches.release(userId, key);
+            }
+            throw refused;
+        }
+    }
+
+    private Created createNew(UUID userId, UUID key, String hash, CreateTransferRequest request, long amount, String note,
+            boolean redisDown) {
+        rateLimiter.hit("transfer-create-user", userId.toString(), config.createPerUser(), RATE_WINDOW).ifPresent(wait -> {
+            log.info("rate_limited bucket=transfer-create-user");
+            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMITED", "Too many requests. Try again later.", wait);
+        });
+        SessionScores.Score session = sessionScore(userId, request.sessionId(), redisDown);
+        AccountDirectory.Account recipient = resolveRecipient(userId, request.recipient());
+        long balance = wallets.balanceOf(userId).orElseThrow(TransferService::unauthorized);
+        if (balance < amount) {
+            throw insufficient();
+        }
+        boolean newRecipient = !transfers.hasReleasedTo(userId, recipient.id());
+        Double baseline = caches.baseline(userId).orElse(null);
+        SignalsDto signals = request.signals();
+        RiskRules.Verdict verdict = RiskRules.evaluate(newRecipient, amount, baseline, signals, config, session);
+        String signalsJson = json.writeValueAsString(signals);
+        Timer.Sample timing = Timer.start(meters);
+        TransferEntity draft = new TransferEntity(userId, recipient.id(), recipient.accountNumber(), amount, note,
+                verdict.lane(), signalsJson, key, hash, clock.instant());
+
+        TransferEntity decided = switch (verdict.lane()) {
+            case GREEN -> decideNew(draft, Decision.released(null));
+            case RED -> decideNew(draft, verdict.session() == RiskRules.SessionEffect.RED
+                    ? sessionHold(session) : Decision.held(null, HoldReason.RULES, HoldMode.SCRIPTED, SCRIPTED_FIRST_QUESTION));
+            case GREY -> verdict.session() == RiskRules.SessionEffect.HOLD
+                    ? decideNew(draft, sessionHold(session))
+                    : assessAndDecide(draft, newRecipient, verdict.amountVsBaseline(), signals, redisDown);
+        };
+        if (decided.getStatus() == Status.RELEASED) {
+            caches.forgetBaseline(userId);
+        }
+        timing.stop(Timer.builder("transfer_decision_seconds").tag("lane", verdict.lane().name())
+                .description("Time to decide a new transfer").register(meters));
+        Counter.builder("transfer_decisions_total").tag("lane", verdict.lane().name())
+                .tag("outcome", decided.getStatus().name()).register(meters).increment();
+        log.info("transfer_decided id={} lane={} status={} reason={} rules={}", decided.getId(), decided.getLane(),
+                decided.getStatus(), decided.getHoldReason(), verdict.fired());
+        long newBalance = wallets.balanceOf(userId).orElse(balance);
+        return new Created(views.of(decided, userId).withBalance(newBalance), true);
+    }
+
+    /**
+     * The score of the session named in the request. A session that is verifiably another user's
+     * is refused with 404 (it must not be told apart from one that does not exist); one that is
+     * gone, unscored or unreadable counts as "no session score" (docs/spec.md rule 31).
+     */
+    private SessionScores.Score sessionScore(UUID userId, UUID sessionId, boolean redisDown) {
+        if (sessionId == null || redisDown) {
+            return null;
+        }
+        return switch (sessionScores.lookup(userId, sessionId)) {
+            case SessionScores.NotOwned notOwned -> throw new ApiException(HttpStatus.NOT_FOUND, "SESSION_NOT_FOUND",
+                    "Session not found or expired.");
+            case SessionScores.NoScore noScore -> null;
+            case SessionScores.Score score -> score;
+        };
+    }
+
+    /** Hold caused by the session score: the AI's question when it gave one, the scripted one otherwise. */
+    private static Decision sessionHold(SessionScores.Score session) {
+        String question = session.firstQuestion().filter(q -> !q.isBlank()).orElse(null);
+        return question == null
+                ? Decision.held(session.level().name(), HoldReason.SESSION_RISK, HoldMode.SCRIPTED, SCRIPTED_FIRST_QUESTION)
+                : Decision.held(session.level().name(), HoldReason.SESSION_RISK, HoldMode.AI, question);
+    }
+
+    /** Green / red: insert and decide in one transaction. */
+    private TransferEntity decideNew(TransferEntity draft, Decision decision) {
+        try {
+            return transaction.execute(status -> apply(draft, decision));
+        } catch (InsufficientDuringRelease e) {
+            throw insufficient();
+        }
+    }
+
+    /** Grey: record ASSESSING, ask the AI outside any transaction, then apply the answer. */
+    private TransferEntity assessAndDecide(TransferEntity draft, boolean newRecipient, Double amountVsBaseline,
+            SignalsDto signals, boolean redisDown) {
+        TransferEntity assessing = transaction.execute(status -> transfers.saveAndFlush(draft));
+        Decision decision;
+        if (redisDown) {
+            // Without Redis the AI quota cannot be checked and there is no session score: hold (rule 16).
+            decision = Decision.held(null, HoldReason.REDIS_DEGRADED, HoldMode.SCRIPTED, SCRIPTED_FIRST_QUESTION);
+        } else {
+            AiResult<Assessment> answer = ai.assess(new AssessQuery(assessing.getId().toString(), assessing.getAmountMinor(),
+                    newRecipient, amountVsBaseline, new ConfirmSignals(signals.msFromOpenToConfirm(),
+                            signals.accountPasted(), signals.backgroundCount(), signals.confirmAttempts()),
+                    assessing.getNote() == null ? "" : assessing.getNote()));
+            decision = switch (answer) {
+                case AiResult.Ok<Assessment> ok -> fromAssessment(ok.value());
+                case AiResult.Fallback<Assessment> fallback -> {
+                    Counter.builder("ai_fallback_total").tag("reason", fallback.reason().name())
+                            .description("AI calls that ended in the platform's fallback").register(meters).increment();
+                    yield Decision.held(null, HoldReason.AI_UNAVAILABLE, HoldMode.SCRIPTED, SCRIPTED_FIRST_QUESTION);
+                }
+            };
+        }
+        try {
+            return transaction.execute(status -> {
+                TransferEntity current = transfers.findById(assessing.getId()).orElseThrow();
+                if (current.getStatus() != Status.ASSESSING) {
+                    return current;
+                }
+                return apply(current, decision);
+            });
+        } catch (InsufficientDuringRelease e) {
+            // The money went to another transfer while the AI was thinking: nothing happened, so the
+            // ASSESSING row is removed and the user may retry with the same key.
+            transaction.executeWithoutResult(status -> transfers.findById(assessing.getId())
+                    .filter(row -> row.getStatus() == Status.ASSESSING).ifPresent(transfers::delete));
+            throw insufficient();
+        }
+    }
+
+    private static Decision fromAssessment(Assessment assessment) {
+        String level = assessment.riskLevel().name();
+        if (assessment.riskLevel() == RiskLevel.LOW && !assessment.interrupt()) {
+            return Decision.released(level);
+        }
+        String question = assessment.firstQuestion().filter(q -> !q.isBlank()).orElse(null);
+        return question == null
+                ? Decision.held(level, HoldReason.AI_RISK, HoldMode.SCRIPTED, SCRIPTED_FIRST_QUESTION)
+                : Decision.held(level, HoldReason.AI_RISK, HoldMode.AI, question);
+    }
+
+    /** Applies a decision inside the current transaction: state, money, ledger, events. */
+    private TransferEntity apply(TransferEntity transfer, Decision decision) {
+        TransferStateMachine.check(transfer.getStatus(), decision.status());
+        Instant now = clock.instant();
+        Instant expires = decision.status() == Status.HELD ? now.plus(config.holdTtl()) : null;
+        transfer.decide(decision.status(), decision.riskLevel(), decision.reason(), decision.mode(), decision.question(),
+                expires, now);
+        TransferEntity saved = transfers.saveAndFlush(transfer);
+        if (decision.status() == Status.RELEASED) {
+            Wallets.Moved moved = wallets.move(saved.getUserId(), saved.getRecipientId(), saved.getAmountMinor())
+                    .orElseThrow(InsufficientDuringRelease::new);
+            ledger.save(new LedgerEntryEntity(saved.getId(), saved.getUserId(), LedgerEntryEntity.DEBIT,
+                    saved.getAmountMinor(), moved.senderBalanceAfter(), now));
+            ledger.save(new LedgerEntryEntity(saved.getId(), saved.getRecipientId(), LedgerEntryEntity.CREDIT,
+                    saved.getAmountMinor(), moved.recipientBalanceAfter(), now));
+        }
+        events.decided(saved, now);
+        return saved;
+    }
+
+    private Created replay(TransferEntity existing, String hash, UUID userId) {
+        if (!existing.getRequestHash().equals(hash)) {
+            throw new ApiException(HttpStatus.CONFLICT, "IDEMPOTENCY_KEY_REUSED",
+                    "This Idempotency-Key was already used for a different transfer.");
+        }
+        long balance = wallets.balanceOf(userId).orElse(0L);
+        return new Created(views.of(existing, userId).withBalance(balance), false);
+    }
+
+    /** Another request with the same key is running: wait briefly for its row, then answer like it. */
+    private Created awaitDuplicate(UUID userId, UUID key, String hash) {
+        Instant until = clock.instant().plus(DUPLICATE_WAIT);
+        while (clock.instant().isBefore(until)) {
+            Optional<TransferEntity> row = transfers.findByUserIdAndIdempotencyKey(userId, key);
+            if (row.isPresent()) {
+                return replay(row.get(), hash, userId);
+            }
+            try {
+                Thread.sleep(50);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+        }
+        throw new ApiException(HttpStatus.CONFLICT, "IDEMPOTENCY_KEY_IN_PROGRESS",
+                "A request with this Idempotency-Key is still being processed. Retry shortly.", Duration.ofSeconds(1));
+    }
+
+    private AccountDirectory.Account resolveRecipient(UUID userId, String query) {
+        AccountDirectory.Account account = switch (accounts.find(query)) {
+            case AccountDirectory.Lookup.Found found -> found.account();
+            case AccountDirectory.Lookup.NotFound notFound -> throw accountNotFound();
+            case AccountDirectory.Lookup.Invalid invalid -> throw new ApiException(HttpStatus.BAD_REQUEST,
+                    "LOOKUP_QUERY_INVALID", "Enter a username, a 10-digit account number or a Secure Shark QR code.");
+        };
+        if (account.id().equals(userId)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "TRANSFER_TO_SELF", "You cannot send money to yourself.");
+        }
+        if (!wallets.canReceive(account.id())) {
+            throw accountNotFound();
+        }
+        return account;
+    }
+
+    private static UUID parseKey(String raw) {
+        try {
+            if (raw == null || raw.isBlank()) {
+                throw new IllegalArgumentException();
+            }
+            return UUID.fromString(raw.strip());
+        } catch (IllegalArgumentException e) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "IDEMPOTENCY_KEY_INVALID",
+                    "Send a UUID in the Idempotency-Key header.");
+        }
+    }
+
+    /** SHA-256 of what defines the transfer; the session id is excluded (it may differ on a retry). */
+    private static String requestHash(CreateTransferRequest request, String note) {
+        SignalsDto s = request.signals();
+        String canonical = String.join("\n", request.recipient().strip().toLowerCase(Locale.ROOT),
+                Long.toString(request.amountMinor()), note == null ? "" : note, Long.toString(s.msFromOpenToConfirm()),
+                Boolean.toString(s.accountPasted()), Integer.toString(s.backgroundCount()),
+                Integer.toString(s.confirmAttempts()));
+        try {
+            return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(canonical.getBytes(StandardCharsets.UTF_8)));
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    static ApiException accountNotFound() {
+        return new ApiException(HttpStatus.NOT_FOUND, "ACCOUNT_NOT_FOUND", "No account matches this recipient.");
+    }
+
+    private static ApiException insufficient() {
+        return new ApiException(HttpStatus.UNPROCESSABLE_CONTENT, "INSUFFICIENT_BALANCE",
+                "Your balance is not enough for this transfer.");
+    }
+
+    private static ApiException unauthorized() {
+        return new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "A valid access token is required.");
+    }
+}

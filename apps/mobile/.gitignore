@@ -1,0 +1,47 @@
+# dependencies
+node_modules/
+
+# Expo
+.expo/
+dist/
+web-build/
+expo-env.d.ts
+
+# Generated native projects (Continuous Native Generation: `npx expo prebuild` recreates them)
+/ios
+/android
+
+# Firebase client config files: supplied per machine through GOOGLE_SERVICES_FILE / GOOGLE_SERVICE_INFO_PLIST
+google-services*.json
+GoogleService-Info*.plist
+
+# Signing material and secrets
+.kotlin/
+*.orig.*
+*.jks
+*.keystore
+*.p8
+*.p12
+*.key
+*.pem
+*.mobileprovision
+
+# Metro / debug
+.metro-health-check*
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+
+# local env files (.env.example is committed)
+.env
+.env.*
+!.env.example
+
+# typescript
+*.tsbuildinfo
+
+# test output
+coverage/
+
+# macOS
+.DS_Store

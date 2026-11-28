@@ -1,0 +1,129 @@
+// Contract between platform-api (client) and ai-service (server).
+//
+// STATUS: platform-side DRAFT. The AI team owns the final contract (docs/ai-service-handoff.md).
+// Once agreed, never change the meaning of an existing field: add new fields, `reserved` removed
+// ones, and put breaking changes in a new package (ai.v2).
+//
+// The AI only recommends. The platform decides whether money is held or released, and treats a
+// late, failed or malformed answer as "hold".
+syntax = "proto3";
+
+package ai.v1;
+
+option java_multiple_files = true;
+// Java code is generated inside the platform's ai feature package, so module-boundary tests can
+// keep every gRPC/protobuf type inside features.ai. Other languages ignore this option.
+option java_package = "com.scamintervention.platform.features.ai.grpc.v1";
+option java_outer_classname = "RiskProto";
+
+service RiskService {
+  // Background scoring of a live transfer session. Called repeatedly; target <= 300 ms.
+  rpc ScoreSession(ScoreSessionRequest) returns (ScoreSessionResponse);
+  // Scoring at "confirm" when no fresh session score exists. Target <= 800 ms.
+  rpc Assess(AssessRequest) returns (AssessResponse);
+  // One turn of the verification dialogue for a held transfer. Target <= 4 s.
+  rpc Converse(ConverseRequest) returns (ConverseResponse);
+}
+
+enum RiskLevel {
+  // Never a valid answer: the platform treats it as a malformed response.
+  RISK_LEVEL_UNSPECIFIED = 0;
+  RISK_LEVEL_LOW = 1;
+  RISK_LEVEL_MEDIUM = 2;
+  RISK_LEVEL_HIGH = 3;
+}
+
+enum Recommendation {
+  // Never a valid answer: the platform treats it as a malformed response.
+  RECOMMENDATION_UNSPECIFIED = 0;
+  RECOMMENDATION_RELEASE_OK = 1;
+  RECOMMENDATION_CANCEL_SUGGESTED = 2;
+  RECOMMENDATION_UNSURE = 3;
+}
+
+// Context the server computes; absent when unknown.
+message UserContext {
+  optional bool is_new_payee = 1;
+  // Amount divided by the user's usual amount (1.0 = typical).
+  optional double amount_vs_baseline = 2;
+}
+
+// One behaviour event from the app. Metadata only: never typed text, messages or contacts.
+message SessionEvent {
+  // screen_view, field_paste, amount_edit, payee_change, app_background, app_foreground,
+  // call_active, confirm_tap, idle
+  string type = 1;
+  // Milliseconds since the session started.
+  int64 at_ms = 2;
+  // A few small numeric attributes, e.g. {"duration_ms": 1200}.
+  map<string, int64> values = 3;
+}
+
+message ScoreSessionRequest {
+  string session_id = 1;
+  UserContext user_context = 2;
+  repeated SessionEvent events = 3;
+  // Sequence number of the last signal batch included in `events`.
+  int64 last_seq = 4;
+}
+
+message ScoreSessionResponse {
+  RiskLevel risk_level = 1;
+  repeated string pressure_signals = 2;
+  bool interrupt = 3;
+  // Required when interrupt is true.
+  optional string first_question = 4;
+}
+
+message TransferSignals {
+  int64 time_to_confirm_ms = 1;
+  bool account_pasted = 2;
+  int32 background_count = 3;
+  int32 confirm_tap_count = 4;
+}
+
+message AssessRequest {
+  string transfer_id = 1;
+  // Amount in the smallest currency unit (VND has no minor unit: 1 = 1 dong).
+  int64 amount_minor = 2;
+  bool is_new_payee = 3;
+  optional double amount_vs_baseline = 4;
+  TransferSignals signals = 5;
+  string note = 6;
+}
+
+message AssessResponse {
+  RiskLevel risk_level = 1;
+  bool interrupt = 2;
+  // Required when interrupt is true.
+  optional string first_question = 3;
+  repeated string reason_codes = 4;
+}
+
+message DialogueTurn {
+  int32 turn_seq = 1;
+  string question = 2;
+  string answer = 3;
+}
+
+message ConverseRequest {
+  string transfer_id = 1;
+  // Sequence of the turn being answered; (transfer_id, turn_seq) is safe to retry.
+  int32 turn_seq = 2;
+  // Earlier turns, oldest first.
+  repeated DialogueTurn history = 3;
+  string answer = 4;
+}
+
+message Close {
+  Recommendation recommendation = 1;
+}
+
+message ConverseResponse {
+  // Exactly one must be set.
+  oneof outcome {
+    string next_question = 1;
+    Close close = 2;
+  }
+  repeated string reason_codes = 3;
+}

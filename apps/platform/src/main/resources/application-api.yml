@@ -1,0 +1,22 @@
+# Role "api": public REST on one port, Actuator on a separate management port.
+# Only this role runs Flyway migrations.
+server:
+  port: ${PLATFORM_API_PORT:8080}
+
+management:
+  server:
+    port: ${PLATFORM_MANAGEMENT_PORT:8081}
+
+spring:
+  datasource:
+    hikari:
+      pool-name: api
+      maximum-pool-size: 8
+  flyway:
+    enabled: true
+  # ai-service over gRPC, plaintext inside the private network (docs/architecture.md).
+  grpc:
+    client:
+      channel:
+        ai:
+          target: ${AI_SERVICE_TARGET:static://127.0.0.1:50051}

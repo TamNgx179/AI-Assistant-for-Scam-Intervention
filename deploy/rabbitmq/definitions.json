@@ -1,0 +1,27 @@
+{
+  "vhosts": [
+    { "name": "/" }
+  ],
+  "exchanges": [
+    { "name": "transfer.events", "vhost": "/", "type": "topic", "durable": true, "auto_delete": false, "internal": false, "arguments": {} },
+    { "name": "transfer.events.dlx", "vhost": "/", "type": "fanout", "durable": true, "auto_delete": false, "internal": false, "arguments": {} },
+    { "name": "notifications.dlx", "vhost": "/", "type": "fanout", "durable": true, "auto_delete": false, "internal": false, "arguments": {} }
+  ],
+  "queues": [
+    { "name": "worker.read-model", "vhost": "/", "durable": true, "auto_delete": false,
+      "arguments": { "x-queue-type": "classic", "x-dead-letter-exchange": "transfer.events.dlx" } },
+    { "name": "worker.read-model.dlq", "vhost": "/", "durable": true, "auto_delete": false,
+      "arguments": { "x-queue-type": "classic" } },
+    { "name": "worker.notifications", "vhost": "/", "durable": true, "auto_delete": false,
+      "arguments": { "x-queue-type": "classic", "x-dead-letter-exchange": "notifications.dlx" } },
+    { "name": "worker.notifications.dlq", "vhost": "/", "durable": true, "auto_delete": false,
+      "arguments": { "x-queue-type": "classic" } }
+  ],
+  "bindings": [
+    { "source": "transfer.events", "vhost": "/", "destination": "worker.read-model", "destination_type": "queue", "routing_key": "transfer.*", "arguments": {} },
+    { "source": "transfer.events", "vhost": "/", "destination": "worker.read-model", "destination_type": "queue", "routing_key": "intervention.*", "arguments": {} },
+    { "source": "transfer.events", "vhost": "/", "destination": "worker.notifications", "destination_type": "queue", "routing_key": "notification.*", "arguments": {} },
+    { "source": "transfer.events.dlx", "vhost": "/", "destination": "worker.read-model.dlq", "destination_type": "queue", "routing_key": "", "arguments": {} },
+    { "source": "notifications.dlx", "vhost": "/", "destination": "worker.notifications.dlq", "destination_type": "queue", "routing_key": "", "arguments": {} }
+  ]
+}

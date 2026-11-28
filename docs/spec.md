@@ -1,6 +1,12 @@
-# Đặc tả yêu cầu — Platform của AI Assistant for Scam Intervention
+# Đặc tả yêu cầu — Platform của Secure Shark (AI Assistant for Scam Intervention)
 
-Đây là yêu cầu nghiệm thu cho phần **platform** (platform-api, platform-worker và hạ tầng Redis, RabbitMQ, PostgreSQL, Prometheus, Grafana). Không phải tuyên bố đã triển khai. Thiết kế chi tiết nằm trong [architecture.md](architecture.md). Mô hình, prompt và chất lượng câu hỏi của AI service do đội AI sở hữu và **không** được đặc tả ở đây. Spec này chỉ quy định cách platform gọi AI và xử lý khi AI lỗi.
+Đây là yêu cầu nghiệm thu cho phần **platform** (platform-api, platform-worker và hạ tầng Redis, RabbitMQ, PostgreSQL, Prometheus, Grafana).
+
+**Cập nhật 27/11/2026, khớp code tới P12.**
+- **Đã có code và test:** rule 37–60 (tài khoản, ví nội bộ, danh bạ, thông báo đẩy, vai trò, feature flag) và AC-33..AC-42 (trừ AC-37, nghiệm thu ở P12); phần outbox của rule 17 và 18 (P11), kèm EC-21, EC-23, EC-24, EC-29; tạo lệnh, phân làn, idempotency và ghi sổ của rule 1–8, 15 (tạo lệnh), 16 (khi tạo lệnh), 26 (P12), kèm EC-1..EC-4, EC-9..EC-13, EC-15 và AC-1..AC-4 (phần tạo lệnh). Bằng chứng nằm trong bảng đối chiếu của từng part.
+- **Thiết kế đích, chưa nghiệm thu (P13–P20):** phần còn lại của rule 1–36 (chuyển tiền, phiên, hội thoại, consumer read model, worker job, giám sát, deploy) và AC-1..AC-32. AC-8 và AC-9 cần read model (P15).
+
+Tên hiển thị của sản phẩm là **Secure Shark**. Thiết kế chi tiết nằm trong [architecture.md](architecture.md). Mô hình, prompt và chất lượng câu hỏi của AI service do đội AI sở hữu và **không** được đặc tả ở đây. Spec này chỉ quy định cách platform gọi AI và xử lý khi AI lỗi.
 
 ## Objective
 
@@ -21,27 +27,36 @@ Xây phần platform giúp tạm giữ lệnh chuyển tiền có dấu hiệu b
 | `REF-1` | tham chiếu cấu trúc: githot-lens `docs/product-spec.md`, `docs/worker-recovery-spec.md` | Cách viết business rule, edge case, tiêu chí nghiệm thu có bằng chứng |
 | `ARCH-1` | `docs/architecture.md` của project này | Cấu trúc package, bảng, key Redis, topology RabbitMQ, metric |
 | `EXT-1` | giá AWS công khai (tra 23/11/2026) | Lựa chọn t4g.small, CPU Standard, chi phí IPv4 |
+| `DEC-2` | quyết định trong bàn giao 24/11/2026 | Đăng nhập email / Google thay số điện thoại, quên mật khẩu bằng OTP email, ví nội bộ kiểu MoMo, có thông báo đẩy |
+| `DEC-3` | quyết định 26/11/2026 (P9, P10) | Bỏ tên hiển thị; đổi username có kiểm soát, avatar, đổi mật khẩu, xoá tài khoản; feature flag trên web console, role ADMIN |
 
 ## Scope
 
 ### In scope
 
-- Đăng nhập tài khoản demo (USER, REVIEWER) bằng JWT.
+- Đăng ký và đăng nhập bằng **email + mật khẩu** hoặc **Google**, quên mật khẩu bằng OTP email, JWT access token + refresh token xoay vòng, đăng xuất. Tài khoản REVIEWER và ADMIN được tạo bằng seed.
+- Ví nội bộ: mỗi tài khoản có số tài khoản 10 số, username và mã QR; tìm người nhận khi gõ, tra chính xác; số dư giả lập cấp khi đăng ký.
+- Hồ sơ: đổi username có kiểm soát, ảnh đại diện, đổi mật khẩu, xoá tài khoản; danh bạ người nhận đã lưu.
+- Thông báo đẩy qua FCM (thông báo bảo mật và thông báo thử; thông báo giao dịch từ P12).
+- Web console: đăng nhập bằng cookie cho REVIEWER / ADMIN, feature flag cho tính năng mobile.
 - Phiên theo dõi hành vi: mở phiên, nhận lô tín hiệu liên tục, chấm điểm nền qua `ScoreSession`, can thiệp sớm, phân làn xanh/xám/đỏ khi bấm chuyển.
 - Tạo lệnh chuyển có idempotency, luật rủi ro cố định, gọi `Assess` có deadline, quyết định `RELEASED` hoặc `HELD`.
 - Hội thoại xác minh qua `Converse`, câu hỏi dự phòng khi AI lỗi, thả hoặc huỷ lệnh bị giữ, ghi sổ một lần.
 - Redis: idempotency fast path, session hội thoại, khoá lượt trả lời, rate limit, cache baseline, và hành vi khi Redis mất.
 - Transactional outbox, publisher confirm, topology RabbitMQ có DLQ.
 - platform-worker: consumer read model (1–2 consumer), hết hạn hold, xử lý `ASSESSING` bị kẹt, dọn dữ liệu, ShedLock, shutdown an toàn.
-- API dashboard review chỉ đọc.
+- API review chỉ đọc cho web console.
 - Prometheus (scrape, metric riêng, alert rule), Grafana (datasource và dashboard provision từ repo).
 - Deploy Docker Compose trên một EC2 t4g.small, giới hạn bộ nhớ, HTTPS qua Caddy, load test k6.
 
 ### Out of scope
 
 - Mô hình AI, prompt, chất lượng phân loại rủi ro và nội dung câu hỏi (đội AI sở hữu).
-- Người duyệt thả hoặc huỷ lệnh từ dashboard. Nếu thêm sau này phải đi qua `TransferStateMachine`.
-- Chuyển tiền thật, kết nối ngân hàng, đăng ký tài khoản, quên mật khẩu, refresh token, push notification.
+- Người duyệt thả hoặc huỷ lệnh từ web console. Nếu thêm sau này phải đi qua `TransferStateMachine`.
+- Chuyển tiền thật, kết nối ngân hàng.
+- Đăng nhập bằng Apple hay nhà cung cấp khác ngoài Google; OTP SMS; đổi email.
+- Feature flag theo phần trăm người dùng, theo nhóm hoặc theo phiên bản app.
+- Phát hành app lên App Store / Google Play (app chạy bằng bản build cài trực tiếp).
 - Alertmanager gửi thông báo ra ngoài, ALB, RDS, Amazon MQ, ElastiCache, read replica, multi-AZ.
 - Chi tiết UI mobile và web (chỉ cần gọi đúng hợp đồng API).
 
@@ -55,35 +70,35 @@ Xây phần platform giúp tạm giữ lệnh chuyển tiền có dấu hiệu b
 - Bộ nhớ container theo bảng trong `architecture.md`. Tổng không vượt khoảng 1,7 GB để còn chỗ cho OS.
 - Mọi test thay đổi tiền hoặc trạng thái chạy trên PostgreSQL, Redis và RabbitMQ thật (Testcontainers). Không mock service trong các test này.
 - Actuator, Prometheus, Grafana, RabbitMQ management, PostgreSQL và Redis không mở ra internet.
-- Không log token, mật khẩu, số tài khoản đầy đủ hay nội dung câu trả lời. Metric không có label chứa userId, transferId hay số tài khoản.
+- Không log token, mật khẩu, mã OTP, số tài khoản đầy đủ, lý do đổi flag hay nội dung câu trả lời. Metric không có label chứa userId, transferId hay số tài khoản.
 
 ## Business rules
 
 1. Mọi `POST /v1/transfers` phải có header `Idempotency-Key` dạng UUID. Thiếu hoặc sai dạng trả 400.
 2. Cùng user và cùng key: body giống hệt (so `request_hash`) trả lại đúng kết quả lần đầu với 200. Body khác trả 409 `IDEMPOTENCY_KEY_REUSED`. Unique `(user_id, idempotency_key)` trong PostgreSQL là chuẩn, key Redis `idem:*` (TTL 24 giờ) chỉ là đường kiểm tra nhanh.
-3. `isNewPayee` và `amountVsBaseline` do server tính. Lô tín hiệu phiên chỉ nhận loại sự kiện trong danh sách cho phép của `architecture.md` và không chứa nội dung gõ phím, tin nhắn hay danh bạ; sự kiện lạ bị bỏ qua. Giá trị client gửi cho các trường này bị bỏ qua. Signal từ client bị chặn khoảng giá trị: `msFromOpenToConfirm` 0–3.600.000, `backgroundCount` 0–100, `confirmAttempts` 0–20.
+3. `isNewPayee` và `amountVsBaseline` do server tính; giá trị client gửi cho các trường này bị bỏ qua. Lô tín hiệu phiên chỉ nhận loại sự kiện trong danh sách cho phép của `architecture.md` và không chứa nội dung gõ phím, tin nhắn hay danh bạ; sự kiện lạ bị bỏ qua. Signal từ client bị chặn khoảng giá trị: `msFromOpenToConfirm` 0–3.600.000, `backgroundCount` 0–100, `confirmAttempts` 0–20.
 4. Luật cố định đánh dấu **cần giữ** khi có ít nhất một điều kiện: người nhận mới và (dán số tài khoản hoặc xác nhận dưới 5 giây hoặc app xuống nền từ 2 lần); số tiền lớn hơn 3 lần baseline; xác nhận từ 3 lần trở lên. Ngưỡng nằm trong cấu hình, không hard-code.
-5. Khi bấm chuyển, lệnh được phân làn. **Xanh** (luật không bắt gì, người nhận quen, số tiền trong baseline, và điểm phiên nếu có là `LOW` còn mới ≤ 5 giây) thì `RELEASED` ngay, không gọi AI. **Đỏ** (luật bắt dấu hiệu rõ, hoặc điểm phiên `HIGH`/`interrupt=true`) thì `HELD` ngay. **Xám** (còn lại) dùng điểm phiên nếu còn mới; thiếu hoặc cũ thì gọi `Assess`, chỉ `RELEASED` khi `Assess` trả `LOW` và `interrupt=false` trong deadline.
+5. Khi bấm chuyển, lệnh được phân làn. **Xanh** (luật không bắt gì, người nhận quen, số tiền trong baseline, và điểm phiên nếu có là `LOW` còn mới ≤ 5 giây) thì `RELEASED` ngay, không gọi AI. **Đỏ** (luật bắt dấu hiệu rõ, hoặc điểm phiên `HIGH`/`interrupt=true`) thì `HELD` ngay. **Xám** (còn lại) gọi `Assess`, chỉ `RELEASED` khi `Assess` trả `LOW` và `interrupt=false` trong deadline. Điểm phiên chỉ được giữ thêm, không bao giờ thả thêm: điểm `MEDIUM` còn mới giữ lệnh xám ngay (`hold_reason=SESSION_RISK`, không gọi `Assess`); điểm `LOW`, thiếu hoặc cũ thì vẫn gọi `Assess`. Lý do: `ScoreSession` chấm khi user có thể chưa chọn người nhận hay số tiền, nên một điểm `LOW` không đủ để thả lệnh.
 6. Ở làn xám, AI timeout (quá 800 ms với `Assess`), lỗi, circuit mở, bulkhead đầy hoặc user hết rate limit AI đều dẫn tới `HELD` với câu hỏi dự phòng (mode `SCRIPTED`). Không có lỗi nào dẫn tới `RELEASED`.
 7. Trạng thái transfer hợp lệ: `ASSESSING → RELEASED | HELD`; `HELD → RELEASED | CANCELLED | EXPIRED`. `RELEASED`, `CANCELLED`, `EXPIRED` là trạng thái cuối. Mọi chuyển trạng thái đi qua `TransferStateMachine`, kiểm `version` (optimistic lock) và ghi một outbox event trong cùng transaction.
-8. Ghi sổ (trừ số dư và tạo `ledger_entry`) chỉ xảy ra khi chuyển sang `RELEASED`, trong cùng transaction, với unique `ledger_entry(transfer_id)`. Số dư không đủ tại thời điểm thả trả 422 và lệnh giữ nguyên trạng thái.
+8. Ghi sổ chỉ xảy ra khi chuyển sang `RELEASED`, trong cùng transaction: trừ số dư người gửi, **cộng số dư người nhận**, tạo hai `ledger_entry` với unique `(transfer_id, chiều)`. Số dư không đủ tại thời điểm thả trả 422 và lệnh giữ nguyên trạng thái.
 9. Lệnh `HELD` chỉ được thả khi intervention đã đóng và một trong hai điều kiện đúng: AI khuyến nghị `RELEASE_OK`; hoặc intervention ở mode `SCRIPTED`, đã trả lời đủ 2 câu dự phòng và đã qua 60 giây kể từ lúc giữ. Khuyến nghị `CANCEL_SUGGESTED` hoặc `UNSURE` không cho thả, người dùng chỉ được huỷ hoặc chờ hết hạn.
 10. Người dùng được huỷ lệnh `HELD` bất cứ lúc nào. Huỷ không đổi số dư.
 11. Hội thoại tối đa 6 lượt hỏi. Đến lượt thứ 6 mà AI chưa đóng thì platform đóng với khuyến nghị `UNSURE`.
 12. Mỗi lần chỉ xử lý một câu trả lời cho một transfer (khoá `lock:converse:{transferId}` trên Redis, dự phòng `SELECT … FOR UPDATE`). `turnSeq` trùng lượt vừa xử lý trả lại kết quả cũ. `turnSeq` lệch khác trả 409.
 13. `Converse` có deadline 4.000 ms. Lỗi hoặc timeout trong hội thoại chuyển intervention sang mode `SCRIPTED` cho các lượt còn lại, không quay lại AI trong cùng intervention.
 14. Lệnh `HELD` quá 15 phút kể từ lúc giữ (`expires_at`) bị worker chuyển sang `EXPIRED`. Lệnh kẹt `ASSESSING` quá 30 giây bị worker chuyển sang `HELD` mode `SCRIPTED`. Worker thực hiện qua `TransferService`, không update SQL trực tiếp.
-15. Rate limit cửa sổ cố định trên Redis: tạo lệnh 10/phút/user, trả lời 30/phút/user, mở phiên 20/phút/user, lô tín hiệu 60/phút/phiên, đăng nhập 5/phút/email. Vượt trả 429 kèm `Retry-After`.
-16. Khi Redis không dùng được: idempotency dựa vào unique DB; session hội thoại dựng lại từ `dialogue_turn`; khoá lượt dùng `SELECT … FOR UPDATE`; baseline tính từ 30 lệnh gần nhất; rate limit tạo lệnh và đăng nhập được bỏ qua và tăng `redis_degraded_total`; **không gọi AI** (vì không kiểm được quota AI và không có điểm phiên); lô tín hiệu vẫn trả 202 nhưng `risk` là `UNKNOWN`; lệnh ở làn xanh vẫn được thả theo luật, các làn khác thành `HELD` mode `SCRIPTED`. Không dùng bộ đếm trong RAM để thay.
+15. Rate limit cửa sổ cố định trên Redis: tạo lệnh 10/phút/user, trả lời 30/phút/user, mở phiên 20/phút/user, lô tín hiệu 60/phút/phiên. Giới hạn của tài khoản và ví đã có nằm ở rule 39. Vượt trả 429 kèm `Retry-After`.
+16. Khi Redis không dùng được: idempotency dựa vào unique DB; session hội thoại dựng lại từ `dialogue_turn`; khoá lượt dùng `SELECT … FOR UPDATE`; baseline tính từ 30 lệnh gần nhất; rate limit được bỏ qua (fail open) và tăng `redis_degraded_total`; **không gọi AI** (vì không kiểm được quota AI và không có điểm phiên); lô tín hiệu vẫn trả 202 nhưng `risk` là `UNKNOWN`; lệnh ở làn xanh vẫn được thả theo luật, các làn khác thành `HELD` mode `SCRIPTED`. Không dùng bộ đếm trong RAM để thay.
 17. Outbox event được ghi trong cùng transaction với thay đổi nghiệp vụ. Publisher chỉ đánh dấu `SENT` sau khi RabbitMQ confirm. Lỗi publish thì lùi lần thử theo backoff 1 s nhân đôi, tối đa 60 s, và không bao giờ xoá event chưa gửi.
-18. Message RabbitMQ là persistent, `message_id` bằng id outbox. Exchange, queue và DLX được khai báo sẵn trong `definitions.json` và khai báo lại (idempotent) khi ứng dụng khởi động.
+18. Message RabbitMQ là persistent, `message_id` bằng id outbox. Exchange, queue và DLX được khai báo sẵn trong `deploy/rabbitmq/definitions.json` và khai báo lại (idempotent) bằng `RabbitTopology` khi ứng dụng khởi động.
 19. Consumer dùng manual ack, prefetch 5, số consumer cấu hình 1–2 (`WORKER_CONSUMERS`). Chỉ ack sau khi transaction DB commit.
 20. Consumer idempotent: event đã có trong `processed_event(event_id, consumer)` thì ack và bỏ qua. Read model chỉ cập nhật khi `transferVersion` của event lớn hơn version đang lưu.
 21. Lỗi xử lý tạm thời được retry tối đa 3 lần trong consumer (1 s, 2 s, 4 s), sau đó reject không requeue để vào DLQ. Lỗi vĩnh viễn (JSON sai, schemaVersion không hỗ trợ, thiếu trường bắt buộc) vào DLQ ngay. Không tự tiêu thụ lại DLQ.
 22. Job định kỳ của worker có ShedLock nên chỉ chạy một nơi dù có nhiều process worker. Mỗi job xử lý theo lô có giới hạn (expiry 100 dòng, cleanup 1.000 dòng) và ghi `worker_job_last_success_timestamp_seconds`.
 23. Khi nhận SIGTERM, worker ngừng nhận message mới, hoàn tất message đang xử lý trong tối đa 20 giây. Message chưa ack được RabbitMQ giao lại. API cũng tắt có thời hạn 20 giây.
 24. Outbox `SENT` và `processed_event` quá 7 ngày bị xoá. Transfer, intervention, dialogue_turn và ledger_entry không bị xoá trong thời gian demo.
-25. API review chỉ cho role `REVIEWER`. Danh sách và thống kê đọc từ `review_transfer_view` và luôn trả kèm `asOf` (thời điểm event mới nhất đã chiếu). Chi tiết một lệnh đọc transcript từ bảng gốc.
+25. API review chỉ cho role `REVIEWER` và `ADMIN`. Danh sách và thống kê đọc từ `review_transfer_view` và luôn trả kèm `asOf` (thời điểm event mới nhất đã chiếu). Chi tiết một lệnh đọc transcript từ bảng gốc.
 26. Tài nguyên không thuộc người gọi trả 404, không trả 403, để không lộ sự tồn tại.
 27. Prometheus scrape platform-api, platform-worker, RabbitMQ, Redis và PostgreSQL mỗi 15 giây, giữ dữ liệu 3 ngày. Metric riêng của platform có tên và label đúng như trong `architecture.md`.
 28. Alert rule bắt buộc trong `deploy/prometheus/alerts.yml`: `ApiDown` (api `up==0` 1 phút), `WorkerDown` (worker `up==0` 2 phút), `AiTimeoutRateHigh` (timeout trên 20% lời gọi trong 5 phút), `AiCircuitOpen` (mở quá 1 phút), `OutboxBacklog` (event chờ lâu nhất quá 60 s trong 2 phút), `DlqNotEmpty` (DLQ > 0 trong 1 phút), `ReadModelLagHigh` (quá 120 s trong 5 phút), `WorkerJobStalled` (job không thành công quá 3 chu kỳ), `DbPoolSaturated` (có kết nối chờ trong 2 phút), `JvmHeapHigh` (heap trên 90% trong 5 phút), `RedisDown` (exporter báo `redis_up==0` 1 phút).
@@ -94,7 +109,101 @@ Xây phần platform giúp tạm giữ lệnh chuyển tiền có dấu hiệu b
 33. Lô tín hiệu có `seq` tăng dần. Lô có `seq` ≤ `lastSeq` bị bỏ qua (gửi lặp hoặc lệch thứ tự), không chấm lại. Mỗi lô tối đa 50 sự kiện.
 34. Chấm điểm nền: mỗi phiên tối đa 1 lần mỗi 3 giây và 20 lần; executor tối đa 32 việc đồng thời và hàng chờ 100, đầy thì bỏ lượt và tăng `session_scoring_dropped_total`. `ScoreSession` có deadline 300 ms; lỗi giữ snapshot cũ.
 35. Snapshot có `interrupt=true` khiến lô tín hiệu kế tiếp trả cờ can thiệp và câu hỏi đầu. Can thiệp sớm không tự tạo lệnh và không trừ tiền.
-36. Điểm phiên cũ hơn 5 giây hoặc chấm trên `seq` thấp hơn sự kiện cuối có ý nghĩa (ví dụ vừa `field_paste`) thì coi là cũ ở làn xám.
+36. Điểm phiên cũ hơn 5 giây hoặc chấm trên `seq` thấp hơn sự kiện cuối có ý nghĩa (ví dụ vừa `field_paste`) thì coi là cũ. Điểm cũ chỉ mất quyền giúp thả lệnh (làn xanh cần điểm `LOW` còn mới; làn xám vẫn gọi `Assess`). Điểm `HIGH` hoặc `interrupt=true` vẫn đẩy lệnh sang làn đỏ dù đã cũ (fail closed).
+37. **Đăng ký:** nhận `username`, `email`, `password`.
+    - Email được chuẩn hoá (trim, chữ thường) và là duy nhất.
+    - Username theo rule 41.
+    - Mật khẩu ít nhất 8 ký tự và tối đa 72 byte, có ít nhất một chữ và một số, không bắt đầu / kết thúc bằng khoảng trắng, lưu BCrypt.
+    - Thành công trả token ngay. Role luôn là `USER`; số dư khởi tạo 50.000.000 đ (cấu hình được); số tài khoản 10 số ngẫu nhiên, không trùng và không trùng số đã "nghỉ hưu".
+    - Email hoặc username đã có trả 409.
+38. **Đăng nhập:**
+    - Email không có, sai mật khẩu, hay tài khoản chỉ có Google đều trả cùng 401 `INVALID_CREDENTIALS`, trong thời gian tương đương.
+    - Sai 5 lần liên tiếp thì khoá email đó 15 phút (429 `LOGIN_LOCKED` kèm `Retry-After`); đăng nhập đúng đặt lại bộ đếm.
+39. **Rate limit đã có (mỗi phút, trừ khi ghi khác):**
+    - đăng ký 5 / IP; đăng nhập 5 / email và 20 / IP; refresh 30 / user; Google 20 / IP;
+    - OTP 5 / IP và 3 / email / 10 phút; đặt lại mật khẩu 5 / IP;
+    - lookup 30 / user; search 90 / user; kiểm username 30 / IP; thêm danh bạ 20 / user;
+    - đổi flag 30 / admin;
+    - đổi mật khẩu và xoá tài khoản 5 / user / 15 phút.
+40. **Token:**
+    - Access token là JWT HS256 hạn 15 phút, chứa `sub` (userId) và `role`.
+    - Refresh token là chuỗi ngẫu nhiên 256 bit, chỉ lưu bản băm SHA-256, hạn 30 ngày, **xoay vòng** mỗi lần refresh.
+    - Dùng lại token đã xoay thì thu hồi cả chuỗi. Đăng xuất thu hồi chuỗi hiện tại.
+41. **Username:**
+    - 3–30 ký tự `[a-z][a-z0-9._]`, chữ thường, duy nhất.
+    - Các tên dành riêng (ví dụ `admin`, `support`, `secureshark`, `shark`) không dùng được.
+    - `GET /v1/auth/username-available` công khai, trả `available` và `reason` (`TAKEN`, `INVALID`, `RESERVED`).
+    - Tài khoản Google mới chưa có username phải chọn trước khi vào ví.
+42. **Đổi username:**
+    - Tối đa 1 lần mỗi 30 ngày, tính từ lần *đổi* gần nhất; lần chọn đầu tiên không tính.
+    - Username cũ bị giữ 30 ngày; chỉ chủ cũ lấy lại được.
+    - Đổi sớm trả 409 `USERNAME_CHANGE_TOO_SOON`; `GET /v1/me` trả `usernameChangeAvailableAt`.
+43. **Google Sign-In:**
+    - `google/start` cấp nonce một lần (lưu băm, hạn ngắn).
+    - ID token phải hợp lệ theo khoá công khai của Google: `iss`, `aud` = web client id, `azp` thuộc danh sách client cho phép, còn hạn, `email_verified`, đúng nonce.
+    - Lần đầu tạo tài khoản (201). Email đã có tài khoản đã xác minh thì liên kết. Email có tài khoản chưa xác minh thì Google lấy lại tài khoản: bỏ mật khẩu, thu hồi phiên và xoá máy của người đã đặt mật khẩu đó.
+44. **Quên mật khẩu:**
+    - Mã 6 số gửi email, hạn 10 phút, tối đa 5 lần thử, gửi lại sau 60 giây, tối đa 10 mã / ngày.
+    - `password/otp` luôn trả 202 dù email có tài khoản hay không.
+    - Đặt lại thành công thu hồi mọi phiên.
+45. **Đổi mật khẩu** (`POST /v1/me/password`):
+    - chỉ với tài khoản có mật khẩu (tài khoản chỉ Google trả 409 `PASSWORD_NOT_SET`);
+    - mật khẩu hiện tại sai trả 400 `CURRENT_PASSWORD_INVALID`; mật khẩu mới trùng cũ trả 400 `PASSWORD_UNCHANGED`;
+    - thành công thu hồi mọi phiên, gửi thông báo bảo mật, trả cặp token mới cho máy đang dùng.
+46. **Xoá tài khoản** (`POST /v1/me/deletion`, USER):
+    - xác nhận bằng mật khẩu, hoặc gõ đúng username / email với tài khoản chỉ Google;
+    - xoá hẳn hàng `app_user`; FK cascade xoá danh bạ (của mình và các dòng trỏ tới mình), thiết bị, phiên, ảnh;
+    - số tài khoản được ghi vào `retired_account_number` và không bao giờ cấp lại; username bị giữ 30 ngày, không chủ.
+47. **Ảnh đại diện:**
+    - JPEG hoặc PNG, ≤ 1 MB, mỗi cạnh ≤ 4096 px, kiểm từ header trước khi giải mã;
+    - server cắt vuông, thu về 256 px, vẽ lại thành JPEG nền trắng (không còn EXIF / GPS), lưu trong PostgreSQL;
+    - ảnh sai trả 400 `AVATAR_INVALID`;
+    - `GET /v1/accounts/{n}/avatar` cần đăng nhập, có ETag và `Cache-Control: private`.
+48. **`GET /v1/me`:** email, username, số tài khoản, mã QR, số dư, `avatarUrl`, `hasPassword`, `googleLinked`, `usernameChangeAvailableAt`. Không API nào sửa được email, role, số dư hay số tài khoản.
+49. **Tìm người nhận khi gõ** (`GET /v1/accounts/search`, USER):
+    - ít nhất 2 ký tự sau khi bỏ khoảng trắng và `@`;
+    - chữ khớp một phần username, số khớp đầu số tài khoản;
+    - `%` và `_` là ký tự thường;
+    - tối đa 10 kết quả: khớp chính xác trước, rồi khớp đầu tên;
+    - chỉ tài khoản USER có username, không gồm chính người gọi.
+50. **Tra chính xác** (`GET /v1/accounts/lookup`, USER): nhận username (có hoặc không `@`), số tài khoản 10 số, hoặc nội dung QR `frauddetection://pay?account=<số>`. QR của ứng dụng khác bị từ chối 400; không có trả 404.
+51. **Danh bạ:**
+    - người nhận là người dùng khác trong app (xác định như rule 50), biệt danh ≤ 80 ký tự;
+    - tối đa 50 người / user, không trùng người, không tự thêm mình.
+52. Người nhận được coi là **quen** chỉ khi đã có ít nhất một lệnh `RELEASED` tới đúng người đó trước đây. Chỉ lưu vào danh bạ thì chưa tính là quen (kẻ lừa đảo hay bảo nạn nhân "lưu số này trước").
+53. **Thiết bị và thông báo đẩy:**
+    - token FCM thuộc tài khoản đăng ký nó gần nhất;
+    - worker gửi tới mọi máy của người dùng;
+    - token FCM báo chết thì xoá;
+    - lỗi tạm thời thử lại 3 lần có backoff rồi vào DLQ; lỗi cấu hình vào DLQ ngay;
+    - message giao lại không gửi trùng (Redis `notif:{eventId}`; Redis lỗi thì vẫn gửi).
+54. **Vai trò:**
+    - `USER` từ đăng ký;
+    - `REVIEWER` và `ADMIN` chỉ từ seed `REVIEWER_*` / `ADMIN_*` khi API khởi động (hai email phải khác nhau);
+    - API đăng ký không nhận và không đặt được role;
+    - app mobile chỉ nhận phiên của `USER`; web console chỉ cấp phiên cho `REVIEWER` và `ADMIN` (403 `REVIEWER_ONLY` với tài khoản khác).
+55. **Phiên web console:**
+    - refresh token trong cookie `HttpOnly`, `SameSite=Strict`, chỉ cho `/v1/auth/web/*`;
+    - mọi lời gọi tới đó cần header `X-Fraud-Review: 1`, thiếu thì 403 `CSRF_HEADER_MISSING`.
+56. **Feature flag:**
+    - danh sách cố định trong code: `REGISTRATION`, `GOOGLE_SIGN_IN`, `RECIPIENT_SEARCH`, `QR_SCAN`, `AVATAR_UPLOAD`, `USERNAME_CHANGE`, `PUSH_NOTIFICATIONS`; mặc định bật;
+    - không có flag cho đăng nhập, đổi / quên mật khẩu, xoá tài khoản;
+    - flag bị tắt thì server trả 403 `FEATURE_DISABLED` kèm `feature`, kiểm sau xác thực và trước mọi thay đổi dữ liệu;
+    - riêng `QR_SCAN` chỉ ẩn ở app (quét QR không mở quyền gì mới), `PUSH_NOTIFICATIONS` làm worker bỏ thông báo, không gửi bù;
+    - `REGISTRATION` tắt vẫn cho tài khoản đã có đăng nhập bằng Google; `USERNAME_CHANGE` tắt vẫn cho chọn username lần đầu; `AVATAR_UPLOAD` tắt vẫn cho xoá ảnh; `RECIPIENT_SEARCH` tắt vẫn cho tra chính xác.
+57. **Đọc flag:**
+    - `GET /v1/features` công khai, chỉ có khoá và trạng thái, `Cache-Control: no-store`;
+    - mỗi process giữ ảnh chụp và đọc lại DB khi cũ hơn 5 giây, nên thay đổi tới mọi instance trong ≤ 5 giây;
+    - DB lỗi khi đọc lại thì giữ ảnh chụp cũ và tăng `feature_flag_refresh_failures_total`.
+58. **Đổi flag:**
+    - chỉ ADMIN, `PUT /v1/admin/feature-flags/{key}` với `enabled`, `expectedVersion`, `reason` (3–200 ký tự sau trim);
+    - khoá lạ 404 `FLAG_NOT_FOUND`; lý do sai 400 `FLAG_REASON_INVALID`; version lệch 409 `FLAG_VERSION_CONFLICT`;
+    - đổi sang đúng trạng thái đang có thì 200, không tăng version, không ghi lịch sử;
+    - thành công cập nhật flag và ghi `feature_flag_change` (email người đổi, lý do) trong một transaction.
+59. **Xem flag:** REVIEWER và ADMIN đọc danh sách (`title`, `description`, `enabled`, `version`, người / lúc đổi cuối) và lịch sử (mới nhất trước, tối đa 100).
+60. **App với flag:**
+    - đọc flag khi mở màn, giữ 30 giây, tải lại khi quay về foreground hoặc khi gặp `FEATURE_DISABLED`; chưa đọc được thì coi như bật (server vẫn chặn);
+    - tính năng bị tắt thì ẩn hoặc khoá phần đó và nói rõ đang tạm tắt.
 
 ## Edge cases
 
@@ -175,6 +284,27 @@ Xây phần platform giúp tạm giữ lệnh chuyển tiền có dấu hiệu b
 - **EC-57.** AI báo `interrupt` giữa chừng nhưng người dùng đóng app → lần mở lại phiên mới bắt đầu sạch; lệnh chưa tạo thì không có gì bị giữ. Nếu đã bấm chuyển thì lệnh đi làn đỏ.
 - **EC-58.** Snapshot ghi muộn từ lượt chấm cũ đè lên lượt mới → chỉ ghi khi `seq` đã chấm lớn hơn `seq` của snapshot đang có.
 
+### Tài khoản, ví, thông báo và feature flag
+
+- **EC-59.** Nhiều request đăng ký cùng một username đến song song → unique DB cho đúng một tài khoản, các request còn lại nhận 409 `USERNAME_TAKEN`.
+- **EC-60.** Cùng một email viết hoa / thường khác nhau, có khoảng trắng → chuẩn hoá về một email, không tạo hai tài khoản.
+- **EC-61.** Email sai dạng, username sai dạng hoặc dành riêng, mật khẩu yếu → 400 với mã lỗi theo field, không tạo tài khoản.
+- **EC-62.** Thử mật khẩu liên tục → lần sai thứ 5 khoá 15 phút; trong thời gian khoá, nhập đúng mật khẩu vẫn bị 429.
+- **EC-63.** Dùng lại refresh token đã xoay → 401 và toàn bộ chuỗi token bị thu hồi; người dùng phải đăng nhập lại.
+- **EC-64.** Access token hết hạn giữa lúc đang thao tác → 401, app refresh một lần (dùng chung cho mọi request đang chờ) rồi gửi lại; từ P12 gửi lại cùng `Idempotency-Key`.
+- **EC-65.** Gửi `role: ADMIN` trong body đăng ký → field bị bỏ qua, tài khoản vẫn là `USER`.
+- **EC-66.** Kẻ lừa đảo bảo nạn nhân lưu người nhận vào danh bạ rồi mới chuyển → người nhận vẫn là "mới" (rule 52), luật giữ lệnh vẫn áp dụng.
+- **EC-67.** Xoá người nhận khỏi danh bạ rồi chuyển lại cho chính người đó → vẫn là "quen" nếu đã có lệnh `RELEASED` trước đó.
+- **EC-68.** Người khác đăng ký bằng email của mình (chưa xác minh) → khi chủ email đăng nhập Google, tài khoản về tay chủ email; mật khẩu, phiên và máy của người kia bị xoá.
+- **EC-69.** Vừa đổi username, người khác đăng ký hoặc đổi sang tên cũ → 409 trong 30 ngày giữ tên.
+- **EC-70.** Tài khoản bị xoá còn access token chưa hết hạn → mọi route cần tài khoản trả 401; số tài khoản không bao giờ được cấp lại.
+- **EC-71.** Ảnh đại diện là file giả mạo, PNG khai kích thước 20000 × 20000, JPEG hỏng, hoặc > 1 MB → 400 `AVATAR_INVALID`, không lưu gì.
+- **EC-72.** Tìm với `%%` hoặc `__` → coi là ký tự thường, không trả cả danh bạ.
+- **EC-73.** Hai admin đổi cùng một flag từ cùng version → một 200, một 409; lịch sử có đúng một dòng.
+- **EC-74.** Flag bị tắt trong lúc người dùng đang ở màn (app còn flag cũ) → server 403 `FEATURE_DISABLED`, app tải lại flag và chuyển sang trạng thái tắt, không crash.
+- **EC-75.** `PUSH_NOTIFICATIONS` tắt khi có thông báo trong hàng đợi → worker ack và bỏ; bật lại không gửi bù.
+- **EC-76.** DB không đọc được lúc làm mới flag → dùng ảnh chụp cũ, không trả 500 cho mọi request.
+
 ### Host, deploy và bảo mật
 
 - **EC-45.** Máy hết RAM → container vượt `mem_limit` bị OOM-kill và tự khởi động lại (`restart: unless-stopped`). Swap 2 GB giảm khả năng kill. Alert `JvmHeapHigh` báo trước.
@@ -214,8 +344,18 @@ Chỉ đánh dấu đạt khi có lệnh chạy, revision và kết quả thật
 - **AC-25.** When restart máy EC2, then mọi container tự lên lại và kịch bản tạo lệnh, hội thoại, thả chạy thành công không cần thao tác tay (EC-46).
 - **AC-26.** When chạy `ModuleBoundaryTest`, then build thất bại nếu worker hoặc feature khác ghi `TransferRepository` hay import controller (architecture).
 - **AC-27.** When kiểm Cost Explorer ngày 03/12/2026 và 11/12/2026, then chi phí lũy kế dự kiến không vượt $20 và CPU credit mode là Standard.
-- **AC-28.** When AI stub đặt `interrupt=true` cho một phiên, then lô tín hiệu kế tiếp trả cờ can thiệp và câu hỏi đầu, và lệnh tạo sau đó trong phiên đi làn đỏ (rule 35).
-- **AC-29.** When `ScoreSession` của stub chậm 2 giây hoặc trả lỗi, then endpoint tín hiệu vẫn trả 202 với p95 dưới 30 ms và không có lệnh nào `RELEASED` ở làn xám mà không có `Assess` thành công (EC-51).
+- **AC-33.** When đăng ký song song nhiều request cùng một username, then chỉ có 1 tài khoản, các request còn lại nhận 409 (EC-59).
+- **AC-34.** When đăng nhập sai 5 lần liên tiếp, then lần thứ 6 nhận 429 dù mật khẩu đúng, và sau thời gian khoá đăng nhập đúng thành công (EC-62).
+- **AC-35.** When dùng lại một refresh token đã xoay, then nhận 401 và refresh token mới nhất của chuỗi đó cũng không dùng được nữa (EC-63).
+- **AC-36.** When đăng ký với body có `role`, then role vẫn là `USER`; không route nào đổi được số dư, role hay số tài khoản (EC-65, rule 48, 54).
+- **AC-37.** When lưu một người nhận mới vào danh bạ rồi chuyển ngay, then lệnh vẫn được tính là người nhận mới; When chuyển lần hai sau khi lần một đã `RELEASED`, then người nhận được tính là quen (rule 52, EC-66). *Nghiệm thu ở P12.*
+- **AC-38.** When đăng nhập Google lần đầu, lần sau, và với email đang bị người khác giữ chưa xác minh, then lần lượt nhận 201, 200 cùng tài khoản, và tài khoản về tay chủ email (rule 43, EC-68).
+- **AC-39.** When đổi username, then đổi lần hai trong 30 ngày bị 409 và tên cũ không ai khác lấy được; When xoá tài khoản, then đăng nhập, refresh và `/v1/me` đều 401 và số tài khoản không được cấp lại (rule 42, 46, EC-69, EC-70).
+- **AC-40.** When tìm người nhận bằng một phần username hoặc đầu số tài khoản, then nhận tối đa 10 người khớp, không có chính mình; When gõ 1 ký tự, then nhận danh sách rỗng (rule 49, EC-72).
+- **AC-41.** When gửi push thử cho một tài khoản có hai máy, một máy có token chết, then máy còn lại nhận thông báo, token chết bị xoá, không có gì vào DLQ (rule 53).
+- **AC-42.** When ADMIN tắt một flag trên web console, then trong ≤ 5 giây route tương ứng trả 403 `FEATURE_DISABLED`, app ẩn hoặc khoá phần đó, lịch sử có dòng mới với email admin và lý do; REVIEWER chỉ xem được (rule 56–60, EC-73–EC-75).
+- **AC-28.** When AI stub đặt `interrupt=true` cho một phiên, then lô tín hiệu kế tiếp trả cờ can thiệp và câu hỏi đầu, và lệnh tạo sau đó trong phiên đi làn đỏ, `hold_reason=SESSION_RISK`, mode `AI` với câu hỏi của AI (rule 35).
+- **AC-29.** When `ScoreSession` của stub chậm 2 giây hoặc trả lỗi, then endpoint tín hiệu vẫn trả 202 với p95 dưới 30 ms và không có lệnh nào `RELEASED` ở làn xám mà không có `Assess` thành công, kể cả khi phiên có điểm `LOW` còn mới (EC-51, rule 5).
 - **AC-30.** When gửi 30 lô tín hiệu trong 10 giây cho một phiên, then số lần gọi `ScoreSession` không vượt 4, lô lặp `seq` không được chấm, và snapshot cuối mang `seq` lớn nhất (rule 33, 34, EC-54, EC-58).
 - **AC-31.** When dùng `sessionId` của user khác cho tín hiệu hoặc tạo lệnh, then nhận 404 và không lộ điểm phiên (EC-55).
 - **AC-32.** When dán số tài khoản rồi bấm chuyển trong 1 giây, then điểm phiên bị coi là cũ và lệnh không được thả nếu chưa có kết quả AI hoặc luật xanh hợp lệ (EC-53).
@@ -223,6 +363,8 @@ Chỉ đánh dấu đạt khi có lệnh chạy, revision và kết quả thật
 ## Sources
 
 **Local files inspected:**
+- Code tại `feat/foundation` (P1–P10): route, DTO, migration V1–V7, cấu hình `application.yml`
+- `handoff-kiro-2026-11-24.md` (bàn giao: email / Google, ví nội bộ, push, thứ tự P11–P20)
 - `fintech-architecture-proposal.md` (proposal kiến trúc do nhóm cung cấp)
 - `proposal.md` (proposal cuộc thi: hạn nộp và thời gian giữ URL)
 - `docs/architecture-proposal.md` cũ (đã thay bằng `architecture.md`)

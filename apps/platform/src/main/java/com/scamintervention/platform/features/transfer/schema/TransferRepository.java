@@ -1,0 +1,44 @@
+package com.scamintervention.platform.features.transfer.schema;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+
+public interface TransferRepository extends JpaRepository<TransferEntity, UUID> {
+
+    Optional<TransferEntity> findByUserIdAndIdempotencyKey(UUID userId, UUID idempotencyKey);
+
+    /** True when the sender already has a RELEASED transfer to this recipient ("familiar"). */
+    @Query(value = """
+            SELECT EXISTS (SELECT 1 FROM transfer
+                           WHERE user_id = :userId AND recipient_id = :recipientId AND status = 'RELEASED')
+            """, nativeQuery = true)
+    boolean hasReleasedTo(UUID userId, UUID recipientId);
+
+    /** Median amount of the sender's last {@code size} released transfers, or null without any. */
+    @Query(value = """
+            SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY amount_minor)
+            FROM (SELECT amount_minor FROM transfer
+                  WHERE user_id = :userId AND status = 'RELEASED'
+                  ORDER BY released_at DESC LIMIT :size) recent
+            """, nativeQuery = true)
+    Double medianOfRecentReleased(UUID userId, int size);
+
+    /**
+     * The caller's history: everything they sent, plus what they received once released, newest
+     * first, strictly older than the cursor ({@code createdAt}, {@code id}).
+     */
+    @Query(value = """
+            SELECT * FROM transfer
+            WHERE (user_id = :userId OR (recipient_id = :userId AND status = 'RELEASED'))
+              AND (CAST(:beforeAt AS timestamptz) IS NULL
+                   OR (created_at, id) < (CAST(:beforeAt AS timestamptz), CAST(:beforeId AS uuid)))
+            ORDER BY created_at DESC, id DESC
+            LIMIT :limit
+            """, nativeQuery = true)
+    List<TransferEntity> history(UUID userId, Instant beforeAt, UUID beforeId, int limit);
+}
