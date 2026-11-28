@@ -14,7 +14,7 @@ import com.scamintervention.platform.features.review.dto.ReviewResponses.*;
 import com.scamintervention.platform.features.review.schema.ReviewReadRepository;
 import com.scamintervention.platform.features.review.schema.ReviewReadRepository.Row;
 import com.scamintervention.platform.features.transfer.TransferReviewDetails;
-import com.scamintervention.platform.features.transfer.TransferAppeals;
+import com.scamintervention.platform.features.transfer.ManualTransferReview;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Profile;
@@ -33,13 +33,13 @@ public class ReviewQueryService {
     private final ReviewReadRepository rows;
     private final AccountDirectory accounts;
     private final TransferReviewDetails details;
-    private final TransferAppeals appeals;
+    private final ManualTransferReview reviews;
     private final TransactionTemplate read;
 
     public ReviewQueryService(ReviewReadRepository rows, AccountDirectory accounts, TransferReviewDetails details,
-            TransactionTemplate transaction, TransferAppeals appeals) {
+            TransactionTemplate transaction, ManualTransferReview reviews) {
         this.rows=rows; this.accounts=accounts; this.details=details;
-        this.appeals=appeals;
+        this.reviews=reviews;
         this.read=new TransactionTemplate(transaction.getTransactionManager());
         this.read.setReadOnly(true);
         this.read.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
@@ -100,7 +100,7 @@ public class ReviewQueryService {
                         || !Objects.equals(state.closeReason(),projected.closeReason())
                         || !Objects.equals(state.closedAt(),projected.closedAt())));
             return new Detail(summary(projected,actors(List.of(projected))),source.current(),state,
-                    source.transcript(),ahead,rows.asOf(),Instant.now(),appeals.read(id));
+                    source.transcript(),ahead,rows.asOf(),Instant.now(),reviews.read(id));
         });
     }
 

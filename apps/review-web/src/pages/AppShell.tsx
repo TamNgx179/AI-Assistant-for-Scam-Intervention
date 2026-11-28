@@ -68,9 +68,9 @@ export function AppShell() {
           <BarChart3 size={20} aria-hidden="true" />
           <span>Thống kê</span>
         </NavLink>
-        <NavLink to="/appeals" className={({isActive})=>`sidenav__item${isActive?' sidenav__item--active':''}`}>
+        <NavLink to="/held" className={({isActive})=>`sidenav__item${isActive?' sidenav__item--active':''}`}>
           <MessageSquare size={20} aria-hidden="true" />
-          <span>Yêu cầu xem xét</span>
+          <span>Lệnh đang giữ</span>
         </NavLink>
       </nav>
       {menuOpen ? <div className="scrim" aria-hidden="true" onClick={() => setMenuOpen(false)} /> : null}

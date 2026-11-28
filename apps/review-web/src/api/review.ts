@@ -12,7 +12,7 @@ export interface ReadTime { asOf: string | null; generatedAt: string }
 export interface ReviewPage extends ReadTime { items: Summary[]; total: number; nextCursor: string | null }
 export interface Stats extends ReadTime { total: number; byStatus: Record<string, number>; byRisk: Record<string, number> }
 export interface Detail extends ReadTime {
-  appeal: Appeal | null;
+  manualReview: { latest: ReviewDecision | null; history: ReviewDecision[]; hasMore: boolean };
   projected: Summary;
   current: { id: string; version: number; status: string; holdMode: string | null; holdReason: string | null; expiresAt: string | null; releasedAt: string | null; note: string | null };
   intervention: Intervention | null;
@@ -65,17 +65,18 @@ async function read<T>(path: string, signal?: AbortSignal) {
   }
 }
 export const reviewApi = {
-  appeals: (status: string, signal?: AbortSignal) => read<Appeal[]>('/v1/review/appeals?status=' + encodeURIComponent(status), signal),
-  decideAppeal: (id: string, body: { appealId: string; expectedVersion: number; action: string; reason: string }) =>
-    apiPost<Appeal>('/v1/review/transfers/' + encodeURIComponent(id) + '/appeal/decision', body),
+  decide: (id: string, body: ReviewCommand) =>
+    apiPost<ReviewDecision>('/v1/review/transfers/' + encodeURIComponent(id) + '/decisions', body),
   list: (filters: ReviewFilters, cursor?: string | null, signal?: AbortSignal) => read<ReviewPage>('/v1/review/transfers' + apiSearch(filters, cursor), signal),
   stats: (filters: ReviewFilters, signal?: AbortSignal) => read<Stats>('/v1/review/stats' + apiSearch(filters), signal),
   detail: (id: string, signal?: AbortSignal) => read<Detail>('/v1/review/transfers/' + encodeURIComponent(id), signal),
 };
 
-export interface Appeal {
-  id: string; transferId: string; requesterId: string | null; reason: string; requestedAt: string;
-  status: string; actorId: string | null; action: string | null; decisionReason: string | null;
-  decidedAt: string | null; transferVersion: number | null; beforeStatus: string | null; afterStatus: string | null;
-  approvalExpiresAt: string | null; currentStatus: string; holdExpiresAt: string | null;
+export interface ReviewCommand {
+  commandId: string; expectedVersion: number; expectedDecisionId: string | null; action: string; reason: string;
+}
+export interface ReviewDecision {
+  id: string; transferId: string; actorId: string | null; action: string; reason: string; decidedAt: string;
+  transferVersion: number; beforeStatus: string; afterStatus: string; approvalExpiresAt: string | null;
+  previousDecisionId: string | null; provenance: string;
 }

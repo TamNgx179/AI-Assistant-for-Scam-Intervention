@@ -3,7 +3,7 @@ package com.scamintervention.platform.features.transfer;
 import com.scamintervention.platform.config.VerificationProperties;
 import com.scamintervention.platform.features.transfer.dto.InterventionResponse;
 import com.scamintervention.platform.features.transfer.schema.InterventionRepository;
-import com.scamintervention.platform.features.transfer.schema.AppealRepository;
+import com.scamintervention.platform.features.transfer.schema.ManualReviewRepository;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -44,16 +44,16 @@ class TransferViews {
     private final AccountDirectory accounts;
     private final InterventionRepository interventions;
     private final VerificationProperties.Dialogue policy;
-    private final AppealRepository appeals;
+    private final ManualReviewRepository reviews;
 
     TransferViews(TransferRepository transfers, AccountDirectory accounts,
             InterventionRepository interventions,
-            VerificationProperties properties, AppealRepository appeals) {
+            VerificationProperties properties, ManualReviewRepository reviews) {
         this.transfers = transfers;
         this.accounts = accounts;
         this.interventions = interventions;
         this.policy = properties.transfer();
-        this.appeals = appeals;
+        this.reviews = reviews;
     }
 
     @Transactional(readOnly = true)
@@ -144,7 +144,7 @@ class TransferViews {
         boolean eligible = "CLOSED".equals(state.status()) && ("RELEASE_OK".equals(state.recommendation())
                 || (releasableAt != null && !Instant.now().isBefore(releasableAt)));
         boolean canRelease = transfer.getStatus() == Status.HELD && Instant.now().isBefore(transfer.getExpiresAt())
-                && (eligible || appeals.approved(transfer.getId(), transfer.getVersion(), Instant.now()));
+                && (eligible || reviews.approved(transfer.getId(), transfer.getVersion(), Instant.now()));
         var question = "OPEN".equals(state.status())
                 ? new InterventionResponse.Turn(turn.seq(), turn.question()) : null;
         return new InterventionResponse(state.status(), state.mode(),

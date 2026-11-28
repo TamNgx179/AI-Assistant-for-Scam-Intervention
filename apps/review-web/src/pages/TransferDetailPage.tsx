@@ -3,7 +3,7 @@ import { ApiError } from '../api/client';
 import { filterSearch, filtersFrom, reviewApi } from '../api/review';
 import { Forbidden, Loading, ReadError, ReadMetadata, ReviewActions, ReviewHeading, RiskBadge, StatusBadge, money, person, reasonText, recommendationText, when } from '../review/ReviewComponents';
 import { useReviewQuery } from '../review/useReviewQuery';
-import { AppealPanel } from '../review/AppealPanel';
+import { ManualReviewPanel } from '../review/ManualReviewPanel';
 import { useSession } from '../session/session';
 
 export function TransferDetailPage() {
@@ -14,7 +14,7 @@ export function TransferDetailPage() {
   const query = useReviewQuery(['detail', id], signal => reviewApi.detail(id, signal));
   const data = query.data;
   return <section aria-label="Chi tiết lệnh chuyển">
-    <ReviewHeading readOnly={false} title="Chi tiết lệnh chuyển" description="Đọc trạng thái và cuộc xác minh đã lưu của giao dịch." back={'/transfers' + (search ? '?' + search : '')}>
+    <ReviewHeading readOnly={false} title="Chi tiết lệnh chuyển" description="Đọc trạng thái và cuộc xác minh đã lưu của giao dịch." back={(params.get('fromQueue')==='held'?'/held':'/transfers') + (search ? '?' + search : '')}>
       <ReviewActions busy={query.isFetching} reload={() => void query.refetch()} />
     </ReviewHeading>
     {query.denied ? <Forbidden /> : <>
@@ -58,7 +58,7 @@ export function TransferDetailPage() {
           </div>
         </div>
         <ReadMetadata data={data} />
-        <AppealPanel key={id+':'+session.user?.id+':'+session.user?.role} appeal={data.appeal ?? null} version={data.current.version} onRefresh={()=>void query.refetch()} />
+        <ManualReviewPanel key={id+':'+session.user?.id+':'+session.user?.role} data={data} onRefresh={()=>void query.refetch()} />
       </>}
     </>}
   </section>;

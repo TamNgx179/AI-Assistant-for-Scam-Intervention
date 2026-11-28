@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import com.scamintervention.platform.features.transfer.TransferReviewDetails;
-import com.scamintervention.platform.features.transfer.TransferAppeals;
+import com.scamintervention.platform.features.transfer.ManualTransferReview;
 
 public final class ReviewResponses {
     private ReviewResponses() { }
@@ -18,7 +18,7 @@ public final class ReviewResponses {
     public record Stats(long total, Map<String,Long> byStatus, Map<String,Long> byRisk, Instant asOf, Instant generatedAt) { }
     public record Detail(Summary projected, TransferReviewDetails.Current current,
             TransferReviewDetails.State intervention, List<TransferReviewDetails.Turn> transcript,
-            boolean sourceAhead, Instant asOf, Instant generatedAt, TransferAppeals.Appeal appeal) {
+            boolean sourceAhead, Instant asOf, Instant generatedAt, ManualTransferReview.State manualReview) {
         @Override public String toString() { return "ReviewDetail[redacted]"; }
     }
 }

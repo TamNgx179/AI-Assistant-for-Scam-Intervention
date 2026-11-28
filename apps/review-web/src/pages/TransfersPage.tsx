@@ -4,25 +4,27 @@ import { filterErrors, filterSearch, filtersFrom, reviewApi } from '../api/revie
 import { Empty, Filters, Forbidden, Loading, ReadError, ReadMetadata, ReviewActions, ReviewHeading, RiskBadge, StatusBadge, money, person, when } from '../review/ReviewComponents';
 import { useReviewQuery } from '../review/useReviewQuery';
 
-export function TransfersPage() {
+export function TransfersPage({ heldOnly = false }: { heldOnly?: boolean }) {
   const [params, setParams] = useSearchParams();
-  const filters = filtersFrom(params);
+  const filters = { ...filtersFrom(params), ...(heldOnly ? {status:'HELD'} : {}) };
   const cursor = params.get('cursor');
   const valid = Object.keys(filterErrors(filters)).length === 0;
   const query = useReviewQuery(['transfers', filters, cursor], signal => reviewApi.list(filters, cursor, signal), valid, !cursor);
-  const search = filterSearch(filters, cursor).toString();
+  const detailParams=filterSearch(filters,cursor);
+  if(heldOnly) detailParams.set('fromQueue','held');
+  const search = detailParams.toString();
   const back = search ? '?' + search : '';
   const first = () => setParams(filterSearch(filters));
   return <section aria-label="Danh sách lệnh chuyển">
-    <ReviewHeading title="Lệnh chuyển" description="Theo dõi kết quả giao dịch và các lệnh cần xác minh.">
+    <ReviewHeading readOnly={!heldOnly} title={heldOnly ? "Lệnh đang giữ" : "Lệnh chuyển"} description={heldOnly ? "Chủ động kiểm tra lệnh cần xác minh. Mở hồ sơ để đọc trạng thái hiện tại và xử lý." : "Theo dõi kết quả giao dịch và các lệnh cần xác minh."}>
       <ReviewActions busy={query.isFetching} pollingAvailable={!cursor} reload={() => { if (cursor) first(); else void query.refetch(); }} />
     </ReviewHeading>
     {query.denied ? <Forbidden /> : <>
-      <Filters applied={filters} onApply={next => setParams(filterSearch(next))} />
+      <Filters lockedStatus={heldOnly} applied={filters} onApply={next => setParams(filterSearch(next))} />
       {!valid ? <p className="notice notice--danger" role="alert">Bộ lọc trên đường dẫn chưa hợp lệ. Điều chỉnh rồi chọn Áp dụng.</p> : <>
         {query.isError && <ReadError error={query.error} stale={!!query.data} retry={() => void query.refetch()} reset={first} />}
         <div className="card table-card review-results">
-          <div className="review-results-head"><div className="review-results-label"><ListFilter size={19} aria-hidden="true" /><h2>Danh sách giao dịch</h2></div>
+          <div className="review-results-head"><div className="review-results-label"><ListFilter size={19} aria-hidden="true" /><h2>{heldOnly ? "Hàng chờ kiểm tra" : "Danh sách giao dịch"}</h2></div>
             <span role="status" aria-live="polite" aria-atomic="true">{query.data ? query.data.total.toLocaleString('vi-VN') + ' lệnh khớp bộ lọc' : 'Đang đọc danh sách'}</span>
             <Link to={'/stats' + (filterSearch(filters).size ? '?' + filterSearch(filters) : '')} className="review-text-link">Xem thống kê<ArrowRight size={15} aria-hidden="true" /></Link>
           </div>

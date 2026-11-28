@@ -9,7 +9,6 @@ import { NotFoundPage } from './pages/NotFoundPage';
 import { TransfersPage } from './pages/TransfersPage';
 import { TransferDetailPage } from './pages/TransferDetailPage';
 import { StatsPage } from './pages/StatsPage';
-import { AppealsPage } from './pages/AppealsPage';
 import { bootstrap, getSession, subscribeSession, useSession } from './session/session';
 
 export const routes: RouteObject[] = [
@@ -22,7 +21,8 @@ export const routes: RouteObject[] = [
       { path: 'transfers', element: <TransfersPage /> },
       { path: 'transfers/:id', element: <TransferDetailPage /> },
       { path: 'stats', element: <StatsPage /> },
-      { path: 'appeals', element: <AppealsPage /> },
+      { path: 'held', element: <TransfersPage heldOnly /> },
+      { path: 'appeals', element: <Navigate to="/held" replace /> },
       { path: 'flags', element: <FeatureFlagsPage /> },
     ],
   },

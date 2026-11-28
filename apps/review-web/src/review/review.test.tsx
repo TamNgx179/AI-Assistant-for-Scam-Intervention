@@ -109,7 +109,7 @@ describe('review read journey', () => {
     start('/transfers/' + sample.id);
     expect(await screen.findByText('Trạng thái gốc đã thay đổi')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Không có cuộc xác minh' })).toBeInTheDocument();
-    expect(screen.getByText('Đã hoàn tất')).toBeInTheDocument();
+    expect(screen.getAllByText('Đã hoàn tất')).toHaveLength(2);
     expect(screen.getByText('Đang giữ')).toBeInTheDocument();
   });
 

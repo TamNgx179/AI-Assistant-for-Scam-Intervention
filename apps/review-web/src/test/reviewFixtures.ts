@@ -10,7 +10,7 @@ export const page = (items: Summary[] = [sample], extra: Partial<ReviewPage> = {
   items, total: items.length, nextCursor: null, asOf: items.length ? stamp : null, generatedAt: stamp, ...extra,
 });
 export const detail = (extra: Partial<Detail> = {}): Detail => ({
-  appeal: null,
+  manualReview: {latest:null,history:[],hasMore:false},
   projected: sample,
   current: { id: sample.id, version: 2, status: 'HELD', holdMode: 'AI', holdReason: 'AI_RISK', expiresAt: stamp, releasedAt: null, note: '<script>pay()</script>' },
   intervention: sample.intervention,
