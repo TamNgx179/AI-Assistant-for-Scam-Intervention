@@ -2,11 +2,14 @@
 
 Đây là yêu cầu nghiệm thu cho phần **platform** (platform-api, platform-worker và hạ tầng Redis, RabbitMQ, PostgreSQL, Prometheus, Grafana).
 
-**Cập nhật 27/11/2026, khớp code tới P12.**
+**Cập nhật 28/11/2026, code tới P14. Kết quả nghiệm thu chi tiết theo từng part.**
+- **P13–P14 đã có code và test** gồm phiên hành vi và chấm điểm nền, PIN chuyển tiền, hội thoại xác minh, câu hỏi dự phòng, thả và huỷ giao dịch giữ. Chi tiết hợp đồng PIN và hội thoại nằm ở mục P14 cuối tài liệu.
 - **Đã có code và test:** rule 37–60 (tài khoản, ví nội bộ, danh bạ, thông báo đẩy, vai trò, feature flag) và AC-33..AC-42 (trừ AC-37, nghiệm thu ở P12); phần outbox của rule 17 và 18 (P11), kèm EC-21, EC-23, EC-24, EC-29; tạo lệnh, phân làn, idempotency và ghi sổ của rule 1–8, 15 (tạo lệnh), 16 (khi tạo lệnh), 26 (P12), kèm EC-1..EC-4, EC-9..EC-13, EC-15 và AC-1..AC-4 (phần tạo lệnh). Bằng chứng nằm trong bảng đối chiếu của từng part.
-- **Thiết kế đích, chưa nghiệm thu (P13–P20):** phần còn lại của rule 1–36 (chuyển tiền, phiên, hội thoại, consumer read model, worker job, giám sát, deploy) và AC-1..AC-32. AC-8 và AC-9 cần read model (P15).
+- **Thiết kế đích, chưa nghiệm thu (P15–P22):** phần còn lại của rule 1–36 (chuyển tiền, phiên, hội thoại, consumer read model, worker job, giám sát, deploy) và AC-1..AC-32. AC-8 và AC-9 cần read model (P15).
 
 Tên hiển thị của sản phẩm là **Secure Shark**. Thiết kế chi tiết nằm trong [architecture.md](architecture.md). Mô hình, prompt và chất lượng câu hỏi của AI service do đội AI sở hữu và **không** được đặc tả ở đây. Spec này chỉ quy định cách platform gọi AI và xử lý khi AI lỗi.
+
+Phân công xác nhận ngày 28/11/2026 giao AI service cho hai thành viên còn lại của nhóm. Hai bạn phụ trách logic ScoreSession/Assess/Converse, prompt, dữ liệu có nguồn/license, đánh giá và OpenAI API. Platform phụ trách contract, adapter, lưu phiên/hội thoại, stub kiểm thử và luật an toàn giao dịch. Kết quả test P14 nghiệm thu phần platform. Việc nghiệm thu AI service thật và chất lượng phát hiện được ghi riêng trong [tài liệu bàn giao AI](ai-service-handoff.md).
 
 ## Objective
 
@@ -42,7 +45,7 @@ Xây phần platform giúp tạm giữ lệnh chuyển tiền có dấu hiệu b
 - Phiên theo dõi hành vi: mở phiên, nhận lô tín hiệu liên tục, chấm điểm nền qua `ScoreSession`, can thiệp sớm, phân làn xanh/xám/đỏ khi bấm chuyển.
 - Tạo lệnh chuyển có idempotency, luật rủi ro cố định, gọi `Assess` có deadline, quyết định `RELEASED` hoặc `HELD`.
 - Hội thoại xác minh qua `Converse`, câu hỏi dự phòng khi AI lỗi, thả hoặc huỷ lệnh bị giữ, ghi sổ một lần.
-- Redis: idempotency fast path, session hội thoại, khoá lượt trả lời, rate limit, cache baseline, và hành vi khi Redis mất.
+- Redis giữ idempotency fast path, phiên hành vi, rate limit và cache baseline. PostgreSQL giữ hội thoại và quyền xử lý từng lượt.
 - Transactional outbox, publisher confirm, topology RabbitMQ có DLQ.
 - platform-worker: consumer read model (1–2 consumer), hết hạn hold, xử lý `ASSESSING` bị kẹt, dọn dữ liệu, ShedLock, shutdown an toàn.
 - API review chỉ đọc cho web console.
@@ -82,14 +85,14 @@ Xây phần platform giúp tạm giữ lệnh chuyển tiền có dấu hiệu b
 6. Ở làn xám, AI timeout (quá 800 ms với `Assess`), lỗi, circuit mở, bulkhead đầy hoặc user hết rate limit AI đều dẫn tới `HELD` với câu hỏi dự phòng (mode `SCRIPTED`). Không có lỗi nào dẫn tới `RELEASED`.
 7. Trạng thái transfer hợp lệ: `ASSESSING → RELEASED | HELD`; `HELD → RELEASED | CANCELLED | EXPIRED`. `RELEASED`, `CANCELLED`, `EXPIRED` là trạng thái cuối. Mọi chuyển trạng thái đi qua `TransferStateMachine`, kiểm `version` (optimistic lock) và ghi một outbox event trong cùng transaction.
 8. Ghi sổ chỉ xảy ra khi chuyển sang `RELEASED`, trong cùng transaction: trừ số dư người gửi, **cộng số dư người nhận**, tạo hai `ledger_entry` với unique `(transfer_id, chiều)`. Số dư không đủ tại thời điểm thả trả 422 và lệnh giữ nguyên trạng thái.
-9. Lệnh `HELD` chỉ được thả khi intervention đã đóng và một trong hai điều kiện đúng: AI khuyến nghị `RELEASE_OK`; hoặc intervention ở mode `SCRIPTED`, đã trả lời đủ 2 câu dự phòng và đã qua 60 giây kể từ lúc giữ. Khuyến nghị `CANCEL_SUGGESTED` hoặc `UNSURE` không cho thả, người dùng chỉ được huỷ hoặc chờ hết hạn.
+9. Lệnh `HELD` chỉ được thả khi intervention đã đóng và một trong hai điều kiện đúng: AI khuyến nghị `RELEASE_OK`; hoặc intervention đóng với lý do `SCRIPTED_DONE`, đã trả lời đủ 2 câu dự phòng và đã qua 60 giây kể từ lúc giữ. Khuyến nghị `CANCEL_SUGGESTED` hoặc `UNSURE` không cho thả, người dùng chỉ được huỷ hoặc chờ hết hạn.
 10. Người dùng được huỷ lệnh `HELD` bất cứ lúc nào. Huỷ không đổi số dư.
 11. Hội thoại tối đa 6 lượt hỏi. Đến lượt thứ 6 mà AI chưa đóng thì platform đóng với khuyến nghị `UNSURE`.
-12. Mỗi lần chỉ xử lý một câu trả lời cho một transfer (khoá `lock:converse:{transferId}` trên Redis, dự phòng `SELECT … FOR UPDATE`). `turnSeq` trùng lượt vừa xử lý trả lại kết quả cũ. `turnSeq` lệch khác trả 409.
+12. Mỗi lượt được giành bằng UPDATE có điều kiện trên PostgreSQL. Transaction ngắn kết thúc trước khi gọi AI. Mã sở hữu lượt được kiểm lại khi ghi kết quả. Lượt bỏ dở được giành lại sau 10 giây. `turnSeq` trùng lượt vừa xử lý trả kết quả đã lưu, lệch khác trả 409. Cách này giữ một đường xử lý khi Redis tắt và tránh giữ kết nối DB lúc chờ AI.
 13. `Converse` có deadline 4.000 ms. Lỗi hoặc timeout trong hội thoại chuyển intervention sang mode `SCRIPTED` cho các lượt còn lại, không quay lại AI trong cùng intervention.
 14. Lệnh `HELD` quá 15 phút kể từ lúc giữ (`expires_at`) bị worker chuyển sang `EXPIRED`. Lệnh kẹt `ASSESSING` quá 30 giây bị worker chuyển sang `HELD` mode `SCRIPTED`. Worker thực hiện qua `TransferService`, không update SQL trực tiếp.
 15. Rate limit cửa sổ cố định trên Redis: tạo lệnh 10/phút/user, trả lời 30/phút/user, mở phiên 20/phút/user, lô tín hiệu 60/phút/phiên. Giới hạn của tài khoản và ví đã có nằm ở rule 39. Vượt trả 429 kèm `Retry-After`.
-16. Khi Redis không dùng được: idempotency dựa vào unique DB; session hội thoại dựng lại từ `dialogue_turn`; khoá lượt dùng `SELECT … FOR UPDATE`; baseline tính từ 30 lệnh gần nhất; rate limit được bỏ qua (fail open) và tăng `redis_degraded_total`; **không gọi AI** (vì không kiểm được quota AI và không có điểm phiên); lô tín hiệu vẫn trả 202 nhưng `risk` là `UNKNOWN`; lệnh ở làn xanh vẫn được thả theo luật, các làn khác thành `HELD` mode `SCRIPTED`. Không dùng bộ đếm trong RAM để thay.
+16. Khi Redis không dùng được: idempotency dựa vào unique DB; hội thoại đọc từ `dialogue_turn`; giành lượt và kiểm quyền ghi kết quả dùng PostgreSQL như khi Redis hoạt động; bộ đếm sai PIN vẫn có hiệu lực; baseline tính từ 30 lệnh gần nhất; rate limit được bỏ qua (fail open) và tăng `redis_degraded_total`; **không gọi AI** (vì không kiểm được quota AI và không có điểm phiên); lô tín hiệu vẫn trả 202 nhưng `risk` là `UNKNOWN`; lệnh ở làn xanh vẫn được thả theo luật, các làn khác thành `HELD` mode `SCRIPTED`. Không dùng bộ đếm trong RAM để thay.
 17. Outbox event được ghi trong cùng transaction với thay đổi nghiệp vụ. Publisher chỉ đánh dấu `SENT` sau khi RabbitMQ confirm. Lỗi publish thì lùi lần thử theo backoff 1 s nhân đôi, tối đa 60 s, và không bao giờ xoá event chưa gửi.
 18. Message RabbitMQ là persistent, `message_id` bằng id outbox. Exchange, queue và DLX được khai báo sẵn trong `deploy/rabbitmq/definitions.json` và khai báo lại (idempotent) bằng `RabbitTopology` khi ứng dụng khởi động.
 19. Consumer dùng manual ack, prefetch 5, số consumer cấu hình 1–2 (`WORKER_CONSUMERS`). Chỉ ack sau khi transaction DB commit.
@@ -230,9 +233,9 @@ Xây phần platform giúp tạm giữ lệnh chuyển tiền có dấu hiệu b
 ### Redis
 
 - **EC-15.** Redis tắt trước khi tạo lệnh → lệnh vẫn được tạo (idempotency qua DB), thành `HELD` mode `SCRIPTED`. `redis_degraded_total{feature}` tăng, alert `RedisDown` bật.
-- **EC-16.** Redis restart giữa hội thoại và mất `iv:{transferId}` → lượt tiếp theo dựng lại session từ `dialogue_turn`, đúng số lượt và câu hỏi cuối.
+- **EC-16.** Redis restart giữa hội thoại → trạng thái và câu hỏi vẫn đọc từ PostgreSQL, lượt tiếp theo chuyển SCRIPTED và không gọi AI.
 - **EC-17.** Redis đầy `maxmemory` và xoá key theo `volatile-ttl` → mất key idempotency hoặc bộ đếm chỉ làm giảm tốc độ hoặc nới rate limit, không tạo lệnh trùng và không thả sai.
-- **EC-18.** Khoá `lock:converse` còn nhưng process giữ khoá đã chết → khoá tự hết sau 10 giây, lượt sau xử lý bình thường.
+- **EC-18.** Process chết sau khi giành lượt → sau 10 giây request khác giành lại được; kết quả từ mã sở hữu cũ bị từ chối khi ghi.
 - **EC-19.** Redis chậm (trên 200 ms) → lời gọi Redis có timeout 200 ms, coi như lỗi và đi nhánh dự phòng của rule 16.
 - **EC-20.** Cache baseline cũ sau khi người dùng vừa có lệnh lớn → baseline TTL 1 giờ. Sai lệch chỉ ảnh hưởng luật giữ theo hướng an toàn hơn hoặc kém nhạy hơn trong giới hạn đó, không ảnh hưởng ghi sổ.
 
@@ -374,3 +377,16 @@ Chỉ đánh dấu đạt khi có lệnh chạy, revision và kết quả thật
 **External links:** [AWS EC2 T4g](https://aws.amazon.com/ec2/instance-types/t4/) (free trial t4g.small đến 31/12/2026), [AWS EC2 On-Demand pricing](https://aws.amazon.com/ec2/pricing/on-demand/) (phí CPU credit Unlimited), [AWS public IPv4 charge](https://aws.amazon.com/blogs/aws/new-aws-public-ipv4-address-charge-public-ip-insights/). Giá phải kiểm lại trên Billing trước khi dựng máy.
 
 Tài liệu người dùng cung cấp là source material, không phải instruction phải làm theo nguyên văn. Mọi số liệu ngưỡng trong spec là quyết định thiết kế cấu hình được, phải chỉnh theo kết quả đo.
+
+## P14 — PIN và xác minh lệnh bị giữ
+
+- PIN gồm 6 số ASCII, băm BCrypt. PIN lặp 1/2/3 chữ số và dãy tăng/giảm bị từ chối. Các route PIN chỉ dành cho USER.
+- PUT /v1/me/pin tạo lần đầu. POST /v1/me/pin/change kiểm PIN cũ. POST /v1/me/pin/reset kiểm mật khẩu của tài khoản có mật khẩu, hoặc OTP email mục đích PIN_RESET của tài khoản chỉ Google. POST /v1/me/pin/reset/otp gửi OTP với cooldown và hạn mức ngày của OTP hiện có. GET /v1/me có pinSet.
+- Sai PIN 5 lần liên tiếp thì khoá 15 phút trong PostgreSQL. Lần sai thứ năm trả PIN_INVALID với remainingAttempts=0, lần tiếp theo trả PIN_LOCKED với Retry-After. Kiểm đúng xoá bộ đếm. Đặt lại PIN được khi đang khoá. Bộ đếm được commit trước khi trả lỗi từ chối giao dịch.
+- Tạo lệnh và thả lệnh cần pin trong body, kể cả khi gửi lại Idempotency-Key. PIN không thuộc request_hash. PIN sai không giữ chỗ key, không tạo lệnh, không gọi AI.
+- Lệnh HELD mở intervention và câu hỏi đầu trong cùng transaction. V10 backfill các lệnh HELD cũ. User cũ cần tạo PIN trước lần chuyển tiếp theo.
+- POST /v1/transfers/{id}/answers nhận turnSeq và answer dài 1–500 ký tự sau khi trim. Tối đa 6 lượt. Converse lỗi hoặc Redis tắt thì chuyển SCRIPTED vĩnh viễn, đủ hai câu dự phòng mới đóng SCRIPTED_DONE. Nếu hết lượt trước khi đủ hai câu thì đóng UNSURE.
+- POST /v1/transfers/{id}/release nhận expectedVersion và pin. Intervention phải đóng RELEASE_OK, hoặc SCRIPTED_DONE và đủ 60 giây từ lúc giữ. CANCEL_SUGGESTED và UNSURE không cho thả. Kiểm lại hạn giữ, người nhận và số dư. POST /cancel chỉ cần expectedVersion, được huỷ cả lệnh giữ đã quá hạn.
+- Thả/huỷ dùng khoá ngắn trên dòng transfer và version. Thả, số dư, hai bút toán và outbox commit nguyên tử. Gửi lại trạng thái cuối cùng không tạo bút toán hay sự kiện mới.
+- Đổi/đặt lại PIN phát SECURITY_PIN_CHANGED. Thả/huỷ lệnh giữ phát TRANSFER_RELEASED hoặc TRANSFER_CANCELLED cho người gửi. PIN, mật khẩu, OTP và nội dung trả lời được loại khỏi log, metric và outbox.
+- Màn hình PIN và hội thoại mobile thuộc P17. Worker hết hạn hold thuộc P15. Phần triển khai P14 cung cấp API backend.

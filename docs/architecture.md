@@ -5,7 +5,7 @@ Cập nhật: **27/11/2026**, khớp code tới P12 trên nhánh `feat/foundatio
 Tài liệu có hai loại nội dung, ghi rõ ở từng mục:
 
 - **Đã có code** (P1–P12): hạ tầng local, platform hai process, tài khoản và ví nội bộ, danh bạ, thông báo đẩy, web console, feature flag, contract AI và adapter, transactional outbox + publisher, tạo lệnh chuyển (phân làn, `Assess`, ghi sổ kép, idempotency) và xem lệnh.
-- **Thiết kế đích, chưa có code** (P13–P20): phiên theo dõi hành vi, hội thoại xác minh và thả / huỷ lệnh bị giữ, consumer read model, worker job, giám sát đầy đủ, deploy EC2.
+- **Thiết kế đích, chưa có code** (P13–P21): phiên theo dõi hành vi, hội thoại xác minh và thả / huỷ lệnh bị giữ, consumer read model, worker job, giám sát đầy đủ, deploy EC2.
 
 Tên hiển thị của sản phẩm là **Secure Shark**. Các định danh đã đăng ký giữ nguyên, vì đổi sẽ làm hỏng Firebase, Google Sign-In và mã QR đã phát:
 
@@ -35,7 +35,7 @@ Hạ tầng:
 - PostgreSQL + PostGIS 16 (nguồn chuẩn);
 - Redis 7.4 (trạng thái tạm);
 - RabbitMQ 4.2 (event và thông báo);
-- Caddy (cổng vào và HTTPS, P19);
+- Caddy (cổng vào và HTTPS, P20);
 - Prometheus + Grafana (giám sát).
 
 Dịch vụ ngoài platform gọi qua HTTPS:
@@ -102,7 +102,7 @@ Không dựng thêm API gateway, service registry, user service hay notification
 | Gọi AI | gRPC + Protocol Buffers (proto3), grpc-java, Resilience4j (TimeLimiter, CircuitBreaker, Bulkhead) | Contract ở `proto/ai/v1/risk.proto`; code Java sinh khi build bằng `protobuf-gradle-plugin` |
 | Job định kỳ (P15) | `@Scheduled` + ShedLock (JDBC) | Chạy một nơi dù có nhiều worker |
 | Quan sát | Micrometer, Actuator, Prometheus, Grafana | Metric không gắn userId |
-| Test | JUnit 5, Testcontainers (PostgreSQL, Redis, RabbitMQ thật), ArchUnit; k6 cho load test (P20) | Test ghi dữ liệu chạy DB thật |
+| Test | JUnit 5, Testcontainers (PostgreSQL, Redis, RabbitMQ thật), ArchUnit; k6 cho load test (P21) | Test ghi dữ liệu chạy DB thật |
 | Mobile | Expo SDK 57, React Native 0.86, expo-router, TanStack Query, zod + react-hook-form, `@react-native-firebase/messaging`, Google Sign-In native | Android build ở máy dev; iOS build trên Mac |
 | Web console | Vite, React 19, react-router 8, TanStack Query, lucide-react | Build tĩnh, cùng origin với API |
 
@@ -132,7 +132,7 @@ AI-Assistant-for-Scam-Intervention/
           messaging/ RabbitTopology          # exchange, queue, DLX
           mail/      MailSender, BrevoMailSender, LogMailSender
           outbox/    OutboxWriter, OutboxPublisher, OutboxEventEntity, OutboxRepository (P11)
-          money/ (P12)  metrics/ (P18)
+          money/ (P12)  metrics/ (P22)
         features/
           auth/          # đăng ký, đăng nhập, Google, OTP, refresh, web cookie, hồ sơ, ví
             AuthController, WebAuthController, ProfileController
@@ -160,7 +160,7 @@ AI-Assistant-for-Scam-Intervention/
   deploy/
     compose.yaml                         # local: PostgreSQL, Redis, RabbitMQ, Prometheus, Grafana
     prometheus/ grafana/ rabbitmq/ scripts/
-    compose.prod.yaml  Caddyfile  env.prod.example   (P19)
+    compose.prod.yaml  Caddyfile  env.prod.example   (P20)
   docs/
     architecture.md  spec.md  ai-service-handoff.md  mobile-setup.md
 ```
@@ -431,18 +431,18 @@ Chỉ làn xám khi phải gọi `Assess` mới cần ghi trước trạng thái
 
 **Giữ request nhanh:**
 - kênh gRPC, pool DB và keep-alive Caddy luôn mở sẵn;
-- khi khởi động, API chạy vài request warm-up trước khi báo readiness;
+- khi khởi động, API gọi một lần `ScoreSession` mẫu (một sự kiện `screen_view`, deadline 3 giây, qua adapter riêng có breaker riêng) trước khi báo readiness, để lời gọi AI thật đầu tiên không tốn deadline 300 ms vào việc nạp class và bắt tay HTTP/2. Lỗi hoặc AI tắt thì chỉ ghi log `ai_warm_up`, API vẫn khởi động. Warm-up cho các đường còn lại (DB, Redis) làm ở P21;
 - đường quyết định dùng truy vấn có index, không lazy-load;
 - metric `transfer_decision_seconds{lane}` đo theo từng làn.
 
 ## Luồng 2 — Hội thoại xác minh và đóng hold (thiết kế đích, P14)
 
 1. App gửi `POST /v1/transfers/{id}/answers` với `turnSeq`.
-2. Lấy khoá `lock:converse:{transferId}` (`SET NX PX 10000`) để mỗi lần chỉ xử lý một câu trả lời. Redis lỗi thì dùng `SELECT … FOR UPDATE` trên dòng intervention.
+2. Giành lượt bằng UPDATE có điều kiện trong PostgreSQL, lưu claim_id và claimed_at. Lượt bỏ dở quá 10 giây được giành lại. Mỗi mutation khoá ngắn dòng transfer để tuần tự với thả/huỷ. Kết thúc transaction trước khi gọi AI.
 3. `turnSeq` khác lượt mong đợi: trùng lượt vừa xử lý thì trả lại kết quả cũ, lệch khác thì trả 409.
-4. Ghi lượt trả lời vào `dialogue_turn`, gọi `Converse`. Lỗi thì lấy câu tiếp trong `ScriptedQuestions` và đánh dấu mode `SCRIPTED`.
+4. Gọi Converse ngoài transaction bằng câu trả lời đã lưu. Transaction sau kiểm claim_id rồi ghi câu hỏi tiếp hoặc đóng hội thoại. Kết quả của lượt được lưu JSONB để retry trả đúng kết quả cũ. AI lỗi hoặc Redis tắt thì dùng ScriptedQuestions và chuyển SCRIPTED vĩnh viễn.
 5. Khi AI trả `close` hoặc đạt giới hạn lượt, intervention đóng, ghi outbox `intervention.closed`.
-6. Người dùng bấm thả hoặc huỷ. `TransferService` kiểm luật thả, version, trạng thái và `expires_at` (lệnh đã quá hạn không được thả dù worker chưa kịp expire). Sau đó chuyển:
+6. Người dùng bấm thả hoặc huỷ. `HeldTransferService` kiểm PIN, luật thả, version, trạng thái và `expires_at` (lệnh đã quá hạn không được thả dù worker chưa kịp expire). Sau đó chuyển:
    - `HELD → RELEASED` (ghi sổ một lần), hoặc
    - `HELD → CANCELLED`;
 
@@ -531,7 +531,7 @@ Mỗi job ghi `worker_job_last_success_timestamp_seconds{job}` để Prometheus 
 | `processed_event`, `shedlock` | PostgreSQL | PK(event_id, consumer); khoá job định kỳ |
 | `sess:{sessionId}`, `sess:{sessionId}:events` | Redis | Chủ phiên, `lastSeq`, 200 sự kiện cuối, TTL 15 phút |
 | `risk:{sessionId}`, `score-lock:{sessionId}` | Redis | `RiskSnapshot` mới nhất; debounce chấm điểm |
-| `iv:{transferId}`, `lock:converse:{transferId}` | Redis | Session hội thoại (dựng lại được từ PostgreSQL); khoá lượt |
+| `intervention`, `dialogue_turn` | PostgreSQL | Trạng thái hội thoại, lịch sử, claim_id và kết quả từng lượt; dùng chung khi Redis tắt |
 
 **Redis không phải nguồn chuẩn.** Mất toàn bộ Redis thì hệ thống chậm hơn và giữ lệnh nhiều hơn, nhưng không mất lệnh, không tạo trùng và không thả tiền sai.
 - Redis chạy không persistence, `maxmemory 64mb`, `maxmemory-policy volatile-ttl`; mọi key đều có TTL.
@@ -569,11 +569,11 @@ Mỗi job ghi `worker_job_last_success_timestamp_seconds{job}` để Prometheus 
 - `feature_flag_refresh_failures_total`;
 - `outbox_pending_events`, `outbox_oldest_pending_age_seconds`, `outbox_publish_total{result}`.
 
-**Metric (P13 đã phát: `session_signal_seconds`, `session_signal_batches_total{result}`, `session_scoring_total{result}`, `session_scoring_dropped_total`, `session_score_age_seconds`, `executor_*{name=session-scoring}`; còn lại dự kiến P18):** `transfer_decision_seconds{lane}`, `transfer_decisions_total{lane,outcome}`, `session_signal_batches_total{result}`, `session_scoring_total{result}`, `session_scoring_dropped_total`, `session_score_age_seconds`, `transfer_holds_open`, `transfer_holds_expired_total`, `ai_call_duration_seconds{op}`, `ai_call_total{op,result}`, `ai_fallback_total{reason}`, `outbox_pending_events`, `outbox_oldest_pending_age_seconds`, `outbox_publish_total{result}`, `worker_events_total{type,result}`, `worker_event_duration_seconds`, `read_model_lag_seconds`, `redis_degraded_total{feature}`, `idempotency_replays_total`, `worker_job_last_success_timestamp_seconds{job}`.
+**Metric (P13 đã phát: `session_signal_seconds`, `session_signal_batches_total{result}`, `session_scoring_total{result}`, `session_scoring_dropped_total`, `session_score_age_seconds`, `executor_*{name=session-scoring}`; còn lại dự kiến P22):** `transfer_decision_seconds{lane}`, `transfer_decisions_total{lane,outcome}`, `session_signal_batches_total{result}`, `session_scoring_total{result}`, `session_scoring_dropped_total`, `session_score_age_seconds`, `transfer_holds_open`, `transfer_holds_expired_total`, `ai_call_duration_seconds{op}`, `ai_call_total{op,result}`, `ai_fallback_total{reason}`, `outbox_pending_events`, `outbox_oldest_pending_age_seconds`, `outbox_publish_total{result}`, `worker_events_total{type,result}`, `worker_event_duration_seconds`, `read_model_lag_seconds`, `redis_degraded_total{feature}`, `idempotency_replays_total`, `worker_job_last_success_timestamp_seconds{job}`.
 
 Label không bao giờ chứa userId, transferId hay số tài khoản.
 
-Prometheus giữ dữ liệu 3 ngày và tối đa 1 GB; alert rule nằm trong `deploy/prometheus/alerts.yml` (P18, danh sách trong spec). Grafana provision sẵn datasource và dashboard từ JSON trong repo: **Platform**, **AI dependency**, **Async pipeline**, **Infra**. Alertmanager không chạy trong bản demo $20; alert xem trên trang `/alerts` của Prometheus.
+Prometheus giữ dữ liệu 3 ngày và tối đa 1 GB; alert rule nằm trong `deploy/prometheus/alerts.yml` (P22, danh sách trong spec). Grafana provision sẵn datasource và dashboard từ JSON trong repo: **Platform**, **AI dependency**, **Async pipeline**, **Infra**. Alertmanager không chạy trong bản demo $20; alert xem trên trang `/alerts` của Prometheus.
 
 ## Bảo mật
 
@@ -600,7 +600,7 @@ Prometheus giữ dữ liệu 3 ngày và tối đa 1 GB; alert rule nằm trong 
 - **Không lộ sự tồn tại:** 404 cho tài nguyên không thuộc người gọi.
 - **Feature flag:** chỉ ADMIN đổi được; mọi lần đổi có người, thời điểm và lý do trong `feature_flag_change`.
 
-## Triển khai và chi phí ($20 AWS, thiết kế đích P19)
+## Triển khai và chi phí ($20 AWS, thiết kế đích P20)
 
 **Môi trường:**
 - một EC2 t4g.small (2 vCPU, 2 GB, arm64) ở ap-southeast-1, Docker Compose;
@@ -656,10 +656,22 @@ Grafana: trên t4g.small chạy ở máy dev, nối Prometheus qua SSH tunnel. N
 | Adapter / Port | `AiRiskPort` + `GrpcAiRiskAdapter`; `MailSender`, `PushSender` | Đổi nhà cung cấp không ảnh hưởng nghiệp vụ |
 | Circuit Breaker, Bulkhead, Timeout | Resilience4j quanh AI | Lỗi AI không kéo sập platform |
 | Retry with backoff | Push sender; sau này outbox publisher, consumer | Retry hữu hạn |
-| Distributed lock | Redis `login:lock`, sau này ShedLock, `lock:converse` | Một việc chạy một nơi |
+| Distributed lock | Redis `login:lock`, sau này ShedLock; PostgreSQL claim_id cho hội thoại | Một việc chạy một nơi |
 
 Không dùng Saga vì AI chỉ đánh giá và hỏi, không thực hiện giao dịch tài chính, và ví là nội bộ (ghi sổ hai bên trong cùng một transaction PostgreSQL).
 
 ## Ranh giới với đội AI
 
 Đội AI tự quyết cách xây ai-service (ngôn ngữ, mô hình, prompt, giao thức). Contract trong `proto/ai/v1/risk.proto` là **bản nháp phía platform** để viết stub và adapter; đội AI chốt contract thật và platform chỉnh adapter theo đó. Chi tiết yêu cầu, phần được tự quyết và danh sách câu hỏi cần trả lời: [ai-service-handoff.md](ai-service-handoff.md). Spec của repo này không đặc tả chất lượng mô hình.
+
+## P14 — hợp đồng PIN và hội thoại
+
+AI service do hai thành viên AI của nhóm triển khai, bao gồm logic ba RPC, prompt, dữ liệu, đánh giá và client OpenAI API phía server. Package features/ai của platform chứa cổng và adapter gọi dịch vụ đó. Stub Node và server giả lập trong test thuộc bộ công cụ tích hợp platform. Trạng thái PostgreSQL, deadline, fallback và quyền cho tiền đi thuộc platform. Xem ai-service-handoff.md để đối chiếu đầu việc và phần nghiệm thu AI còn chờ bàn giao.
+
+VerificationProperties đọc app.pin và các cấu hình hội thoại app.transfer. PinService sở hữu các cột pin_hash, pin_failures, pin_locked_until, pin_set_at trên app_user. Transfer chỉ gọi cổng public TransferPins. Xác minh PIN, đổi và reset tuần tự trên account row. Transaction REQUIRES_NEW commit bộ đếm sai trước khi ném ApiException ra ngoài.
+
+InterventionRepository sở hữu bảng intervention và dialogue_turn, nằm trong features/transfer/schema. InterventionService chia giành lượt và hoàn tất thành hai transaction ngắn, có Converse ở giữa. Mỗi lần hoàn tất kiểm claim_id để chặn process cũ ghi kết quả sau khi lượt đã được giành lại. RedisRateLimiter.check trả trạng thái degraded để chuyển SCRIPTED. Quyền sở hữu transfer được kiểm ở server.
+
+HeldTransferService giữ thứ tự khoá transfer rồi wallet. Cập nhật trạng thái qua TransferStateMachine, version được JPA tăng. Wallets.move, ledger và outbox nằm cùng transaction. Không đặt giữ chỗ tiền trong khi HELD. Thời điểm decided_at ban đầu được giữ cho điều kiện chờ 60 giây và kiểm toán.
+
+Các API mới gồm PUT /v1/me/pin, POST /v1/me/pin/change, /reset, /reset/otp, POST /v1/transfers/{id}/answers, /release và /cancel. Màn hình tương ứng được triển khai ở P17.
