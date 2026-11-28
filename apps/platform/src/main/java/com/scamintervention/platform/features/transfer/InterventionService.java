@@ -3,7 +3,6 @@ package com.scamintervention.platform.features.transfer;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
-import com.scamintervention.platform.common.outbox.OutboxWriter;
 import com.scamintervention.platform.common.ratelimit.RedisRateLimiter;
 import com.scamintervention.platform.common.web.ApiException;
 import com.scamintervention.platform.config.VerificationProperties;
@@ -34,12 +33,12 @@ class InterventionService {
     private final AiRiskPort ai;
     private final TransactionTemplate transaction;
     private final RedisRateLimiter limiter;
-    private final OutboxWriter outbox;
+    private final TransferEvents events;
     private final JsonMapper json;
     private final VerificationProperties.Dialogue policy;
 
     InterventionService(InterventionRepository dialogues, TransferRepository transfers, TransferViews views,
-            AiRiskPort ai, TransactionTemplate transaction, RedisRateLimiter limiter, OutboxWriter outbox,
+            AiRiskPort ai, TransactionTemplate transaction, RedisRateLimiter limiter, TransferEvents events,
             JsonMapper json, VerificationProperties properties) {
         this.dialogues = dialogues;
         this.transfers = transfers;
@@ -47,7 +46,7 @@ class InterventionService {
         this.ai = ai;
         this.transaction = transaction;
         this.limiter = limiter;
-        this.outbox = outbox;
+        this.events = events;
         this.json = json;
         this.policy = properties.transfer();
     }
@@ -147,13 +146,9 @@ class InterventionService {
     }
 
     private void close(UUID id, String mode, String recommendation, String reason, int answered) {
-        dialogues.close(id, mode, recommendation, reason, answered, Instant.now());
-        var payload = new java.util.LinkedHashMap<String, Object>();
-        payload.put("transferId", id);
-        payload.put("mode", mode);
-        payload.put("recommendation", recommendation);
-        payload.put("closeReason", reason);
-        outbox.append(UUID.randomUUID(), "intervention.closed", "intervention.closed", payload, 1);
+        Instant now = Instant.now();
+        dialogues.close(id, mode, recommendation, reason, answered, now);
+        events.interventionClosed(transfers.findById(id).orElseThrow(), now);
     }
 
     private TransferResponse awaitResult(UUID user, UUID id, int seq) {

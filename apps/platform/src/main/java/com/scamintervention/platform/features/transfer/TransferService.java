@@ -265,7 +265,7 @@ class TransferService {
         }
         try {
             return transaction.execute(status -> {
-                TransferEntity current = transfers.findById(assessing.getId()).orElseThrow();
+                TransferEntity current = transfers.lockById(assessing.getId()).orElseThrow();
                 if (current.getStatus() != Status.ASSESSING) {
                     return current;
                 }
@@ -274,7 +274,7 @@ class TransferService {
         } catch (InsufficientDuringRelease e) {
             // The money went to another transfer while the AI was thinking: nothing happened, so the
             // ASSESSING row is removed and the user may retry with the same key.
-            transaction.executeWithoutResult(status -> transfers.findById(assessing.getId())
+            transaction.executeWithoutResult(status -> transfers.lockById(assessing.getId())
                     .filter(row -> row.getStatus() == Status.ASSESSING).ifPresent(transfers::delete));
             throw insufficient();
         }

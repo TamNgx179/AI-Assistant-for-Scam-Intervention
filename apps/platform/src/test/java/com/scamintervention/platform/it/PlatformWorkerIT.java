@@ -23,8 +23,32 @@ import org.springframework.test.context.ActiveProfiles;
         properties = {TestProperties.POSTGRES_PASSWORD, TestProperties.REDIS_PASSWORD, TestProperties.RABBITMQ_PASSWORD,
             TestProperties.JWT_SECRET})
 @ActiveProfiles("worker")
-@Import(TestcontainersConfiguration.class)
+@Import({TestcontainersConfiguration.class, PlatformWorkerIT.PreparedSchema.class})
 class PlatformWorkerIT {
+
+    /** Simulates the API's completed DDL. Worker Flyway remains disabled and creates no history. */
+    @org.springframework.boot.test.context.TestConfiguration(proxyBeanMethods=false)
+    static class PreparedSchema {
+        @org.springframework.context.annotation.Bean
+        org.springframework.beans.factory.InitializingBean workerTestSchema(javax.sql.DataSource dataSource) {
+            return () -> {
+                var resources=new org.springframework.core.io.support.PathMatchingResourcePatternResolver()
+                        .getResources("classpath:db/migration/V*__*.sql");
+                java.util.Arrays.sort(resources,java.util.Comparator.comparingInt(resource -> {
+                    String name=resource.getFilename();
+                    return Integer.parseInt(name.substring(1,name.indexOf("__")));
+                }));
+                try(var connection=dataSource.getConnection()) {
+                    for(var resource:resources) {
+                        try(var script=resource.getInputStream();var statement=connection.createStatement()) {
+                            // PostgreSQL parses whole scripts, including the dollar-quoted DO block in V4.
+                            statement.execute(new String(script.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8));
+                        }
+                    }
+                }
+            };
+        }
+    }
 
     @LocalServerPort
     int port;

@@ -74,6 +74,9 @@ class OutboxBrokerOutageIT {
     @Autowired
     RabbitTemplate rabbit;
 
+    @Autowired
+    com.scamintervention.platform.features.transfer.TransferMaintenance maintenance;
+
     @DynamicPropertySource
     static void broker(DynamicPropertyRegistry registry) {
         registry.add("spring.rabbitmq.host", () -> "127.0.0.1");
@@ -107,9 +110,27 @@ class OutboxBrokerOutageIT {
         assertThat(slowest).as("requests never wait for the broker (ms)").isLessThan(1_500);
         awaitTrue(() -> pendingWithAttempts(queued) == 20, Duration.ofSeconds(30), "20 PENDING with failed attempts");
 
+        var fixture = new WorkerFixtures(jdbc);
+        var now = java.time.Instant.now();
+        var expired = fixture.transfer("HELD", now.minusSeconds(1000), now.minusSeconds(1), 2);
+        assertThat(maintenance.expire(expired, now)).isTrue();
+        String workerEvent = jdbc.queryForObject("select event_id::text from outbox_event where type='transfer.cancelled' "
+                + "and payload->>'transferId'=?", String.class, expired.toString());
+        assertThat(status(workerEvent)).isEqualTo("PENDING");
+        assertThat(fixture.count("select count(*) from ledger_entry where transfer_id=?",expired)).isZero();
+
         BROKER.getDockerClient().startContainerCmd(containerId).exec();
 
         awaitTrue(() -> sentCount(queued) == 20, Duration.ofSeconds(120), "all 20 SENT after the restart");
+        awaitTrue(() -> "SENT".equals(status(workerEvent)), Duration.ofSeconds(30), "worker expiry event SENT after restart");
+        Message expiryMessage = rabbit.receive(RabbitTopology.READ_MODEL_QUEUE, 5000);
+        assertThat(expiryMessage).isNotNull();
+        // Closing the intervention is another valid event committed before transfer.cancelled.
+        while (!workerEvent.equals(expiryMessage.getMessageProperties().getMessageId())) {
+            expiryMessage = rabbit.receive(RabbitTopology.READ_MODEL_QUEUE, 5000);
+            assertThat(expiryMessage).isNotNull();
+        }
+        assertThat(expiryMessage.getMessageProperties().getMessageId()).isEqualTo(workerEvent);
         Set<String> delivered = new HashSet<>();
         long end = System.nanoTime() + Duration.ofSeconds(20).toNanos();
         // The queue also holds the notice sent before the outage, so read until every queued id arrived.

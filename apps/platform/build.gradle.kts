@@ -43,6 +43,9 @@ dependencies {
     implementation("io.github.resilience4j:resilience4j-circuitbreaker:$resilience4jVersion")
     implementation("io.github.resilience4j:resilience4j-bulkhead:$resilience4jVersion")
     implementation("com.google.auth:google-auth-library-oauth2-http:$googleAuthVersion")
+    // P15 uses the core executor directly, without Spring scheduling AOP integration.
+    implementation("net.javacrumbs.shedlock:shedlock-core:6.10.0")
+    implementation("net.javacrumbs.shedlock:shedlock-provider-jdbc-template:6.10.0")
     runtimeOnly("org.postgresql:postgresql")
 
     testImplementation("org.springframework.boot:spring-boot-starter-test")
@@ -90,6 +93,8 @@ tasks.withType<JavaCompile> {
 }
 
 tasks.test {
+    // Process tests launch the exact packaged worker in Linux containers for real TERM/KILL proofs.
+    dependsOn(tasks.bootJar)
     useJUnitPlatform()
     // Keep test runs independent of a developer's local .env and shell.
     environment("PLATFORM_ENV_FILE", layout.buildDirectory.file("no-env-file").get().asFile.absolutePath)

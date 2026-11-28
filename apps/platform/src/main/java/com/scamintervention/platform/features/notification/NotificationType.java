@@ -9,6 +9,9 @@ import java.util.Optional;
  */
 public enum NotificationType {
 
+    TRANSFER_EXPIRING("Lệnh chuyển sắp hết hạn", "Lệnh chuyển đang giữ sắp hết hạn. Mở app để kiểm tra trạng thái hiện tại."),
+    TRANSFER_EXPIRED("Lệnh chuyển đã hết hạn", "Lệnh chuyển đang giữ đã hết hạn. Tiền chưa được chuyển. Mở app để xem chi tiết."),
+
     SECURITY_PIN_CHANGED("Mã PIN đã được đổi", "Mã PIN chuyển tiền vừa được đổi. Mở app để kiểm tra bảo mật tài khoản."),
     TRANSFER_RELEASED("Lệnh chuyển đã hoàn tất", "Lệnh chuyển được giữ trước đó đã hoàn tất. Mở app để xem chi tiết."),
     TRANSFER_CANCELLED("Lệnh chuyển đã huỷ", "Lệnh chuyển đã được huỷ. Mở app để xem chi tiết."),

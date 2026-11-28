@@ -11,7 +11,6 @@ import com.scamintervention.platform.features.notification.NotificationPublisher
 import com.scamintervention.platform.features.notification.NotificationType;
 import com.scamintervention.platform.features.transfer.TransferTypes.Status;
 import com.scamintervention.platform.features.transfer.schema.TransferEntity;
-import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
 /**
@@ -20,7 +19,6 @@ import org.springframework.stereotype.Component;
  * account number or the note.
  */
 @Component
-@Profile("api")
 class TransferEvents {
 
     static final int SCHEMA_VERSION = 1;
@@ -34,7 +32,8 @@ class TransferEvents {
     }
 
     void decided(TransferEntity transfer, Instant now) {
-        String type = "transfer." + transfer.getStatus().name().toLowerCase(Locale.ROOT);
+        String type = transfer.getStatus() == Status.EXPIRED ? "transfer.cancelled"
+                : "transfer." + transfer.getStatus().name().toLowerCase(Locale.ROOT);
         UUID eventId = UUID.randomUUID();
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("status", transfer.getStatus().name());
@@ -46,6 +45,7 @@ class TransferEvents {
         payload.put("recipientId", transfer.getRecipientId());
         payload.put("createdAt", transfer.getCreatedAt());
         if (transfer.getStatus() == Status.CANCELLED) payload.put("reason", "USER");
+        if (transfer.getStatus() == Status.EXPIRED) payload.put("reason", "EXPIRED");
         Map<String, Object> envelope = new LinkedHashMap<>();
         envelope.put("eventId", eventId);
         envelope.put("type", type);
@@ -65,6 +65,16 @@ class TransferEvents {
             notifications.publish(transfer.getUserId(), NotificationType.TRANSFER_HELD);
         } else if (transfer.getStatus() == Status.CANCELLED && transfer.getUserId() != null) {
             notifications.publish(transfer.getUserId(), NotificationType.TRANSFER_CANCELLED);
+        } else if (transfer.getStatus() == Status.EXPIRED && transfer.getUserId() != null) {
+            notifications.publish(transfer.getUserId(), NotificationType.TRANSFER_EXPIRED);
         }
+    }
+
+    void interventionClosed(TransferEntity transfer, Instant now) {
+        UUID id = UUID.randomUUID();
+        var envelope = Map.of("eventId", id, "type", "intervention.closed", "schemaVersion", SCHEMA_VERSION,
+                "transferId", transfer.getId(), "transferVersion", transfer.getVersion(), "occurredAt", now,
+                "payload", Map.of("status", "CLOSED"));
+        outbox.append(id, "intervention.closed", "intervention.closed", envelope, SCHEMA_VERSION);
     }
 }

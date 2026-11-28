@@ -59,6 +59,10 @@ logging:
 
 # Platform policy (AppProperties, validated at startup). Values from docs/architecture.md.
 app:
+  worker:
+    consumers: ${WORKER_CONSUMERS:1}
+    jobs-enabled: true
+    retry-delay: 1s
   ai:
     deadlines:
       score-session: 300ms

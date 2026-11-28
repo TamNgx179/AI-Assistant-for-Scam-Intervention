@@ -2,8 +2,14 @@
 # Migrations belong to the api role, so Flyway is off here.
 server:
   port: ${PLATFORM_WORKER_PORT:8091}
+  shutdown: immediate
 
 spring:
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+  jdbc:
+    template:
+      query-timeout: 2s
   datasource:
     hikari:
       pool-name: worker
