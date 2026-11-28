@@ -1,11 +1,9 @@
-import { BarChart3, ListChecks, LogOut, Menu, ToggleLeft, X } from 'lucide-react';
+import { BarChart3, ListChecks, LogOut, Menu, ToggleLeft, X, MessageSquare } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { NavLink, Navigate, Outlet, useLocation } from 'react-router';
 
 import icon from '../components/shark-hero.png';
 import { signOut, useSession } from '../session/session';
-
-const SOON = [{ label: 'Thống kê', Icon: BarChart3 }];
 
 const ROLE_LABEL = { ADMIN: 'Quản trị viên', REVIEWER: 'Kiểm duyệt', USER: 'Người dùng' } as const;
 
@@ -66,13 +64,14 @@ export function AppShell() {
           <ToggleLeft size={20} aria-hidden="true" />
           <span>Feature flags</span>
         </NavLink>
-        {SOON.map(({ label, Icon }) => (
-          <span key={label} className="sidenav__item sidenav__item--disabled" aria-disabled="true">
-            <Icon size={20} aria-hidden="true" />
-            <span>{label}</span>
-            <span className="badge">Sắp có</span>
-          </span>
-        ))}
+        <NavLink to="/stats" className={({ isActive }) => `sidenav__item${isActive ? ' sidenav__item--active' : ''}`}>
+          <BarChart3 size={20} aria-hidden="true" />
+          <span>Thống kê</span>
+        </NavLink>
+        <NavLink to="/appeals" className={({isActive})=>`sidenav__item${isActive?' sidenav__item--active':''}`}>
+          <MessageSquare size={20} aria-hidden="true" />
+          <span>Yêu cầu xem xét</span>
+        </NavLink>
       </nav>
       {menuOpen ? <div className="scrim" aria-hidden="true" onClick={() => setMenuOpen(false)} /> : null}
       <main className="content">

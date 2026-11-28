@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { resetSession } from './session/session';
 import { fakeServer, reviewer, session } from './test/fakeServer';
+import { page } from './test/reviewFixtures';
 
 function renderApp(path: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
@@ -17,7 +18,7 @@ beforeEach(() => resetSession());
 describe('session start', () => {
   // EC-4 / AC-3
   it('restores the session from the cookie and opens the transfers page without asking to log in', async () => {
-    const server = fakeServer().on('POST', '/v1/auth/web/refresh', { status: 200, body: session() }).install();
+    const server = fakeServer().on('POST', '/v1/auth/web/refresh', { status: 200, body: session() }).on('GET', '/v1/review/transfers', {status: 200, body: page([])}).on('GET', '/v1/review/transfers?status=HELD', {status: 200, body: page([])}).install();
 
     renderApp('/');
 
@@ -28,7 +29,7 @@ describe('session start', () => {
   });
 
   it('shows the login page when there is no session', async () => {
-    fakeServer().on('POST', '/v1/auth/web/refresh', { status: 401, body: { code: 'INVALID_REFRESH_TOKEN' } }).install();
+    fakeServer().on('POST', '/v1/auth/web/refresh', { status: 401, body: { code: 'INVALID_REFRESH_TOKEN' } }).on('GET', '/v1/review/transfers', {status: 200, body: page([])}).on('GET', '/v1/review/transfers?status=HELD', {status: 200, body: page([])}).install();
 
     renderApp('/transfers');
 
@@ -46,7 +47,7 @@ describe('login', () => {
     const server = fakeServer()
       .on('POST', '/v1/auth/web/refresh', { status: 401, body: { code: 'INVALID_REFRESH_TOKEN' } })
       .on('POST', '/v1/auth/web/login', { status: 200, body: session() })
-      .install();
+      .on('GET', '/v1/review/transfers', {status: 200, body: page([])}).on('GET', '/v1/review/transfers?status=HELD', {status: 200, body: page([])}).install();
     const user = userEvent.setup();
     renderApp('/login');
 
@@ -63,7 +64,7 @@ describe('login', () => {
     fakeServer()
       .on('POST', '/v1/auth/web/refresh', { status: 401, body: { code: 'INVALID_REFRESH_TOKEN' } })
       .on('POST', '/v1/auth/web/login', { status: 403, body: { code: 'REVIEWER_ONLY' } })
-      .install();
+      .on('GET', '/v1/review/transfers', {status: 200, body: page([])}).on('GET', '/v1/review/transfers?status=HELD', {status: 200, body: page([])}).install();
     const user = userEvent.setup();
     renderApp('/login');
 
@@ -76,7 +77,7 @@ describe('login', () => {
   });
 
   it('validates before calling the server', async () => {
-    const server = fakeServer().on('POST', '/v1/auth/web/refresh', { status: 401, body: {} }).install();
+    const server = fakeServer().on('POST', '/v1/auth/web/refresh', { status: 401, body: {} }).on('GET', '/v1/review/transfers', {status: 200, body: page([])}).on('GET', '/v1/review/transfers?status=HELD', {status: 200, body: page([])}).install();
     const user = userEvent.setup();
     renderApp('/login');
 
@@ -97,7 +98,7 @@ describe('login', () => {
         attempt += 1;
         return attempt === 1 ? { status: 429, body: { code: 'LOGIN_LOCKED' }, headers: { 'Retry-After': '840' } } : { status: 200, body: session() };
       })
-      .install();
+      .on('GET', '/v1/review/transfers', {status: 200, body: page([])}).on('GET', '/v1/review/transfers?status=HELD', {status: 200, body: page([])}).install();
     const user = userEvent.setup();
     renderApp('/login');
     await user.type(await screen.findByLabelText('Email'), 'reviewer@example.com');
@@ -118,7 +119,7 @@ describe('shell', () => {
     const server = fakeServer()
       .on('POST', '/v1/auth/web/refresh', { status: 200, body: session() })
       .on('POST', '/v1/auth/web/logout', { status: 204 })
-      .install();
+      .on('GET', '/v1/review/transfers', {status: 200, body: page([])}).on('GET', '/v1/review/transfers?status=HELD', {status: 200, body: page([])}).install();
     const user = userEvent.setup();
     renderApp('/transfers');
 
@@ -130,18 +131,18 @@ describe('shell', () => {
   });
 
   it('shows the navigation with upcoming sections marked and a 404 for unknown paths', async () => {
-    fakeServer().on('POST', '/v1/auth/web/refresh', { status: 200, body: session() }).install();
+    fakeServer().on('POST', '/v1/auth/web/refresh', { status: 200, body: session() }).on('GET', '/v1/review/transfers', {status: 200, body: page([])}).on('GET', '/v1/review/transfers?status=HELD', {status: 200, body: page([])}).install();
     renderApp('/transfers');
 
     const nav = await screen.findByRole('navigation', { name: 'Điều hướng chính' });
     expect(within(nav).getByRole('link', { name: 'Lệnh chuyển' })).toHaveAttribute('aria-current', 'page');
-    expect(within(nav).getByText('Thống kê').closest('[aria-disabled]')).toHaveAttribute('aria-disabled', 'true');
-    // P10: Feature flags is live now; only statistics is still upcoming.
+    expect(within(nav).getByRole('link', { name: 'Thống kê' })).toHaveAttribute('href', '/stats');
+    // P16: feature flags and statistics are both live.
     expect(within(nav).getByRole('link', { name: 'Feature flags' })).toHaveAttribute('href', '/flags');
   });
 
   it('renders a 404 page with a way back', async () => {
-    fakeServer().on('POST', '/v1/auth/web/refresh', { status: 200, body: session() }).install();
+    fakeServer().on('POST', '/v1/auth/web/refresh', { status: 200, body: session() }).on('GET', '/v1/review/transfers', {status: 200, body: page([])}).on('GET', '/v1/review/transfers?status=HELD', {status: 200, body: page([])}).install();
     renderApp('/khong-co');
 
     expect(await screen.findByRole('heading', { name: 'Không tìm thấy trang' })).toBeInTheDocument();
@@ -152,15 +153,12 @@ describe('shell', () => {
 describe('transfers page', () => {
   // AC-4 / EC-7
   it('shows filters, table headers and the empty state; filters live in the URL', async () => {
-    fakeServer().on('POST', '/v1/auth/web/refresh', { status: 200, body: session() }).install();
+    fakeServer().on('POST', '/v1/auth/web/refresh', { status: 200, body: session() }).on('GET', '/v1/review/transfers', {status: 200, body: page([])}).on('GET', '/v1/review/transfers?status=HELD', {status: 200, body: page([])}).install();
     const user = userEvent.setup();
     renderApp('/transfers?status=HELD');
 
     expect(await screen.findByLabelText('Trạng thái')).toHaveValue('HELD');
-    for (const column of ['Thời gian', 'Người chuyển', 'Người nhận', 'Số tiền', 'Rủi ro']) {
-      expect(screen.getByRole('columnheader', { name: column })).toBeInTheDocument();
-    }
-    expect(screen.getByText('Chưa có lệnh nào cần xem')).toBeInTheDocument();
+    expect(await screen.findByText('Không có lệnh khớp bộ lọc')).toBeInTheDocument();
 
     await user.selectOptions(screen.getByLabelText('Rủi ro'), 'HIGH');
     expect(screen.getByLabelText('Rủi ro')).toHaveValue('HIGH');

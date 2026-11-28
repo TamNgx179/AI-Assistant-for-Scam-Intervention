@@ -32,6 +32,10 @@ class TransferEvents {
     }
 
     void decided(TransferEntity transfer, Instant now) {
+        decided(transfer,now,"USER");
+    }
+
+    void decided(TransferEntity transfer, Instant now, String cancellationReason) {
         String type = transfer.getStatus() == Status.EXPIRED ? "transfer.cancelled"
                 : "transfer." + transfer.getStatus().name().toLowerCase(Locale.ROOT);
         UUID eventId = UUID.randomUUID();
@@ -44,7 +48,7 @@ class TransferEvents {
         payload.put("senderId", transfer.getUserId());
         payload.put("recipientId", transfer.getRecipientId());
         payload.put("createdAt", transfer.getCreatedAt());
-        if (transfer.getStatus() == Status.CANCELLED) payload.put("reason", "USER");
+        if (transfer.getStatus() == Status.CANCELLED) payload.put("reason", cancellationReason);
         if (transfer.getStatus() == Status.EXPIRED) payload.put("reason", "EXPIRED");
         Map<String, Object> envelope = new LinkedHashMap<>();
         envelope.put("eventId", eventId);

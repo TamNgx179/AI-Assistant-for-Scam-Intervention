@@ -19,6 +19,12 @@ function set(next: Partial<SessionState>) {
   listeners.forEach((listener) => listener());
 }
 
+/** Allows the query cache boundary to clear private data synchronously on a session change. */
+export function subscribeSession(listener: () => void) {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+
 export function getSession() {
   return state;
 }
@@ -52,12 +58,12 @@ export async function signIn(email: string, password: string) {
 }
 
 export async function signOut() {
+  set({ status: 'signedOut', user: null, notice: 'Bạn đã đăng xuất.' });
   try {
     await webLogout();
   } catch {
     // Offline: the cookie stays until it expires, but this tab forgets the session either way.
   }
-  set({ status: 'signedOut', user: null, notice: 'Bạn đã đăng xuất.' });
 }
 
 /** Test helper. */

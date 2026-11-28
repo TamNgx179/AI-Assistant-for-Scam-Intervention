@@ -14,6 +14,19 @@ const MESSAGES: Record<string, string> = {
   FLAG_REASON_INVALID: 'Lý do cần từ 3 đến 200 ký tự.',
   FLAG_NOT_FOUND: 'Không tìm thấy flag này.',
   NETWORK: 'Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.',
+  REQUEST_TIMEOUT: 'Máy chủ phản hồi quá lâu. Thử tải lại.',
+  REVIEW_FILTER_INVALID: 'Bộ lọc chưa hợp lệ. Kiểm tra trạng thái, rủi ro và khoảng ngày.',
+  REVIEW_LIMIT_INVALID: 'Số lệnh mỗi trang chưa hợp lệ.',
+  REVIEW_CURSOR_INVALID: 'Vị trí trang không còn hợp lệ với bộ lọc. Hãy về trang đầu.',
+  REVIEW_TRANSFER_NOT_FOUND: 'Chưa tìm thấy lệnh này trong dữ liệu review.',
+  REVIEW_UNAVAILABLE: 'Dữ liệu review tạm thời chưa đọc được. Thử tải lại.',
+  APPEAL_INPUT_INVALID: 'Kiểm tra lựa chọn và lý do từ 10 đến 500 ký tự.',
+  APPEAL_NOT_FOUND: 'Yêu cầu xem xét đã thay đổi. Tải lại trước khi xử lý.',
+  APPEAL_ALREADY_RESOLVED: 'Yêu cầu đã được xử lý. Tải lại để xem quyết định.',
+  APPEAL_ALREADY_EXISTS: 'Lệnh này đã có yêu cầu xem xét.',
+  VERSION_CONFLICT: 'Trạng thái lệnh vừa thay đổi. Tải lại rồi kiểm tra trước khi xử lý.',
+  TRANSFER_STATE_CONFLICT: 'Lệnh không còn ở trạng thái cho phép thao tác này.',
+  HOLD_EXPIRED: 'Lệnh đã hết hạn giữ. Không thể cho phép xác nhận hoặc huỷ lại.',
 };
 
 /** Vietnamese message for an error; never shows server internals. */

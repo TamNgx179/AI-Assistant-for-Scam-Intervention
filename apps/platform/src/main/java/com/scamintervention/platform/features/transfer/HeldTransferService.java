@@ -69,6 +69,7 @@ class HeldTransferService {
                     moved.senderBalanceAfter(), now));
             ledger.save(new LedgerEntryEntity(id, transfer.getRecipientId(), LedgerEntryEntity.CREDIT,
                     transfer.getAmountMinor(), moved.recipientBalanceAfter(), now));
+            interventions.closeForFinalTransfer(id);
             events.decided(transfer, now);
             return views.of(transfer, user).withBalance(moved.senderBalanceAfter());
         });

@@ -9,6 +9,7 @@ export interface Call {
   headers: Record<string, string>;
   body: unknown;
   credentials?: RequestCredentials;
+  signal?: AbortSignal | null;
 }
 
 /** Stand-in for the platform at the network boundary: records calls, answers per method + path. */
@@ -30,7 +31,7 @@ export function fakeServer() {
           const path = String(input);
           const method = (init.method ?? 'GET').toUpperCase();
           const headers = Object.fromEntries(Object.entries((init.headers as Record<string, string>) ?? {}));
-          const call: Call = { method, path, headers, body: init.body ? JSON.parse(String(init.body)) : undefined, credentials: init.credentials };
+          const call: Call = { method, path, headers, body: init.body ? JSON.parse(String(init.body)) : undefined, credentials: init.credentials, signal: init.signal };
           calls.push(call);
           const handler = routes.get(`${method} ${path}`);
           if (!handler) return new Response(JSON.stringify({ code: 'NOT_FOUND' }), { status: 404 });
