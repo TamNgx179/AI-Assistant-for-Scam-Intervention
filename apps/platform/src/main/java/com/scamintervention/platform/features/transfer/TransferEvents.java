@@ -45,6 +45,7 @@ class TransferEvents {
         payload.put("senderId", transfer.getUserId());
         payload.put("recipientId", transfer.getRecipientId());
         payload.put("createdAt", transfer.getCreatedAt());
+        if (transfer.getStatus() == Status.CANCELLED) payload.put("reason", "USER");
         Map<String, Object> envelope = new LinkedHashMap<>();
         envelope.put("eventId", eventId);
         envelope.put("type", type);
@@ -57,8 +58,13 @@ class TransferEvents {
 
         if (transfer.getStatus() == Status.RELEASED && transfer.getRecipientId() != null) {
             notifications.publish(transfer.getRecipientId(), NotificationType.TRANSFER_RECEIVED);
+            if (transfer.getHoldReason() != null) {
+                notifications.publish(transfer.getUserId(), NotificationType.TRANSFER_RELEASED);
+            }
         } else if (transfer.getStatus() == Status.HELD && transfer.getUserId() != null) {
             notifications.publish(transfer.getUserId(), NotificationType.TRANSFER_HELD);
+        } else if (transfer.getStatus() == Status.CANCELLED && transfer.getUserId() != null) {
+            notifications.publish(transfer.getUserId(), NotificationType.TRANSFER_CANCELLED);
         }
     }
 }

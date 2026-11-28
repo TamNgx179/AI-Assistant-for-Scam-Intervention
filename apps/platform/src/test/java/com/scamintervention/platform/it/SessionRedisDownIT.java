@@ -77,6 +77,7 @@ class SessionRedisDownIT {
         HttpResponse<String> response = Http.send(Http.postJson(port, "/v1/auth/register", "{\"email\":\"" + AuthFlowIT.newEmail()
                 + "\",\"password\":\"matkhau2024\",\"username\":\"" + username + "\"}"));
         assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
+        TransferIT.setPin(port, JsonPath.read(response.body(), "$.accessToken"));
         return new TransferIT.User(JsonPath.read(response.body(), "$.user.id"), JsonPath.read(response.body(), "$.accessToken"),
                 JsonPath.read(response.body(), "$.user.accountNumber"), username);
     }

@@ -206,6 +206,16 @@ public class TransferEntity implements Persistable<UUID> {
         return createdAt;
     }
 
+    public Instant getDecidedAt() {
+        return decidedAt;
+    }
+
+    /** Finalizes a held transfer while preserving the original hold time and audit fields. */
+    public void finish(Status next, Instant now) {
+        this.status = next;
+        if (next == Status.RELEASED) this.releasedAt = now;
+    }
+
     public Instant getReleasedAt() {
         return releasedAt;
     }

@@ -1,5 +1,7 @@
 package com.scamintervention.platform.features.transfer.schema;
 
+import org.springframework.data.repository.query.Param;
+
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -9,6 +11,10 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 
 public interface TransferRepository extends JpaRepository<TransferEntity, UUID> {
+
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select t from TransferEntity t where t.id = :id")
+    Optional<TransferEntity> lockById(@Param("id") UUID id);
 
     Optional<TransferEntity> findByUserIdAndIdempotencyKey(UUID userId, UUID idempotencyKey);
 

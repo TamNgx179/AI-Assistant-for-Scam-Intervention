@@ -20,7 +20,8 @@ public record CreateTransferRequest(
         @NotNull Long amountMinor,
         @Size(max = 140, message = "NOTE_TOO_LONG") String note,
         @NotNull @Valid SignalsDto signals,
-        UUID sessionId) {
+        UUID sessionId,
+        @NotNull @jakarta.validation.constraints.Pattern(regexp = "[0-9]{6}") String pin) {
 
     @Override
     public String toString() {

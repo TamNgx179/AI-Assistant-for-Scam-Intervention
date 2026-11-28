@@ -9,6 +9,10 @@ import java.util.Optional;
  */
 public enum NotificationType {
 
+    SECURITY_PIN_CHANGED("Mã PIN đã được đổi", "Mã PIN chuyển tiền vừa được đổi. Mở app để kiểm tra bảo mật tài khoản."),
+    TRANSFER_RELEASED("Lệnh chuyển đã hoàn tất", "Lệnh chuyển được giữ trước đó đã hoàn tất. Mở app để xem chi tiết."),
+    TRANSFER_CANCELLED("Lệnh chuyển đã huỷ", "Lệnh chuyển đã được huỷ. Mở app để xem chi tiết."),
+
     SECURITY_PASSWORD_CHANGED("Mật khẩu đã được đổi",
             "Mật khẩu tài khoản của bạn vừa được đổi. Nếu không phải bạn, hãy đặt lại mật khẩu ngay."),
     SECURITY_GOOGLE_LINKED("Đã liên kết Google",

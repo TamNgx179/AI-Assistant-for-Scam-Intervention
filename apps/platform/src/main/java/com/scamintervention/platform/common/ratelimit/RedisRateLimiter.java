@@ -46,16 +46,22 @@ public class RedisRateLimiter {
      * @return how long to wait when the limit is exceeded, empty when the request may proceed
      */
     public Optional<Duration> hit(String bucket, String subject, int limit, Duration window) {
+        return check(bucket, subject, limit, window).retryAfter();
+    }
+
+    public record Result(boolean degraded, Optional<Duration> retryAfter) { }
+
+    public Result check(String bucket, String subject, int limit, Duration window) {
         String key = "rl:" + bucket + ":" + hash(subject);
         try {
             List<?> result = redis.execute(HIT, List.of(key), Long.toString(window.toMillis()));
             long count = ((Number) result.get(0)).longValue();
             long ttlMillis = ((Number) result.get(1)).longValue();
-            return count > limit ? Optional.of(Duration.ofMillis(ttlMillis > 0 ? ttlMillis : window.toMillis()))
-                    : Optional.empty();
+            return new Result(false, count > limit
+                    ? Optional.of(Duration.ofMillis(ttlMillis > 0 ? ttlMillis : window.toMillis())) : Optional.empty());
         } catch (DataAccessException e) {
             log.warn("redis_degraded feature=rate_limit bucket={} ({})", bucket, e.getClass().getSimpleName());
-            return Optional.empty();
+            return new Result(true, Optional.empty());
         }
     }
 

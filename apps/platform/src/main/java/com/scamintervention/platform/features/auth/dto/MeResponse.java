@@ -24,7 +24,8 @@ public record MeResponse(
         String qrPayload,
         long balanceMinor,
         boolean hasPassword,
-        boolean googleLinked) {
+        boolean googleLinked,
+        boolean pinSet) {
 
     /** Minimum time between two username changes. */
     public static final java.time.Duration USERNAME_CHANGE_COOLDOWN = java.time.Duration.ofDays(30);
@@ -39,7 +40,7 @@ public record MeResponse(
                 user.getUsername(), user.getUsername() == null, next,
                 AvatarUrls.of(user.getAccountNumber(), user.getAvatarUpdatedAt()), user.getAccountNumber(),
                 AccountNumbers.qrPayload(user.getAccountNumber()), user.getBalanceMinor(),
-                user.getPasswordHash() != null, user.getGoogleSub() != null);
+                user.getPasswordHash() != null, user.getGoogleSub() != null, user.isPinSet());
     }
 
     @Override

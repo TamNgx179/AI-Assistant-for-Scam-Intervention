@@ -23,7 +23,8 @@ public record TransferResponse(
         Instant createdAt,
         Instant releasedAt,
         long version,
-        Long balanceMinor) {
+        Long balanceMinor,
+        InterventionResponse intervention) {
 
     /** The other party; {@code username} / {@code avatarUrl} are null when unknown or the account was deleted. */
     public record Party(String accountNumber, String username, String avatarUrl) {
@@ -35,6 +36,6 @@ public record TransferResponse(
 
     public TransferResponse withBalance(long balance) {
         return new TransferResponse(id, direction, status, lane, amountMinor, note, counterparty, hold, createdAt,
-                releasedAt, version, balance);
+                releasedAt, version, balance, intervention);
     }
 }

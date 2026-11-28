@@ -1,5 +1,8 @@
 package com.scamintervention.platform.features.transfer;
 
+import com.scamintervention.platform.features.auth.TransferPins;
+import com.scamintervention.platform.features.transfer.schema.InterventionRepository;
+
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
@@ -98,11 +101,15 @@ class TransferService {
     private final AppProperties.Transfer config;
     private final MeterRegistry meters;
     private final Clock clock;
+    private final TransferPins pins;
+    private final InterventionRepository interventions;
 
     @Autowired
     TransferService(TransferRepository transfers, LedgerEntryRepository ledger, Wallets wallets, AccountDirectory accounts,
             AiRiskPort ai, TransferCaches caches, TransferEvents events, TransferViews views, RedisRateLimiter rateLimiter,
-            SessionScores sessionScores, TransactionTemplate transaction, JsonMapper json, AppProperties properties, MeterRegistry meters) {
+            SessionScores sessionScores, TransactionTemplate transaction, JsonMapper json, AppProperties properties, MeterRegistry meters,
+            TransferPins pins,
+            InterventionRepository interventions) {
         this.transfers = transfers;
         this.ledger = ledger;
         this.wallets = wallets;
@@ -118,9 +125,12 @@ class TransferService {
         this.config = properties.transfer();
         this.meters = meters;
         this.clock = Clock.systemUTC();
+        this.pins = pins;
+        this.interventions = interventions;
     }
 
     Created create(UUID userId, String rawKey, CreateTransferRequest request) {
+        pins.verify(userId, request.pin());
         UUID key = parseKey(rawKey);
         long amount = request.amountMinor();
         if (amount < config.minAmountMinor() || amount > config.maxAmountMinor()) {
@@ -289,6 +299,7 @@ class TransferService {
         transfer.decide(decision.status(), decision.riskLevel(), decision.reason(), decision.mode(), decision.question(),
                 expires, now);
         TransferEntity saved = transfers.saveAndFlush(transfer);
+        if (decision.status() == Status.HELD) interventions.open(saved);
         if (decision.status() == Status.RELEASED) {
             Wallets.Moved moved = wallets.move(saved.getUserId(), saved.getRecipientId(), saved.getAmountMinor())
                     .orElseThrow(InsufficientDuringRelease::new);

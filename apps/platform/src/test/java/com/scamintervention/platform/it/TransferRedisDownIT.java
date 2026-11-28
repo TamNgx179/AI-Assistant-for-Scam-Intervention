@@ -108,8 +108,42 @@ class TransferRedisDownIT {
         HttpResponse<String> response = Http.send(Http.postJson(port, "/v1/auth/register", "{\"email\":\"" + AuthFlowIT.newEmail()
                 + "\",\"password\":\"matkhau2024\",\"username\":\"" + username + "\"}"));
         assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
+        TransferIT.setPin(port, JsonPath.read(response.body(), "$.accessToken"));
         return new TransferIT.User(JsonPath.read(response.body(), "$.user.id"), JsonPath.read(response.body(), "$.accessToken"),
                 JsonPath.read(response.body(), "$.user.accountNumber"), username);
+    }
+
+    @Test
+    void pinLockDialogueReleaseAndCancellationStillWorkWithoutRedis() {
+        TransferIT.User sender = newUser();
+        TransferIT.User recipient = newUser();
+        var created = transfer(sender, UUID.randomUUID(), recipient.accountNumber());
+        String id = JsonPath.read(created.body(), "$.id");
+        long version = ((Number) JsonPath.read(created.body(), "$.version")).longValue();
+        int before = ScriptedAiConfig.SERVICE.converseCalls.get();
+        for (int seq = 1; seq <= 2; seq++) {
+            var answer = Http.send(Http.authedPostJson(port, sender.access(), "/v1/transfers/" + id + "/answers",
+                    "{\"turnSeq\":" + seq + ",\"answer\":\"verified independently\"}"));
+            assertThat(answer.statusCode()).as(answer.body()).isEqualTo(200);
+        }
+        assertThat(ScriptedAiConfig.SERVICE.converseCalls.get()).isEqualTo(before);
+        jdbc.update("update transfer set decided_at=now()-interval '61 seconds' where id=?::uuid", id);
+        var released = Http.send(Http.authedPostJson(port, sender.access(), "/v1/transfers/" + id + "/release",
+                "{\"expectedVersion\":" + version + ",\"pin\":\"739184\"}"));
+        assertThat(released.statusCode()).as(released.body()).isEqualTo(200);
+        // A fresh recipient prevents the now-familiar pair from taking the green lane.
+        var second = transfer(sender, UUID.randomUUID(), newUser().accountNumber());
+        String other = JsonPath.read(second.body(), "$.id");
+        long otherVersion = ((Number) JsonPath.read(second.body(), "$.version")).longValue();
+        for (int attempt = 0; attempt < 5; attempt++) {
+            AuthFlowIT.assertProblem(Http.send(Http.authedPostJson(port, sender.access(), "/v1/me/pin/change",
+                    "{\"currentPin\":\"835179\",\"newPin\":\"628491\"}")), 403, "PIN_INVALID");
+        }
+        AuthFlowIT.assertProblem(transfer(sender, UUID.randomUUID(), recipient.accountNumber()), 429, "PIN_LOCKED");
+        AuthFlowIT.assertProblem(Http.send(Http.authedPostJson(port, sender.access(), "/v1/transfers/" + other + "/release",
+                "{\"expectedVersion\":" + otherVersion + ",\"pin\":\"739184\"}")), 429, "PIN_LOCKED");
+        assertThat(Http.send(Http.authedPostJson(port, sender.access(), "/v1/transfers/" + other + "/cancel",
+                "{\"expectedVersion\":" + otherVersion + "}")).statusCode()).isEqualTo(200);
     }
 
     private HttpResponse<String> transfer(TransferIT.User sender, UUID key, String recipient) {

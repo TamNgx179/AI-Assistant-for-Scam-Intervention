@@ -29,6 +29,8 @@ import org.springframework.context.annotation.Primary;
 @TestConfiguration(proxyBeanMethods = false)
 public class ScriptedAiConfig {
 
+    public enum DialogueMode { AUTO, NEXT, RELEASE, CANCEL, UNSURE, ERROR, INVALID }
+
     /** How the scripted ai-service answers Assess. */
     public enum Mode {
         LOW,
@@ -105,6 +107,41 @@ public class ScriptedAiConfig {
     }
 
     public static final class ScriptedRiskService extends RiskServiceGrpc.RiskServiceImplBase {
+
+        public volatile DialogueMode dialogueMode = DialogueMode.AUTO;
+        public volatile long dialogueDelayMillis;
+        public final AtomicInteger converseCalls = new AtomicInteger();
+
+        @Override
+        public void converse(com.scamintervention.platform.features.ai.grpc.v1.ConverseRequest request,
+                StreamObserver<com.scamintervention.platform.features.ai.grpc.v1.ConverseResponse> observer) {
+            converseCalls.incrementAndGet();
+            DialogueMode selected = dialogueMode;
+            try { Thread.sleep(dialogueDelayMillis); }
+            catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+            if (selected == DialogueMode.ERROR) {
+                observer.onError(Status.UNAVAILABLE.asRuntimeException());
+                return;
+            }
+            var response = com.scamintervention.platform.features.ai.grpc.v1.ConverseResponse.newBuilder();
+            if (selected == DialogueMode.INVALID) {
+                observer.onNext(response.build());
+                observer.onCompleted();
+                return;
+            }
+            boolean next = selected == DialogueMode.NEXT || (selected == DialogueMode.AUTO && request.getTurnSeq() < 2);
+            if (next) response.setNextQuestion("Bạn đã tự xác minh người nhận chưa?");
+            else {
+                var recommendation = switch (selected) {
+                    case CANCEL -> com.scamintervention.platform.features.ai.grpc.v1.Recommendation.RECOMMENDATION_CANCEL_SUGGESTED;
+                    case UNSURE -> com.scamintervention.platform.features.ai.grpc.v1.Recommendation.RECOMMENDATION_UNSURE;
+                    default -> com.scamintervention.platform.features.ai.grpc.v1.Recommendation.RECOMMENDATION_RELEASE_OK;
+                };
+                response.setClose(com.scamintervention.platform.features.ai.grpc.v1.Close.newBuilder().setRecommendation(recommendation));
+            }
+            observer.onNext(response.build());
+            observer.onCompleted();
+        }
 
         public volatile Mode mode = Mode.LOW;
         public final AtomicInteger assessCalls = new AtomicInteger();
