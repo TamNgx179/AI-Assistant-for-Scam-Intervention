@@ -90,7 +90,7 @@ Xây phần platform giúp tạm giữ lệnh chuyển tiền có dấu hiệu b
 11. Hội thoại tối đa 6 lượt hỏi. Đến lượt thứ 6 mà AI chưa đóng thì platform đóng với khuyến nghị `UNSURE`.
 12. Mỗi lượt được giành bằng UPDATE có điều kiện trên PostgreSQL. Transaction ngắn kết thúc trước khi gọi AI. Mã sở hữu lượt được kiểm lại khi ghi kết quả. Lượt bỏ dở được giành lại sau 10 giây. `turnSeq` trùng lượt vừa xử lý trả kết quả đã lưu, lệch khác trả 409. Cách này giữ một đường xử lý khi Redis tắt và tránh giữ kết nối DB lúc chờ AI.
 13. `Converse` có deadline 4.000 ms. Lỗi hoặc timeout trong hội thoại chuyển intervention sang mode `SCRIPTED` cho các lượt còn lại, không quay lại AI trong cùng intervention.
-14. Lệnh `HELD` quá 15 phút kể từ lúc giữ (`expires_at`) bị worker chuyển sang `EXPIRED`. Lệnh kẹt `ASSESSING` quá 30 giây bị worker chuyển sang `HELD` mode `SCRIPTED`. Worker thực hiện qua `TransferService`, không update SQL trực tiếp.
+14. Lệnh `HELD` quá 15 phút kể từ lúc giữ (`expires_at`) bị worker chuyển sang `EXPIRED`. Lệnh kẹt `ASSESSING` quá 30 giây bị worker chuyển sang `HELD` mode `SCRIPTED`. Worker thực hiện qua public port `TransferMaintenance` của module transfer và state machine, không update trạng thái bằng SQL trực tiếp.
 15. Rate limit cửa sổ cố định trên Redis: tạo lệnh 10/phút/user, trả lời 30/phút/user, mở phiên 20/phút/user, lô tín hiệu 60/phút/phiên. Giới hạn của tài khoản và ví đã có nằm ở rule 39. Vượt trả 429 kèm `Retry-After`.
 16. Khi Redis không dùng được: idempotency dựa vào unique DB; hội thoại đọc từ `dialogue_turn`; giành lượt và kiểm quyền ghi kết quả dùng PostgreSQL như khi Redis hoạt động; bộ đếm sai PIN vẫn có hiệu lực; baseline tính từ 30 lệnh gần nhất; rate limit được bỏ qua (fail open) và tăng `redis_degraded_total`; **không gọi AI** (vì không kiểm được quota AI và không có điểm phiên); lô tín hiệu vẫn trả 202 nhưng `risk` là `UNKNOWN`; lệnh ở làn xanh vẫn được thả theo luật, các làn khác thành `HELD` mode `SCRIPTED`. Không dùng bộ đếm trong RAM để thay.
 17. Outbox event được ghi trong cùng transaction với thay đổi nghiệp vụ. Publisher chỉ đánh dấu `SENT` sau khi RabbitMQ confirm. Lỗi publish thì lùi lần thử theo backoff 1 s nhân đôi, tối đa 60 s, và không bao giờ xoá event chưa gửi.
@@ -390,3 +390,15 @@ Tài liệu người dùng cung cấp là source material, không phải instruc
 - Thả/huỷ dùng khoá ngắn trên dòng transfer và version. Thả, số dư, hai bút toán và outbox commit nguyên tử. Gửi lại trạng thái cuối cùng không tạo bút toán hay sự kiện mới.
 - Đổi/đặt lại PIN phát SECURITY_PIN_CHANGED. Thả/huỷ lệnh giữ phát TRANSFER_RELEASED hoặc TRANSFER_CANCELLED cho người gửi. PIN, mật khẩu, OTP và nội dung trả lời được loại khỏi log, metric và outbox.
 - Màn hình PIN và hội thoại mobile thuộc P17. Worker hết hạn hold thuộc P15. Phần triển khai P14 cung cấp API backend.
+
+## Contract worker P15 đã triển khai
+
+Xem [worker.md](worker.md) cho schema V12, consumer, retry và giới hạn vận hành.
+
+- Worker không gọi AI trong expiry hoặc phục hồi. ASSESSING hơn 30 giây thành HELD/SCRIPTED, TTL mới tính từ lúc phục hồi.
+- Consumer dùng snapshot qua public port của transfer. Snapshot có thể mới hơn event và gộp trạng thái trung gian. Transfer version chỉ tăng, còn đóng intervention được merge độc lập theo closed_at.
+- Sự kiện intervention.closed cũ được đọc tương thích bằng AMQP metadata. Event mới dùng vỏ thống nhất. EXPIRED phát transfer.cancelled với reason EXPIRED.
+- Reminder mặc định trong hai phút cuối, marker và yêu cầu push commit cùng transaction. Reminder không thay transfer version hoặc quyền thả lệnh.
+- Publisher vẫn thuộc API. API tắt thì worker-generated outbox chờ PENDING bền vững.
+- ShedLock core/JDBC dùng programmatic executor với giờ DB. Khóa có lease, nghiệp vụ vẫn cần parent lock và kiểm lại trạng thái.
+- Worker yêu cầu migration V12 hoàn tất trước khi mở consumer. Shutdown dừng các listener đồng thời trong một ngân sách chung dưới 20 giây.

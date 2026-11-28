@@ -1,11 +1,12 @@
 # Kiến trúc kỹ thuật — Secure Shark (AI Assistant for Scam Intervention)
 
-Cập nhật: **27/11/2026**, khớp code tới P12 trên nhánh `feat/foundation`. Yêu cầu nghiệm thu nằm trong [spec.md](spec.md).
+Cập nhật: **28/11/2026**, backend tới P15 trên nhánh `feat/foundation`. Yêu cầu nghiệm thu nằm trong [spec.md](spec.md). Contract vận hành worker được ghi trong [worker.md](worker.md).
 
 Tài liệu có hai loại nội dung, ghi rõ ở từng mục:
 
 - **Đã có code** (P1–P12): hạ tầng local, platform hai process, tài khoản và ví nội bộ, danh bạ, thông báo đẩy, web console, feature flag, contract AI và adapter, transactional outbox + publisher, tạo lệnh chuyển (phân làn, `Assess`, ghi sổ kép, idempotency) và xem lệnh.
-- **Thiết kế đích, chưa có code** (P13–P21): phiên theo dõi hành vi, hội thoại xác minh và thả / huỷ lệnh bị giữ, consumer read model, worker job, giám sát đầy đủ, deploy EC2.
+- **Backend P13–P15 đã có code:** phiên hành vi, hội thoại xác minh và PIN, thả / huỷ lệnh, consumer read model và worker job. AI runtime do hai thành viên AI phụ trách.
+- **Các part tiếp theo:** API và giao diện review P16, luồng chuyển tiền mobile P17, chat P18–P19, deploy P20, kiểm tải P21, giám sát đầy đủ P22.
 
 Tên hiển thị của sản phẩm là **Secure Shark**. Các định danh đã đăng ký giữ nguyên, vì đổi sẽ làm hỏng Firebase, Google Sign-In và mã QR đã phát:
 
@@ -484,11 +485,11 @@ sequenceDiagram
   - read model chỉ cập nhật khi `transferVersion` của event lớn hơn version đang lưu, nên xử lý lệch thứ tự vẫn ra kết quả đúng.
 - **DLQ** không tự tiêu thụ lại để tránh vòng lặp. Có alert khi DLQ khác 0; replay thủ công qua RabbitMQ management (chỉ truy cập qua SSH tunnel).
 
-## Luồng 4 — Job định kỳ của worker (thiết kế đích, P15)
+## Luồng 4 — Job định kỳ của worker (P15)
 
 | Job | Chu kỳ | Việc làm | Khoá |
 | --- | --- | --- | --- |
-| `HoldExpiryJob` | 30 s | `HELD` quá `expires_at` (mặc định 15 phút) → gọi `TransferService.expire()` → `EXPIRED`, ghi outbox. Push "sắp hết hạn" trước khi hết. Tối đa 100 dòng / lượt, một dòng lỗi version không chặn dòng khác | ShedLock `hold-expiry` |
+| `HoldExpiryJob` | 30 s | `HELD` quá `expires_at` (mặc định 15 phút) → gọi public port `TransferMaintenance.expire()` → `EXPIRED`, ghi outbox. Push "sắp hết hạn" trước khi hết. Tối đa 100 dòng / lượt, một dòng lỗi version không chặn dòng khác | ShedLock `hold-expiry` |
 | `StaleAssessmentJob` | 15 s | `ASSESSING` quá 30 s → `HELD` mode `SCRIPTED` | ShedLock `stale-assessment` |
 | `RetentionCleanupJob` | 1 giờ | Xoá outbox `SENT` và `processed_event` quá 7 ngày, theo lô 1.000 | ShedLock `retention-cleanup` |
 | `HoldGaugeJob` | 15 s | Cập nhật gauge số hold đang mở | Không cần khoá (chỉ đọc) |
@@ -675,3 +676,15 @@ InterventionRepository sở hữu bảng intervention và dialogue_turn, nằm t
 HeldTransferService giữ thứ tự khoá transfer rồi wallet. Cập nhật trạng thái qua TransferStateMachine, version được JPA tăng. Wallets.move, ledger và outbox nằm cùng transaction. Không đặt giữ chỗ tiền trong khi HELD. Thời điểm decided_at ban đầu được giữ cho điều kiện chờ 60 giây và kiểm toán.
 
 Các API mới gồm PUT /v1/me/pin, POST /v1/me/pin/change, /reset, /reset/otp, POST /v1/transfers/{id}/answers, /release và /cancel. Màn hình tương ứng được triển khai ở P17.
+
+## Contract worker P15 đã triển khai
+
+Xem [worker.md](worker.md) cho schema V12, consumer, retry và giới hạn vận hành.
+
+- Worker không gọi AI trong expiry hoặc phục hồi. ASSESSING hơn 30 giây thành HELD/SCRIPTED, TTL mới tính từ lúc phục hồi.
+- Consumer dùng snapshot qua public port của transfer. Snapshot có thể mới hơn event và gộp trạng thái trung gian. Transfer version chỉ tăng, còn đóng intervention được merge độc lập theo closed_at.
+- Sự kiện intervention.closed cũ được đọc tương thích bằng AMQP metadata. Event mới dùng vỏ thống nhất. EXPIRED phát transfer.cancelled với reason EXPIRED.
+- Reminder mặc định trong hai phút cuối, marker và yêu cầu push commit cùng transaction. Reminder không thay transfer version hoặc quyền thả lệnh.
+- Publisher vẫn thuộc API. API tắt thì worker-generated outbox chờ PENDING bền vững.
+- ShedLock core/JDBC dùng programmatic executor với giờ DB. Khóa có lease, nghiệp vụ vẫn cần parent lock và kiểm lại trạng thái.
+- Worker yêu cầu migration V12 hoàn tất trước khi mở consumer. Shutdown dừng các listener đồng thời trong một ngân sách chung dưới 20 giây.

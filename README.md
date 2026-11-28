@@ -213,7 +213,7 @@ npm test
 
 Platform (vai trò `api`) gọi tới `AI_SERVICE_TARGET`, mặc định `static://127.0.0.1:50051`. AI chậm, tắt hoặc trả lời hỏng không làm platform lỗi: kết quả chuyển thành fallback để nghiệp vụ giữ lệnh. Hợp đồng và phần đội AI tự quyết: [docs/ai-service-handoff.md](docs/ai-service-handoff.md).
 
-Trạng thái: có hạ tầng local, khung platform, contract AI + adapter + stub (chưa có endpoint nghiệp vụ).
+Trạng thái: backend đã có tài khoản, ví, chuyển tiền, phiên hành vi, hội thoại xác minh và worker P15. AI service thật do đội AI bàn giao riêng. Cách chạy và giới hạn worker nằm trong [docs/worker.md](docs/worker.md).
 
 ## PIN và giao dịch bị giữ
 
