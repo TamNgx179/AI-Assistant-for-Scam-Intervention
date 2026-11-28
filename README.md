@@ -184,6 +184,8 @@ Android build trên Windows / macOS / Linux; iOS build trên Mac (`npx expo run:
 ## Chạy web review
 
 Web console cho tài khoản REVIEWER và ADMIN ở `apps/review-web` (Vite + React + TypeScript):
+
+P16 bổ sung danh sách lệnh, chi tiết xác minh, thống kê và hộp yêu cầu xem xét. Admin xử lý yêu cầu với lịch sử rõ ràng; khách vẫn phải xác nhận PIN để chuyển tiền. Xem [hướng dẫn review console](docs/review-console.md) về bộ lọc, quyền truy cập và độ mới dữ liệu.
 - đăng nhập, khung trang;
 - trang "Lệnh chuyển" với bộ lọc (dữ liệu có khi phần chuyển tiền xong);
 - trang "Feature flags": ADMIN bật / tắt có xác nhận và lý do, REVIEWER xem chỉ đọc.

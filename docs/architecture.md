@@ -6,7 +6,8 @@ Tài liệu có hai loại nội dung, ghi rõ ở từng mục:
 
 - **Đã có code** (P1–P12): hạ tầng local, platform hai process, tài khoản và ví nội bộ, danh bạ, thông báo đẩy, web console, feature flag, contract AI và adapter, transactional outbox + publisher, tạo lệnh chuyển (phân làn, `Assess`, ghi sổ kép, idempotency) và xem lệnh.
 - **Backend P13–P15 đã có code:** phiên hành vi, hội thoại xác minh và PIN, thả / huỷ lệnh, consumer read model và worker job. AI runtime do hai thành viên AI phụ trách.
-- **Các part tiếp theo:** API và giao diện review P16, luồng chuyển tiền mobile P17, chat P18–P19, deploy P20, kiểm tải P21, giám sát đầy đủ P22.
+- **P16:** API review chỉ đọc, danh sách/chi tiết/thống kê và transcript an toàn. Xem [review console](review-console.md).
+- **Các part tiếp theo:** luồng chuyển tiền mobile P17, chat P18–P19, deploy P20, kiểm tải P21, giám sát đầy đủ P22.
 
 Tên hiển thị của sản phẩm là **Secure Shark**. Các định danh đã đăng ký giữ nguyên, vì đổi sẽ làm hỏng Firebase, Google Sign-In và mã QR đã phát:
 
@@ -688,3 +689,6 @@ Xem [worker.md](worker.md) cho schema V12, consumer, retry và giới hạn vậ
 - Publisher vẫn thuộc API. API tắt thì worker-generated outbox chờ PENDING bền vững.
 - ShedLock core/JDBC dùng programmatic executor với giờ DB. Khóa có lease, nghiệp vụ vẫn cần parent lock và kiểm lại trạng thái.
 - Worker yêu cầu migration V12 hoàn tất trước khi mở consumer. Shutdown dừng các listener đồng thời trong một ngân sách chung dưới 20 giây.
+
+### P16 appeal extension
+Source-owned customer appeal GET/POST and ADMIN-only decision API use V13 transfer_appeal/transfer_appeal_decision. Approval is bound to the held transfer version, at most five minutes and never beyond original expiry. Existing sender release requires PIN and sufficient balance; admin never releases funds. Original AI signals/recommendations stay unchanged. See [review console](review-console.md).
