@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 import * as Router from 'expo-router';
 
 import { useSession } from '@/session/store';
-import { fakeServer } from '@/test/fakeServer';
+import { fakeServer, me } from '@/test/fakeServer';
 import { renderScreen } from '@/test/render';
 
 import { FindRecipientScreen } from '../FindRecipientScreen';
@@ -44,7 +44,9 @@ describe('find recipient', () => {
     await renderScreen(<FindRecipientScreen />);
 
     await typeQuery('9');
-    expect(screen.getByText(/Gõ ít nhất 2 ký tự/)).toBeTruthy();
+    // One character searches nothing; the old "type at least 2" hint line was removed on request.
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(server.calls('GET', '/v1/accounts/search')).toHaveLength(0);
 
     await typeQuery('@98');
     expect(await screen.findByText('@lan.anh')).toBeTruthy();
@@ -72,7 +74,8 @@ describe('find recipient', () => {
     await fireEvent.press(await screen.findByRole('button', { name: '@lan.anh, số tài khoản 9876543210' }));
 
     expect(await screen.findByText('STK 9876 ••• 210')).toBeTruthy();
-    expect(screen.getByText(/chuyển tiền sẽ có ở bản cập nhật tới/)).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Chuyển tiền' }));
+    expect(Router.router.push).toHaveBeenCalledWith({ pathname: '/transfer/amount', params: { account: '9876543210' } });
     await fireEvent.press(screen.getByRole('button', { name: 'Lưu vào danh bạ' }));
 
     expect(await screen.findByRole('button', { name: 'Đã có trong danh bạ' })).toBeDisabled();
@@ -132,5 +135,37 @@ describe('find recipient', () => {
     await typeQuery('lan');
 
     await waitFor(() => expect(screen.getByText(/Bạn thao tác quá nhanh/)).toBeTruthy());
+  });
+});
+
+describe('recent recipients and payees', () => {
+  const sent = (id: string, who: { accountNumber: string; username: string; avatarUrl: string | null }, direction: 'IN' | 'OUT' = 'OUT') => ({
+    id, direction, status: 'RELEASED', amountMinor: 100_000, version: 1, createdAt: '2026-11-28T03:00:00Z', counterparty: who,
+  });
+
+  // AC-3 (MoMo-style shortcuts)
+  it('shows people recently paid and saved payees, and opens the amount screen on tap', async () => {
+    (Router.router.push as jest.Mock).mockClear();
+    useSession.setState({ status: 'signedIn', accessToken: 'access-1', me: me() as never, notice: null });
+    fakeServer()
+      .install()
+      .on('GET', '/v1/transfers', {
+        status: 200,
+        body: { items: [sent('t-1', lan), sent('t-2', nam, 'IN'), sent('t-3', lan)], nextCursor: null },
+      })
+      .on('GET', '/v1/payees', { status: 200, body: [{ id: 'p-1', ...nam, nickname: 'Anh Nam', createdAt: '2026-11-20T00:00:00Z' }] });
+    await renderScreen(<FindRecipientScreen />);
+
+    expect(await screen.findByRole('button', { name: 'Chuyển tiền cho @lan.anh, số tài khoản 9876543210' })).toBeTruthy();
+    expect(screen.getByText('Người nhận gần đây')).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: 'Chuyển tiền cho @lan.anh, số tài khoản 9876543210' })).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: 'Chuyển tiền cho @nam.tran, số tài khoản 9123456780' })).toBeNull();
+    expect(await screen.findByRole('button', { name: 'Chuyển tiền cho Anh Nam, số tài khoản 9123456780' })).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Chuyển tiền cho @lan.anh, số tài khoản 9876543210' }));
+    expect(Router.router.push).toHaveBeenCalledWith({ pathname: '/transfer/amount', params: { account: '9876543210' } });
+
+    await typeQuery('la');
+    await waitFor(() => expect(screen.queryByText('Người nhận gần đây')).toBeNull());
   });
 });

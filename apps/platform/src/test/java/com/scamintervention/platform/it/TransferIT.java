@@ -86,6 +86,9 @@ class TransferIT {
         assertThat(outboxTypes(id)).containsExactly("transfer.released");
         assertThat(jdbc.queryForObject("select count(*) from outbox_event where type = 'TRANSFER_RECEIVED' "
                 + "and payload->>'userId' = ?", Integer.class, recipient.id())).isEqualTo(1);
+        // P17 AC-10: the notice names the transfer, so a tap on the recipient's phone can open it.
+        assertThat(jdbc.queryForObject("select payload->'params'->>'transferId' from outbox_event "
+                + "where type = 'TRANSFER_RECEIVED' and payload->>'userId' = ?", String.class, recipient.id())).isEqualTo(id);
     }
 
     @Test

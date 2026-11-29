@@ -50,11 +50,18 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     'expo-font',
     'expo-secure-store',
     ['expo-splash-screen', { backgroundColor: '#1F5EFF', image: './assets/splash-icon.png', imageWidth: 160 }],
+    ['expo-media-library', {
+      photosPermission: 'Secure Shark cần quyền ảnh để lưu mã QR nhận tiền của bạn.',
+      savePhotosPermission: 'Secure Shark lưu mã QR nhận tiền vào thư viện ảnh.',
+      isAccessMediaLocationEnabled: false,
+      granularPermissions: ['photo'],
+    }],
     ['expo-camera', { cameraPermission: 'Secure Shark dùng camera để quét mã QR nhận tiền.', recordAudioAndroid: false }],
     ['expo-notifications', { color: '#1F5EFF' }],
     ['expo-image-picker', {
-      photosPermission: 'Secure Shark dùng thư viện ảnh để bạn chọn ảnh đại diện.',
-      cameraPermission: false,
+      photosPermission: 'Secure Shark dùng thư viện ảnh để chọn ảnh đại diện hoặc ảnh mã QR.',
+      // Not false: false makes the plugin strip android.permission.CAMERA, which the QR scanner (expo-camera) needs.
+      cameraPermission: 'Secure Shark dùng camera để quét mã QR nhận tiền.',
       microphonePermission: false,
     }],
     '@react-native-firebase/app',

@@ -228,3 +228,6 @@ Lệnh HELD trả intervention với câu hỏi đang mở. POST /v1/transfers/{
 Đổi PIN qua POST /v1/me/pin/change. Reset qua POST /v1/me/pin/reset với newPin và password cho tài khoản có mật khẩu. Tài khoản chỉ Google xin OTP qua POST /v1/me/pin/reset/otp rồi reset bằng newPin và otp. Màn hình mobile cho các API này thuộc P17.
 
 MAIL_PROVIDER=log là sink phát triển, chỉ ghi trạng thái và không ghi nội dung email hay OTP. Cấu hình MAIL_PROVIDER=brevo để gửi email khôi phục thật.
+
+## Part17 mobile transfer integration
+Luồng chuyển tiền trên app (PIN, xác minh lệnh HELD, lịch sử, push và tín hiệu hành vi) được mô tả tại [mobile-transfer](docs/mobile-transfer.md).

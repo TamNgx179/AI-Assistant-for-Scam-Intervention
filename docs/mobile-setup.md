@@ -88,7 +88,7 @@ Khai báo plugin `@react-native-firebase/app`, `@react-native-firebase/messaging
      importance: Notifications.AndroidImportance.HIGH,
    });
    ```
-3. Tin từ backend (P6) gửi kèm `android.notification.channel_id = "transfers"`.
+3. Với Android, backend gửi tin **chỉ có `data`** (ưu tiên HIGH), trong đó có `title`, `message`, `channelId = "transfers"`. App tự hiển thị tin này bằng thông báo cục bộ (`src/push/present.ts`), cả khi app đang mở (`onMessage`) lẫn khi đã đóng (`setBackgroundMessageHandler` trong `src/push/background.ts`). Nhờ vậy, bấm thông báo khi app đã tắt vẫn mang theo `transferId` để mở đúng giao dịch. Nếu để Android tự vẽ từ khối `notification` thì dữ liệu này bị mất khi bấm.
 
 ### 3.3 iOS (Quang làm)
 
@@ -128,7 +128,7 @@ Khai báo plugin `@react-native-firebase/app`, `@react-native-firebase/messaging
    | `POST /v1/devices/test` | — | 202, gửi thông báo `TEST` tới máy của chính mình; 3 lần / phút |
 
    Token sai dạng hoặc platform khác `ANDROID` / `IOS` → 400 `VALIDATION_FAILED`, `errors[].code` là `DEVICE_TOKEN_INVALID` / `PLATFORM_INVALID`.
-6. Tin gửi tới máy có `notification.title` / `body` tiếng Việt, Android `channel_id = "transfers"` priority HIGH, iOS `apns-priority: 10`, và `data = { type, eventId }`. Loại tin hiện có: `SECURITY_PASSWORD_CHANGED`, `SECURITY_GOOGLE_LINKED`, `TEST`; tin giao dịch thêm ở phần chuyển tiền. App dùng `data.type` để mở đúng màn hình.
+6. Tin gửi tới máy: Android chỉ có `data = { type, eventId, transferId?, title, message, channelId: "transfers" }` với priority HIGH; iOS hiện `aps.alert` (title / body tiếng Việt) với `apns-priority: 10` và cùng các khoá `data`. `transferId` chỉ có ở tin giao dịch. Loại tin hiện có: `SECURITY_PASSWORD_CHANGED`, `SECURITY_GOOGLE_LINKED`, `TEST`; tin giao dịch thêm ở phần chuyển tiền. App dùng `data.type` để mở đúng màn hình.
 7. Token FCM báo đã chết (`UNREGISTERED`, hoặc `INVALID_ARGUMENT` do token) thì worker tự xoá. Lỗi tạm (429 / 5xx / timeout) thử lại 3 lần (1 s, 2 s, 4 s); vẫn lỗi thì tin vào hàng `worker.notifications.dlq` để xem lại.
 
 ## 4. Kiểm tra nhanh
@@ -195,3 +195,6 @@ npx expo run:ios --device                 # push chỉ chạy trên máy thật
 npm run typecheck
 npm test                                  # Jest + React Native Testing Library
 ```
+
+## Part17 local native module
+apps/mobile/modules/call-observer dùng Expo Modules API,Kotlin/Swift,được autolink từ thư mụcmodules. Cần rebuild development client sau khi thêm module hoặc Expo Crypto;Metro reload không thêm native code. Không cần micro,calllog hayREAD_PHONE_NUMBERS. AndroidREAD_PHONE_STATE xin lúc người dùng chọn bật;không đồng ý vẫn dùng ví được. iOS cần kiểm trên môi trườngXcode/device riêng. Xem mobile-transfer.md.

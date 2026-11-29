@@ -1,3 +1,4 @@
+import { TransferNotifications } from '@/push/TransferNotifications';
 import {
   BeVietnamPro_400Regular,
   BeVietnamPro_500Medium,
@@ -56,11 +57,15 @@ export default function RootLayout() {
               <Stack.Protected guard={status === 'needsUsername'}>
                 <Stack.Screen name="username" />
               </Stack.Protected>
+              <Stack.Protected guard={status === 'needsPin'}>
+                <Stack.Screen name="create-pin" />
+              </Stack.Protected>
               <Stack.Protected guard={status === 'signedIn'}>
                 <Stack.Screen name="(app)" />
               </Stack.Protected>
             </Stack>
           )}
+          <TransferNotifications />
           <ToastHost />
         </QueryClientProvider>
       </SafeAreaProvider>

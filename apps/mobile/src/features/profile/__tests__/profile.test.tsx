@@ -59,6 +59,10 @@ describe('profile', () => {
     fakeServer().install().on('GET', '/v1/me', { status: 200, body: profile });
     await renderScreen(<ProfileScreen />);
 
+    // The sign-in method row was removed from the account info card.
+    expect(screen.queryByText('Đăng nhập')).toBeNull();
+    // Only real notifications now: no test-push row.
+    expect(screen.queryByText('Gửi thông báo thử')).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: 'Chỉnh sửa thông tin' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Đổi mật khẩu' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Chính sách & điều khoản' }));
@@ -94,7 +98,7 @@ describe('edit profile', () => {
     confirmAlerts();
     await renderScreen(<EditProfileScreen />);
 
-    expect(screen.getByText('Đây là username hiện tại của bạn')).toBeTruthy();
+    expect(screen.queryByText('Đây là username hiện tại của bạn')).toBeNull();
     await type('Username', 'Minh.Moi');
     expect(await screen.findByText('Có thể dùng username này', {}, { timeout: 3000 })).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Lưu username' }));

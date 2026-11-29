@@ -402,3 +402,6 @@ Xem [worker.md](worker.md) cho schema V12, consumer, retry và giới hạn vậ
 - Publisher vẫn thuộc API. API tắt thì worker-generated outbox chờ PENDING bền vững.
 - ShedLock core/JDBC dùng programmatic executor với giờ DB. Khóa có lease, nghiệp vụ vẫn cần parent lock và kiểm lại trạng thái.
 - Worker yêu cầu migration V12 hoàn tất trước khi mở consumer. Shutdown dừng các listener đồng thời trong một ngân sách chung dưới 20 giây.
+
+## Part17 mobile transfer integration
+Xem [mobile-transfer](mobile-transfer.md) cho luồng app, PIN, khôi phục cùng Idempotency-Key, lệnh HELD và giới hạn tín hiệu cuộc gọi. Backend giữ nguyên nghiệp vụ tiền, PIN và AI; P17 chỉ thêm `transferId` vào push giao dịch và gửi push Android dạng chỉ có `data`.

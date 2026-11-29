@@ -1,3 +1,4 @@
+import type { Transfer, TransferIntent, SessionBatch, BehaviourEvent } from './transferTypes';
 import type { ApiClient } from './client';
 import type { DevicePlatform, Features, GoogleChallenge, Me, Payee, Recipient, SearchResult, TokenResponse, UsernameAvailability } from './types';
 
@@ -38,6 +39,21 @@ export function endpoints(api: ApiClient) {
     addPayee: (recipient: string, nickname?: string) =>
       api.post<Payee>('/v1/payees', { recipient, ...(nickname ? { nickname } : {}) }),
     removePayee: (id: string) => api.delete<void>(`/v1/payees/${encodeURIComponent(id)}`),
+
+    createPin: (pin: string) => api.put<void>('/v1/me/pin',{pin}),
+    changePin: (body: {currentPin:string;newPin:string}) => api.post<void>('/v1/me/pin/change',body),
+    resetPin: (body: {newPin:string;password?:string;otp?:string}) => api.post<void>('/v1/me/pin/reset',body),
+    pinResetOtp: () => api.post<void>('/v1/me/pin/reset/otp',{}),
+    openBehaviour: () => api.post<{sessionId:string;expiresAt:string}>('/v1/sessions',{}),
+    signals: (id:string,seq:number,events:BehaviourEvent[]) => api.post<SessionBatch>('/v1/sessions/'+encodeURIComponent(id)+'/signals',{seq,events}),
+    createTransfer: (intent:TransferIntent,pin:string) => api.post<Transfer>('/v1/transfers',{
+      recipient:intent.recipient,amountMinor:intent.amountMinor,note:intent.note,signals:intent.signals,sessionId:intent.sessionId,pin
+    },{idempotencyKey:intent.key}),
+    transfer: (id:string,signal?:AbortSignal) => api.get<Transfer>('/v1/transfers/'+encodeURIComponent(id),{signal}),
+    history: (cursor?:string,signal?:AbortSignal) => api.get<{items:Transfer[];nextCursor:string|null}>('/v1/transfers?limit=25'+(cursor?'&cursor='+encodeURIComponent(cursor):''),{signal}),
+    answer: (id:string,turnSeq:number,answer:string) => api.post<Transfer>('/v1/transfers/'+encodeURIComponent(id)+'/answers',{turnSeq,answer}),
+    release: (id:string,expectedVersion:number,pin:string) => api.post<Transfer>('/v1/transfers/'+encodeURIComponent(id)+'/release',{expectedVersion,pin}),
+    cancel: (id:string,expectedVersion:number) => api.post<Transfer>('/v1/transfers/'+encodeURIComponent(id)+'/cancel',{expectedVersion}),
 
     registerDevice: (token: string, platform: DevicePlatform) => api.post<void>('/v1/devices', { token, platform }),
     unregisterDevice: (token: string) => api.delete<void>('/v1/devices', { token }),

@@ -88,7 +88,8 @@ public class TransferMaintenance {
                     where transfer_id=? and expiry_warning_queued_at is null
                     """, Timestamp.from(now), id);
             if (changed == 0) return false;
-            notifications.publish(row.getUserId(), NotificationType.TRANSFER_EXPIRING);
+            notifications.publish(row.getUserId(), NotificationType.TRANSFER_EXPIRING,
+                    java.util.Map.of("transferId", row.getId().toString()));
             return true;
         }));
     }

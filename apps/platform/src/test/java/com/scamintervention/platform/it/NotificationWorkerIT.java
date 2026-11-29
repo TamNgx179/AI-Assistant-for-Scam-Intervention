@@ -224,6 +224,22 @@ class NotificationWorkerIT {
         assertThat(tokens(user)).containsExactly(token);
     }
 
+    // ---- P17 AC-10: the transfer id reaches the device payload ----
+
+    @Test
+    void aTransferNoticeKeepsItsTransferIdForTheTap() {
+        UUID user = newUser();
+        device(user);
+        UUID transfer = UUID.randomUUID();
+        UUID event = UUID.randomUUID();
+        String json = "{\"eventId\":\"" + event + "\",\"userId\":\"" + user + "\",\"type\":\"TRANSFER_HELD\""
+                + ",\"params\":{\"transferId\":\"" + transfer + "\"},\"createdAt\":\"" + Instant.now() + "\"}";
+        rabbit.send(EXCHANGE, "notification.transfer_held",
+                MessageBuilder.withBody(json.getBytes(StandardCharsets.UTF_8)).setContentType("application/json").build());
+
+        assertThat(push.awaitSends(event, 1).get(0).push().transferId()).isEqualTo(transfer);
+    }
+
     // ---- helpers ----
 
     private static PushSender.PushResult retryable() {

@@ -60,17 +60,19 @@ class TransferEvents {
         envelope.put("payload", payload);
         outbox.append(eventId, type, type, envelope, SCHEMA_VERSION);
 
+        // The transfer id lets a tap open the transfer; the app re-reads it with the user's own token.
+        Map<String, String> link = Map.of("transferId", transfer.getId().toString());
         if (transfer.getStatus() == Status.RELEASED && transfer.getRecipientId() != null) {
-            notifications.publish(transfer.getRecipientId(), NotificationType.TRANSFER_RECEIVED);
-            if (transfer.getHoldReason() != null) {
-                notifications.publish(transfer.getUserId(), NotificationType.TRANSFER_RELEASED);
+            notifications.publish(transfer.getRecipientId(), NotificationType.TRANSFER_RECEIVED, link);
+            if (transfer.getHoldReason() != null && transfer.getUserId() != null) {
+                notifications.publish(transfer.getUserId(), NotificationType.TRANSFER_RELEASED, link);
             }
         } else if (transfer.getStatus() == Status.HELD && transfer.getUserId() != null) {
-            notifications.publish(transfer.getUserId(), NotificationType.TRANSFER_HELD);
+            notifications.publish(transfer.getUserId(), NotificationType.TRANSFER_HELD, link);
         } else if (transfer.getStatus() == Status.CANCELLED && transfer.getUserId() != null) {
-            notifications.publish(transfer.getUserId(), NotificationType.TRANSFER_CANCELLED);
+            notifications.publish(transfer.getUserId(), NotificationType.TRANSFER_CANCELLED, link);
         } else if (transfer.getStatus() == Status.EXPIRED && transfer.getUserId() != null) {
-            notifications.publish(transfer.getUserId(), NotificationType.TRANSFER_EXPIRED);
+            notifications.publish(transfer.getUserId(), NotificationType.TRANSFER_EXPIRED, link);
         }
     }
 

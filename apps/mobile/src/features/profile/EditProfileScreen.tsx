@@ -153,17 +153,13 @@ export function EditProfileScreen() {
         </Text>
       </Card>
 
-      <Text variant="label" color={colors.muted} style={styles.section} accessibilityRole="header">
-        USERNAME
-      </Text>
+      <View style={styles.section} />
       {lockedUntil ? (
         <Notice tone="info" message={`Bạn vừa đổi username. Có thể đổi lại từ ngày ${formatDate(lockedUntil)}.`} />
       ) : changeOff ? (
         <Notice tone="info" message="Đổi username đang tạm tắt. Bạn thử lại sau nhé." />
       ) : (
-        <Text variant="label" color={colors.muted} style={{ marginBottom: 12 }}>
-          Username đổi được 1 lần mỗi 30 ngày. Username cũ được giữ 30 ngày để không ai mạo danh bạn.
-        </Text>
+        null
       )}
       <UsernameField
         check={locked ? 'current' : check}
@@ -177,6 +173,12 @@ export function EditProfileScreen() {
         }}
         error={nameError}
       />
+      {/* Short on purpose: the confirm dialog explains the 30-day rule in full. */}
+      {!lockedUntil && !changeOff && (
+        <Text variant="caption" color={colors.muted} style={{ marginTop: -6, marginBottom: 14, marginLeft: 4 }}>
+          Đổi được 1 lần mỗi 30 ngày.
+        </Text>
+      )}
       <Button title="Lưu username" onPress={save} loading={setUsername.isPending} disabled={locked || unchanged} />
     </Screen>
   );
@@ -185,5 +187,5 @@ export function EditProfileScreen() {
 const styles = StyleSheet.create({
   photoCard: { alignItems: 'center', gap: 14, marginTop: 4 },
   photoButtons: { flexDirection: 'row', gap: 12, alignSelf: 'stretch' },
-  section: { marginTop: 22, marginBottom: 8, marginLeft: 4, letterSpacing: 0.6 },
+  section: { height: 22 },
 });

@@ -5,6 +5,8 @@ import { me, fakeServer, tokens } from '@/test/fakeServer';
 import { bootstrap, signOut, startSession } from '../session';
 import { useSession } from '../store';
 import { registerPush } from '../../push/push';
+import { useTransferDraft } from '../../features/transfer/draft';
+import { sessionEpoch } from '../epoch';
 
 const secure = (SecureStore as unknown as { __store: Map<string, string> }).__store;
 
@@ -125,5 +127,41 @@ describe('sign-in and sign-out', () => {
 
     expect(useSession.getState().status).toBe('signedOut');
     expect(secure.has('fd.refreshToken')).toBe(false);
+  });
+});
+
+describe('P17 session gates', () => {
+  // AC-1
+  it('sends an account without a PIN to the PIN screen, after the username gate', async () => {
+    const server = fakeServer().install();
+    server.on('GET', '/v1/me', { status: 200, body: me({ pinSet: false }) });
+    await startSession(tokens(1) as never);
+    expect(useSession.getState().status).toBe('needsPin');
+
+    server.on('GET', '/v1/me', { status: 200, body: me({ pinSet: false, username: null, usernameRequired: true }) });
+    await startSession(tokens(2) as never);
+    expect(useSession.getState().status).toBe('needsUsername');
+  });
+
+  // AC-11
+  it('never leaves the app on the splash when the profile cannot load', async () => {
+    fakeServer().install().on('GET', '/v1/me', 'network-error');
+    await expect(startSession(tokens(1) as never)).rejects.toMatchObject({ code: 'NETWORK' });
+    expect(useSession.getState()).toMatchObject({ status: 'signedOut', accessToken: null, me: null });
+    expect(secure.has('fd.refreshToken')).toBe(false);
+  });
+
+  // AC-11
+  it('clears the transfer draft and moves to a new epoch on sign-out', async () => {
+    const server = fakeServer().install();
+    server.on('GET', '/v1/me', { status: 200, body: me() }).on('POST', '/v1/auth/logout', { status: 204 }).on('DELETE', '/v1/devices', { status: 204 });
+    await startSession(tokens(1) as never);
+    useTransferDraft.getState().set({ owner: 'u-1', amount: '200000', note: 'tiền nhà' });
+    const epoch = sessionEpoch();
+
+    await signOut();
+
+    expect(sessionEpoch()).toBeGreaterThan(epoch);
+    expect(useTransferDraft.getState()).toMatchObject({ owner: null, amount: '', intent: null });
   });
 });

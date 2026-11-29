@@ -17,7 +17,25 @@ jest.mock('@react-native-firebase/messaging', () => ({
   onTokenRefresh: jest.fn(() => jest.fn()),
   onMessage: jest.fn(() => jest.fn()),
   setBackgroundMessageHandler: jest.fn(),
+  getInitialNotification: jest.fn(async () => null),
+  onNotificationOpenedApp: jest.fn(() => jest.fn()),
 }));
+
+jest.mock('expo-media-library', () => ({
+  requestPermissionsAsync: jest.fn(async () => ({ granted: true })),
+  Asset: { create: jest.fn(async (uri: string) => ({ id: 'asset-1', uri })) },
+}));
+
+jest.mock('expo-file-system', () => ({
+  Paths: { cache: 'file:///cache' },
+  File: jest.fn().mockImplementation((dir: string, name: string) => ({
+    uri: `${dir}/${name}`,
+    create: jest.fn(),
+    write: jest.fn(),
+  })),
+}));
+
+jest.mock('expo-crypto', () => ({ randomUUID: () => require('crypto').randomUUID() }));
 
 jest.mock('expo-notifications', () => ({
   AndroidImportance: { HIGH: 4 },
@@ -26,6 +44,8 @@ jest.mock('expo-notifications', () => ({
   getPermissionsAsync: jest.fn(async () => ({ granted: true, canAskAgain: true })),
   requestPermissionsAsync: jest.fn(async () => ({ granted: true, canAskAgain: true })),
   scheduleNotificationAsync: jest.fn(async () => 'id'),
+  addNotificationResponseReceivedListener: jest.fn(() => ({ remove: jest.fn() })),
+  getLastNotificationResponseAsync: jest.fn(async () => null),
 }));
 
 jest.mock('react-native-nitro-google-signin', () => ({

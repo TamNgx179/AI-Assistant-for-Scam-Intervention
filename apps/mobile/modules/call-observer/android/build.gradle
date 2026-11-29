@@ -1,0 +1,8 @@
+apply plugin: 'com.android.library'
+apply plugin: 'expo-module-gradle-plugin'
+group = 'com.secureshark.callobserver'
+version = '1.0.0'
+android {
+  namespace "com.secureshark.callobserver"
+  defaultConfig { versionCode 1; versionName "1.0.0" }
+}

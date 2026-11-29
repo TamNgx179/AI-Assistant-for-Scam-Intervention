@@ -692,3 +692,6 @@ Xem [worker.md](worker.md) cho schema V12, consumer, retry và giới hạn vậ
 
 ### P16 proactive held review
 ADMIN reviews HELD transfers directly without a customer request. V14 appends manual decisions with command UUID idempotency and expected-latest-decision concurrency checks under the parent transfer lock. Approval grants at most five minutes, bounded by original hold expiry and version; sender PIN release remains mandatory. Cancellation closes the held transfer without debit/refund and emits ADMIN_REVIEW provenance. Existing V13 audit is preserved and imported with original deadlines. See [review console](review-console.md).
+
+## Part17 mobile transfer integration
+Xem [mobile-transfer](mobile-transfer.md) cho luồng app, PIN, khôi phục cùng Idempotency-Key, lệnh HELD và giới hạn tín hiệu cuộc gọi. Backend giữ nguyên nghiệp vụ tiền, PIN và AI; P17 chỉ thêm `transferId` vào push giao dịch và gửi push Android dạng chỉ có `data`.

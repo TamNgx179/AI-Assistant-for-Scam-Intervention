@@ -10,7 +10,7 @@ interface Section {
   points: string[];
 }
 
-const UPDATED = '26/11/2026';
+const UPDATED = '28/11/2026';
 
 /** Privacy policy and terms, in plain Vietnamese. Kept in the app so it can be read offline and before sign-up. */
 const SECTIONS: Section[] = [
@@ -27,6 +27,8 @@ const SECTIONS: Section[] = [
       'Thông tin tài khoản: email, username, mật khẩu (chỉ lưu dạng mã hoá một chiều, không ai đọc được), số tài khoản do hệ thống cấp.',
       'Ảnh đại diện nếu bạn tự chọn. Ảnh được cắt, thu nhỏ và xoá thông tin vị trí (EXIF/GPS) trước khi lưu.',
       'Khi đăng nhập bằng Google: email và mã định danh tài khoản Google. Chúng tôi không lấy tên, ảnh hay danh bạ Google của bạn.',
+      'Hành vi khi chuyển tiền: thời gian thao tác, số lần sửa, dán bằng nút của ứng dụng và chuyển ứng dụng. Tín hiệu chỉ gồm loại sự kiện và số đếm, không chứa nội dung bạn gõ hay mã PIN.',
+      'Nếu thiết bị hỗ trợ và bạn cho phép, ứng dụng nhận biết trạng thái đang gọi điện để hỗ trợ cảnh báo. Không thu âm, không đọc số người gọi, danh bạ hay nội dung cuộc gọi. Không nhận biết được cuộc gọi không có nghĩa giao dịch an toàn.',
       'Thiết bị: mã nhận thông báo đẩy (FCM) để gửi cảnh báo bảo mật và thông báo giao dịch.',
       'Giao dịch và hội thoại kiểm tra: khi một lệnh chuyển bị giữ lại, nội dung trả lời của bạn với trợ lý AI được lưu để xem xét.',
       'Nhật ký kỹ thuật (thời gian, địa chỉ IP, lỗi) để chống lạm dụng và sửa lỗi. Nhật ký không chứa mật khẩu hay mã OTP.',

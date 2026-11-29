@@ -33,6 +33,7 @@ export interface Me {
   accountNumber: string;
   qrPayload: string;
   balanceMinor: number;
+  pinSet: boolean;
   hasPassword: boolean;
   googleLinked: boolean;
 }

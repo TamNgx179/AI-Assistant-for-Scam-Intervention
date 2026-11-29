@@ -147,3 +147,6 @@ Platform gọi với deadline 300 ms / 800 ms / 4 s (cấu hình `app.ai.deadlin
 Platform lưu lịch sử trong PostgreSQL và gửi history của các lượt trước, turnSeq và answer đã lưu tới Converse. Deadline giữ ở 4 giây. Retry cùng lượt dùng kết quả đã lưu, không gọi lại AI nếu lượt đã xong. Process chết có thể khiến cùng lượt được gọi lại sau 10 giây, nên AI service cần xử lý an toàn cặp transferId/turnSeq. Platform kiểm mã sở hữu khi lưu kết quả để loại kết quả từ process cũ.
 
 Converse lỗi, trả kết quả không hợp lệ hoặc Redis tắt khiến intervention chuyển SCRIPTED vĩnh viễn. Hết 6 lượt mà chưa có quyết định phù hợp sẽ đóng UNSURE. AI chỉ trả khuyến nghị, luật thả và PIN do platform kiểm. Payload outbox không chứa câu hỏi, câu trả lời hoặc PIN.
+
+## Part17 mobile boundary
+App gửi các sự kiện hành vi dạng số qua session API và hiển thị câu hỏi / recommendation qua transfer API hiện có, không gọi OpenAI trực tiếp. Nhóm AI tiếp tục sở hữu model, prompt và chất lượng tiếng Việt. `call_active` chỉ là trạng thái quan sát được, không phải nội dung cuộc gọi hay bằng chứng gian lận; thiếu tín hiệu không có nghĩa là không có cuộc gọi. Rủi ro trước khi tạo lệnh chỉ là xem trước; hỏi đáp chỉ được lưu từ lượt hiện tại của lệnh HELD. Không có luồng khiếu nại của khách hàng.

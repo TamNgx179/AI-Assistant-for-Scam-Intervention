@@ -1,25 +1,26 @@
-import { useMutation } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import {
   AtSign,
-  BellRing,
+  PhoneCall,
   ChevronRight,
   CreditCard,
   FileText,
-  KeyRound,
+  LockKeyhole,
+  RectangleEllipsis,
+  ShieldQuestionMark,
   LogOut,
   Mail,
   Pencil,
   QrCode,
-  ShieldCheck,
   Trash2,
   type LucideIcon,
 } from 'lucide-react-native';
 import { useState, type ReactNode } from 'react';
+
+import { callObservationAvailable, requestCallPermission } from '@/features/behaviour/useCallObservation';
 import { Alert, Pressable, StyleSheet, View } from 'react-native';
 
-import { messageFor } from '@/api/messages';
-import { fd, signOut } from '@/session/session';
+import { signOut } from '@/session/session';
 import { Avatar } from '@/ui/Avatar';
 import { Button } from '@/ui/Button';
 import { Card } from '@/ui/Card';
@@ -73,11 +74,11 @@ function Section({ title }: { title: string }) {
 export function ProfileScreen() {
   const { data: me, refetch, isRefetching } = useMe();
   const [signingOut, setSigningOut] = useState(false);
-  const testPush = useMutation({
-    mutationFn: fd.sendTestPush,
-    onSuccess: () => toast('Đã gửi. Thông báo sẽ hiện trong vài giây.'),
-    onError: (cause) => toast(messageFor(cause), 'danger'),
-  });
+  const callSetup = async () => {
+    const result = await requestCallPermission();
+    if (result === 'granted') toast('Đã bật nhận biết cuộc gọi khi chuyển tiền');
+    else if (result === 'denied') toast('Chưa có quyền. Bạn có thể bật lại trong Cài đặt của máy.', 'danger');
+  };
 
   if (!me) return null;
   const handle = me.username ? `@${me.username}` : me.email;
@@ -136,33 +137,34 @@ export function ProfileScreen() {
             ) : undefined
           }
         />
-        <InfoRow Icon={ShieldCheck} label="Đăng nhập" value={[me.hasPassword ? 'Mật khẩu' : null, me.googleLinked ? 'Google' : null].filter(Boolean).join(' · ')} />
       </Card>
 
       <Section title="TIỆN ÍCH" />
       <Card raised={1} style={{ paddingVertical: 4 }}>
         <ActionRow Icon={QrCode} label="Mã QR của tôi" onPress={() => router.push('/my-qr')} />
-        <ActionRow Icon={BellRing} label="Gửi thông báo thử" busy={testPush.isPending} onPress={() => testPush.mutate()} />
+        {callObservationAvailable() && <ActionRow Icon={PhoneCall} label="Nhận biết cuộc gọi" onPress={() => void callSetup()} />}
       </Card>
 
       <Section title="BẢO MẬT & CHÍNH SÁCH" />
       <Card raised={1} style={{ paddingVertical: 4 }}>
+        <ActionRow Icon={RectangleEllipsis} label="Đổi mã PIN" onPress={() => router.push('/pin-security')} />
+        <ActionRow Icon={ShieldQuestionMark} label="Quên mã PIN" onPress={() => router.push({pathname:'/pin-security',params:{mode:'reset'}})} />
         {/* Google-only accounts have no password to change (rule 7). */}
-        {me.hasPassword && <ActionRow Icon={KeyRound} label="Đổi mật khẩu" onPress={() => router.push('/change-password')} />}
+        {me.hasPassword && <ActionRow Icon={LockKeyhole} label="Đổi mật khẩu" onPress={() => router.push('/change-password')} />}
         <ActionRow Icon={FileText} label="Chính sách & điều khoản" onPress={() => router.push('/policy')} />
       </Card>
 
+      <Card raised={1} style={{ paddingVertical: 4, marginTop: 24 }}>
+        <ActionRow Icon={Trash2} label="Xoá tài khoản" tone={colors.danger} onPress={() => router.push('/delete-account')} />
+      </Card>
       <Button
         title="Đăng xuất"
         kind="danger"
         icon={<LogOut size={18} color={colors.danger} />}
         loading={signingOut}
         onPress={confirmSignOut}
-        style={{ marginTop: 24 }}
+        style={{ marginTop: 12 }}
       />
-      <Card raised={1} style={{ paddingVertical: 4, marginTop: 12 }}>
-        <ActionRow Icon={Trash2} label="Xoá tài khoản" tone={colors.danger} onPress={() => router.push('/delete-account')} />
-      </Card>
       <Text variant="caption" color={colors.subtle} center style={{ marginTop: 12 }}>
         Secure Shark 0.1.0
       </Text>

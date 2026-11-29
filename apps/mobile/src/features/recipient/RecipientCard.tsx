@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { BadgeCheck, Info, UserPlus } from 'lucide-react-native';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -64,20 +65,19 @@ export function RecipientCard({ recipient }: { recipient: Recipient }) {
           <>
             {error && <Notice tone={saved ? 'info' : 'danger'} message={error} style={{ marginTop: 16, marginBottom: 0 }} />}
             <Button
+              title="Chuyển tiền"
+              onPress={() => router.push({ pathname: '/transfer/amount', params: { account: recipient.accountNumber } })}
+              style={{ marginTop: 16 }}
+            />
+            <Button
               title={saved ? 'Đã có trong danh bạ' : 'Lưu vào danh bạ'}
               kind="secondary"
               icon={<UserPlus size={18} color={colors.ink} />}
               onPress={save}
               loading={add.isPending}
               disabled={saved}
-              style={{ marginTop: 16 }}
+              style={{ marginTop: 12 }}
             />
-            <View style={styles.soon}>
-              <Info size={16} color={colors.accentInk} />
-              <Text variant="caption" color={colors.accentInk} style={{ flex: 1 }}>
-                Chức năng chuyển tiền sẽ có ở bản cập nhật tới.
-              </Text>
-            </View>
           </>
         )}
       </Card>

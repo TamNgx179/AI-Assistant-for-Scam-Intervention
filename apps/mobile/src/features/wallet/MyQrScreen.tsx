@@ -1,8 +1,11 @@
 import * as Clipboard from 'expo-clipboard';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import { Copy, Share2, X } from 'lucide-react-native';
-import { Pressable, ScrollView, Share, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { File, Paths } from 'expo-file-system';
+import * as MediaLibrary from 'expo-media-library';
+import { Copy, Download, X } from 'lucide-react-native';
+import { useRef, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
 import Animated, { ZoomIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -16,16 +19,45 @@ import { colors, elevation, heroGradient, minTouch, radius } from '@/ui/theme';
 
 import { useMe } from './queries';
 
+/** The react-native-svg element behind the QR: renders itself to a base64 PNG. */
+interface QrRef {
+  toDataURL(callback: (base64: string) => void): void;
+}
+
 /** "My QR": the payload carries only this user's account number, so a scan resolves to exactly them. */
 export function MyQrScreen() {
   const insets = useSafeAreaInsets();
   const { data: me } = useMe();
   const { width, height } = useWindowDimensions();
   // Fits a 360×640 dp phone with the share button on screen.
-  const qrSize = Math.round(Math.min(220, width - 140, height * 0.28));
+  const qrSize = Math.round(Math.min(210, width - 150, height * 0.25));
+  const qr = useRef<QrRef | null>(null);
+  const [saving, setSaving] = useState(false);
   if (!me) return null;
-  const share = () =>
-    void Share.share({ message: `Chuyển tiền cho ${me.username ? `@${me.username}` : 'mình'} trên Secure Shark: STK ${me.accountNumber}` });
+  // MoMo-style "Tải về máy": the QR is rendered to a PNG and added to the photo library (write-only access).
+  const save = async () => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      const permission = await MediaLibrary.requestPermissionsAsync(true, ['photo']);
+      if (!permission.granted) {
+        toast('Cần cho phép lưu ảnh để tải mã QR về máy');
+        return;
+      }
+      const base64 = await new Promise<string>((resolve, reject) =>
+        qr.current ? qr.current.toDataURL(resolve) : reject(new Error('QR not ready')),
+      );
+      const file = new File(Paths.cache, `secure-shark-qr-${me.accountNumber}.png`);
+      file.create({ overwrite: true });
+      file.write(base64, { encoding: 'base64' });
+      await MediaLibrary.Asset.create(file.uri);
+      toast('Đã lưu mã QR vào thư viện ảnh');
+    } catch {
+      toast('Chưa lưu được mã QR. Thử lại sau nhé');
+    } finally {
+      setSaving(false);
+    }
+  };
   return (
     <LinearGradient colors={heroGradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.page, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 16 }]}>
       <View style={styles.header}>
@@ -43,7 +75,7 @@ export function MyQrScreen() {
           {me.username ? `@${me.username}` : me.email}
         </Text>
         <View style={styles.qr} accessible accessibilityLabel={`Mã QR của số tài khoản ${me.accountNumber}`}>
-          <QRCode value={me.qrPayload} size={qrSize} color={colors.primaryDeep} backgroundColor={colors.white} ecl="M" />
+          <QRCode value={me.qrPayload} size={qrSize} color={colors.primaryDeep} backgroundColor={colors.white} ecl="M" quietZone={12} getRef={(ref: QrRef | null) => { qr.current = ref; }} />
         </View>
         <Pressable
           accessibilityRole="button"
@@ -62,8 +94,9 @@ export function MyQrScreen() {
           Người khác quét mã này trong app Secure Shark để chuyển tiền cho bạn.
         </Text>
       </Animated.View>
-      <Button title="Chia sẻ số tài khoản" kind="secondary" icon={<Share2 size={18} color={colors.ink} />} onPress={share} style={{ marginTop: 16 }} />
       </ScrollView>
+      {/* Outside the scroll view so the action is always on screen, like MoMo's bottom button. */}
+      <Button title="Tải về máy" kind="secondary" loading={saving} icon={<Download size={18} color={colors.ink} />} onPress={() => void save()} style={{ marginTop: 12 }} />
     </LinearGradient>
   );
 }

@@ -38,7 +38,7 @@ function PayeeRow({ payee, index }: { payee: Payee; index: number }) {
   return (
     <Animated.View entering={enter(Math.min(index, 6))} style={[styles.row, elevation(1)]}>
       <Avatar name={payee.username ?? payee.accountNumber} uri={payee.avatarUrl} />
-      <View style={{ flex: 1 }}>
+      <Pressable accessibilityRole="button" accessibilityLabel={'Chuyển tiền đến '+name} onPress={()=>router.push({pathname:'/transfer/amount',params:{account:payee.accountNumber}})} style={{flex:1,paddingVertical:8}}>
         <Text variant="bodyStrong" numberOfLines={1}>
           {name}
         </Text>
@@ -50,7 +50,7 @@ function PayeeRow({ payee, index }: { payee: Payee; index: number }) {
         <Text variant="caption" color={colors.muted} numberOfLines={1}>
           STK {maskAccount(payee.accountNumber)}
         </Text>
-      </View>
+      </Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel={`Xoá ${name} khỏi danh bạ`} onPress={confirm} disabled={remove.isPending} style={styles.delete}>
         <Trash2 size={20} color={colors.danger} />
       </Pressable>

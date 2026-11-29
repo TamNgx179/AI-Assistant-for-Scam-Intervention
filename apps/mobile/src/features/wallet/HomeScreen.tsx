@@ -1,3 +1,8 @@
+import { useQuery } from '@tanstack/react-query';
+import { pendingIntent } from '../transfer/intent';
+import { useTransferDraft } from '../transfer/draft';
+import { Notice } from '@/ui/States';
+import { Button } from '@/ui/Button';
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -40,6 +45,7 @@ const ACTIONS: Action[] = [
 export function HomeScreen() {
   const insets = useSafeAreaInsets();
   const { data: me, isPending, isError, error, refetch, isRefetching } = useMe();
+  const pending=useQuery({queryKey:['pending-transfer',me?.id],queryFn:()=>pendingIntent(me!.id),enabled:!!me,staleTime:0});
   const [showBalance, setShowBalance] = useState(false);
 
   const copyAccount = async () => {
@@ -109,6 +115,8 @@ export function HomeScreen() {
       </LinearGradient>
 
       <View style={styles.body}>
+        {pending.data&&<Card style={{marginBottom:16}}><Notice message="Có lệnh chuyển chưa rõ kết quả. Kiểm tra trước khi chuyển tiếp."/>
+          <Button title="Kiểm tra lệnh trước" onPress={()=>{useTransferDraft.getState().set({owner:me!.id,intent:pending.data});router.push('/transfer/review');}}/></Card>}
         {isError && !me ? (
           <ErrorState message={messageFor(error)} onRetry={() => void refetch()} />
         ) : (

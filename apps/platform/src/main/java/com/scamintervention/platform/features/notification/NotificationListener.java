@@ -78,7 +78,7 @@ class NotificationListener {
             log.info("push_skipped reason=duplicate event={} type={}", request.eventId(), type);
             return;
         }
-        Outcome outcome = deliver(Push.of(type, request.eventId()), targets);
+        Outcome outcome = deliver(Push.of(type, request.eventId(), request.params()), targets);
         log.info("push_done event={} user={} type={} sent={} removed={} failed={} configError={}", request.eventId(),
                 request.userId(), type, outcome.sent, outcome.removed, outcome.pending.size(), outcome.configError);
         if (outcome.configError || !outcome.pending.isEmpty()) {
