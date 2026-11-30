@@ -142,7 +142,7 @@ export function ChatListScreen() {
           Tin nhắn
         </Text>
         {chatOn && (
-          <Pressable accessibilityRole="button" accessibilityLabel="Nhắn tin mới" onPress={() => router.push('/find')} style={styles.add}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Nhắn tin mới" onPress={() => router.push({ pathname: '/find', params: { purpose: 'chat' } })} style={styles.add}>
             <MessageSquarePlus size={22} color={colors.white} />
           </Pressable>
         )}
@@ -171,8 +171,8 @@ export function ChatListScreen() {
             <EmptyState
               icon={MessageCircle}
               title="Chưa có cuộc trò chuyện"
-              message="Tìm người nhận rồi bấm Nhắn tin, hoặc chọn một người trong danh bạ."
-              action={{ title: 'Tìm người để nhắn', onPress: () => router.push('/find') }}
+              message="Tìm theo username hoặc số tài khoản để bắt đầu trò chuyện."
+              action={{ title: 'Tìm người để nhắn', onPress: () => router.push({ pathname: '/find', params: { purpose: 'chat' } }) }}
             />
           )}
         />

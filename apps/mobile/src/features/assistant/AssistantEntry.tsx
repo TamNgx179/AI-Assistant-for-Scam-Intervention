@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { Bot } from 'lucide-react-native';
+import { Bot, Pin } from 'lucide-react-native';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { useFeatures } from '@/features/flags/useFeatures';
@@ -13,7 +13,7 @@ export function AssistantRow() {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel="Trợ lý AI, hỏi đáp về lừa đảo"
+      accessibilityLabel="Trợ lý AI, đã ghim, hỏi đáp về lừa đảo"
       onPress={() => router.push('/assistant')}
       android_ripple={{ color: colors.primarySoft }}
       style={styles.row}
@@ -22,7 +22,9 @@ export function AssistantRow() {
       <View style={{ flex: 1, gap: 2 }}>
         <View style={styles.title}>
           <Text variant="bodyStrong">Trợ lý AI</Text>
-          <View style={styles.badge}><Text variant="caption" color={colors.primary}>Ghim</Text></View>
+          <View style={styles.pin} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            <Pin size={14} color={colors.primary} fill={colors.primary} />
+          </View>
         </View>
         <Text variant="label" color={colors.muted} numberOfLines={1}>Hỏi khi nghi bị lừa, tìm hiểu các kiểu lừa đảo</Text>
       </View>
@@ -56,7 +58,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 72, paddingVertical: 10, marginBottom: 8 },
   icon: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primary },
   title: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  badge: { paddingHorizontal: 8, paddingVertical: 1, borderRadius: radius.pill, backgroundColor: colors.primarySoft },
+  pin: { transform: [{ rotate: '45deg' }] },
   fab: { position: 'absolute', right: 16, bottom: 16, width: 60, height: 60, borderRadius: 30, alignItems: 'center',
     justifyContent: 'center', backgroundColor: colors.primary, borderWidth: 3, borderColor: colors.white },
   fabBadge: { position: 'absolute', top: -4, right: -4, minWidth: 22, paddingHorizontal: 4, borderRadius: radius.pill,
