@@ -1,3 +1,4 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import {
   AtSign,
@@ -7,6 +8,7 @@ import {
   FileText,
   LockKeyhole,
   RectangleEllipsis,
+  ShieldCheck,
   ShieldQuestionMark,
   LogOut,
   Mail,
@@ -18,9 +20,12 @@ import {
 import { useState, type ReactNode } from 'react';
 
 import { callObservationAvailable, requestCallPermission } from '@/features/behaviour/useCallObservation';
-import { Alert, Pressable, StyleSheet, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Switch, View } from 'react-native';
 
-import { signOut } from '@/session/session';
+import { messageFor } from '@/api/messages';
+import { SCAN_KEY, useChatScan } from '@/features/chat/ScanNotice';
+import { fd, signOut } from '@/session/session';
+import { useSession } from '@/session/store';
 import { Avatar } from '@/ui/Avatar';
 import { Button } from '@/ui/Button';
 import { Card } from '@/ui/Card';
@@ -68,6 +73,39 @@ function Section({ title }: { title: string }) {
     <Text variant="label" color={colors.muted} style={styles.section} accessibilityRole="header">
       {title}
     </Text>
+  );
+}
+
+/** P18: chat scanning switch (on by default; analysis needs both members on). */
+function ScanRow() {
+  const owner = useSession((state) => state.me?.id);
+  const client = useQueryClient();
+  const scan = useChatScan();
+  const change = useMutation({
+    mutationFn: async (enabled: boolean) => {
+      await fd.chatScanNotice();
+      return fd.setChatScan(enabled);
+    },
+    onSuccess: (settings) => client.setQueryData([SCAN_KEY, owner], settings),
+    onError: (cause) => toast(messageFor(cause), 'danger'),
+  });
+  const on = scan.data ? scan.data.enabled && scan.data.noticeSeen : false;
+  return (
+    <View style={styles.actionRow}>
+      <ShieldCheck size={20} color={colors.ink} />
+      <View style={{ flex: 1 }}>
+        <Text variant="bodyStrong">Quét tin nhắn lừa đảo</Text>
+        <Text variant="caption" color={colors.muted}>Cảnh báo khi tin nhắn có dấu hiệu lừa đảo</Text>
+      </View>
+      <Switch
+        accessibilityLabel="Quét tin nhắn lừa đảo"
+        value={change.isPending ? !!change.variables : on}
+        disabled={!scan.data || change.isPending}
+        onValueChange={(value) => change.mutate(value)}
+        trackColor={{ true: colors.primary, false: colors.border }}
+        thumbColor={colors.white}
+      />
+    </View>
   );
 }
 
@@ -143,6 +181,7 @@ export function ProfileScreen() {
       <Card raised={1} style={{ paddingVertical: 4 }}>
         <ActionRow Icon={QrCode} label="Mã QR của tôi" onPress={() => router.push('/my-qr')} />
         {callObservationAvailable() && <ActionRow Icon={PhoneCall} label="Nhận biết cuộc gọi" onPress={() => void callSetup()} />}
+        <ScanRow />
       </Card>
 
       <Section title="BẢO MẬT & CHÍNH SÁCH" />

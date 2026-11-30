@@ -53,4 +53,20 @@ function converse(request) {
   return { nextQuestion: QUESTIONS[Math.min(answered, QUESTIONS.length - 1)], reasonCodes: [] };
 }
 
-module.exports = { scoreSession, assess, converse, QUESTIONS, CALL_QUESTION, NEW_PAYEE_QUESTION };
+// Phrases that, coming from the other member, make the stub call a chat risky (P18 demo only).
+const CHAT_HIGH_SIGNALS = ['mã otp', 'otp', 'chuyển gấp', 'công an', 'tài khoản an toàn', 'trúng thưởng', 'phí nhận thưởng'];
+const CHAT_MEDIUM_SIGNALS = ['chuyển khoản', 'vay', 'đầu tư', 'link'];
+
+function analyzeConversation(request) {
+  const others = (request.lines || [])
+    .filter((line) => line.role === 'CHAT_ROLE_OTHER')
+    .map((line) => (line.text || '').normalize('NFC').toLowerCase());
+  const high = CHAT_HIGH_SIGNALS.filter((signal) => others.some((text) => text.includes(signal)));
+  if (high.length > 0) return { riskLevel: 'RISK_LEVEL_HIGH', reasonCodes: ['PRESSURE_PHRASE'] };
+  if (CHAT_MEDIUM_SIGNALS.some((signal) => others.some((text) => text.includes(signal)))) {
+    return { riskLevel: 'RISK_LEVEL_MEDIUM', reasonCodes: ['MONEY_TOPIC'] };
+  }
+  return { riskLevel: 'RISK_LEVEL_LOW', reasonCodes: [] };
+}
+
+module.exports = { scoreSession, assess, converse, analyzeConversation, QUESTIONS, CALL_QUESTION, NEW_PAYEE_QUESTION };

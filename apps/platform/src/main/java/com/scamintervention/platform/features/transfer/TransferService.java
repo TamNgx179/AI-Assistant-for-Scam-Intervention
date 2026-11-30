@@ -22,6 +22,7 @@ import com.scamintervention.platform.features.ai.ConfirmSignals;
 import com.scamintervention.platform.features.ai.RiskLevel;
 import com.scamintervention.platform.features.auth.AccountDirectory;
 import com.scamintervention.platform.features.auth.Wallets;
+import com.scamintervention.platform.features.chat.ChatRisks;
 import com.scamintervention.platform.features.session.SessionScores;
 import com.scamintervention.platform.features.transfer.TransferTypes.HoldMode;
 import com.scamintervention.platform.features.transfer.TransferTypes.HoldReason;
@@ -101,6 +102,8 @@ class TransferService {
     private final AppProperties.Transfer config;
     private final MeterRegistry meters;
     private final Clock clock;
+    private final ChatRisks chatRisks;
+    private final java.time.Duration chatMediumFreshFor;
     private final TransferPins pins;
     private final InterventionRepository interventions;
 
@@ -109,7 +112,7 @@ class TransferService {
             AiRiskPort ai, TransferCaches caches, TransferEvents events, TransferViews views, RedisRateLimiter rateLimiter,
             SessionScores sessionScores, TransactionTemplate transaction, JsonMapper json, AppProperties properties, MeterRegistry meters,
             TransferPins pins,
-            InterventionRepository interventions) {
+            InterventionRepository interventions, ChatRisks chatRisks) {
         this.transfers = transfers;
         this.ledger = ledger;
         this.wallets = wallets;
@@ -125,6 +128,8 @@ class TransferService {
         this.config = properties.transfer();
         this.meters = meters;
         this.clock = Clock.systemUTC();
+        this.chatRisks = chatRisks;
+        this.chatMediumFreshFor = properties.chat().mediumFreshFor();
         this.pins = pins;
         this.interventions = interventions;
     }
@@ -180,17 +185,19 @@ class TransferService {
         boolean newRecipient = !transfers.hasReleasedTo(userId, recipient.id());
         Double baseline = caches.baseline(userId).orElse(null);
         SignalsDto signals = request.signals();
-        RiskRules.Verdict verdict = RiskRules.evaluate(newRecipient, amount, baseline, signals, config, session);
+        RiskRules.Verdict verdict = RiskRules.withChat(
+                RiskRules.evaluate(newRecipient, amount, baseline, signals, config, session), chatEffect(userId, recipient.id()));
         String signalsJson = json.writeValueAsString(signals);
         Timer.Sample timing = Timer.start(meters);
         TransferEntity draft = new TransferEntity(userId, recipient.id(), recipient.accountNumber(), amount, note,
                 verdict.lane(), signalsJson, key, hash, clock.instant());
 
         TransferEntity decided = switch (verdict.lane()) {
-            case GREEN -> decideNew(draft, Decision.released(null));
-            case RED -> decideNew(draft, verdict.session() == RiskRules.SessionEffect.RED
+            case GREEN -> verdict.chatHold() ? decideNew(draft, chatHold())
+                    : decideNew(draft, Decision.released(null));
+            case RED -> decideNew(draft, verdict.chatHold() ? chatHold() : verdict.session() == RiskRules.SessionEffect.RED
                     ? sessionHold(session) : Decision.held(null, HoldReason.RULES, HoldMode.SCRIPTED, SCRIPTED_FIRST_QUESTION));
-            case GREY -> verdict.session() == RiskRules.SessionEffect.HOLD
+            case GREY -> verdict.chatHold() ? decideNew(draft, chatHold()) : verdict.session() == RiskRules.SessionEffect.HOLD
                     ? decideNew(draft, sessionHold(session))
                     : assessAndDecide(draft, newRecipient, verdict.amountVsBaseline(), signals, redisDown);
         };
@@ -222,6 +229,27 @@ class TransferService {
             case SessionScores.NoScore noScore -> null;
             case SessionScores.Score score -> score;
         };
+    }
+
+    /** Hold caused by the sender's chat with the recipient (P18): scripted questions, as for rules. */
+    private static Decision chatHold() {
+        return Decision.held(null, HoldReason.CHAT_RISK, HoldMode.SCRIPTED, SCRIPTED_FIRST_QUESTION);
+    }
+
+    /** HIGH always counts; MEDIUM only while recent (app.chat.medium-fresh-for). */
+    private RiskRules.ChatEffect chatEffect(UUID sender, UUID recipient) {
+        try {
+            return chatRisks.riskFor(sender, recipient).map(risk -> switch (risk.level()) {
+                case HIGH -> RiskRules.ChatEffect.HIGH;
+                case MEDIUM -> risk.analyzedAt().isAfter(clock.instant().minus(chatMediumFreshFor))
+                        ? RiskRules.ChatEffect.MEDIUM : RiskRules.ChatEffect.NONE;
+                default -> RiskRules.ChatEffect.NONE;
+            }).orElse(RiskRules.ChatEffect.NONE);
+        } catch (RuntimeException e) {
+            // Reading the chat signal must never block a transfer; the other rules still apply.
+            log.warn("chat_risk_read_failed error={}", e.getClass().getSimpleName());
+            return RiskRules.ChatEffect.NONE;
+        }
     }
 
     /** Hold caused by the session score: the AI's question when it gave one, the scripted one otherwise. */

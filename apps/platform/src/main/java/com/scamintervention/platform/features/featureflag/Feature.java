@@ -16,7 +16,9 @@ public enum Feature {
     QR_SCAN("Quét mã QR", "Mở camera quét mã QR người nhận. Chỉ ẩn trong app; kết quả quét vẫn đi qua tra cứu thường."),
     AVATAR_UPLOAD("Đổi ảnh đại diện", "Tải ảnh đại diện mới. Xoá ảnh vẫn luôn được."),
     USERNAME_CHANGE("Đổi username", "Đổi username đã có. Đặt username lần đầu vẫn luôn được."),
-    PUSH_NOTIFICATIONS("Thông báo đẩy", "Worker gửi thông báo tới điện thoại. Khi tắt, thông báo bị bỏ và không gửi bù.");
+    PUSH_NOTIFICATIONS("Thông báo đẩy", "Worker gửi thông báo tới điện thoại. Khi tắt, thông báo bị bỏ và không gửi bù."),
+    CHAT("Nhắn tin", "Chat 1-1 giữa hai người dùng. Khi tắt, không mở hay gửi tin được; lịch sử giữ nguyên."),
+    CHAT_SCAN("Quét tin nhắn lừa đảo", "Gửi đoạn tin gần nhất (đã che số tài khoản, email) cho AI phân tích khi cả hai người đã bật quét. Khi tắt, không tin nào được gửi.");
 
     private final String title;
     private final String description;

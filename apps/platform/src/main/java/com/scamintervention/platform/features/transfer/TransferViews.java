@@ -65,6 +65,27 @@ class TransferViews {
 
     @Transactional(readOnly = true)
     TransferPage history(UUID viewer, String cursor, Integer limit) {
+        return history(viewer, null, cursor, limit);
+    }
+
+    /**
+     * {@code peer} (an account number) narrows the history to transfers between the viewer and that
+     * account (P18 chat thread and per-pair history), with the same visibility rules.
+     */
+    @Transactional(readOnly = true)
+    TransferPage history(UUID viewer, String peer, String cursor, Integer limit) {
+        UUID peerId = null;
+        if (peer != null && !peer.isBlank()) {
+            peerId = switch (accounts.find(peer)) {
+                case AccountDirectory.Lookup.Found found -> found.account().id();
+                case AccountDirectory.Lookup.NotFound notFound -> null;
+                case AccountDirectory.Lookup.Invalid invalid -> throw new ApiException(HttpStatus.BAD_REQUEST,
+                        "LOOKUP_QUERY_INVALID", "peer must be a username or a 10-digit account number.");
+            };
+            if (peerId == null) {
+                return new TransferPage(List.of(), null);
+            }
+        }
         int size = limit == null ? DEFAULT_LIMIT : limit;
         if (size < 1 || size > MAX_LIMIT) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "LIMIT_OUT_OF_RANGE", "limit must be between 1 and 50.");
@@ -80,7 +101,8 @@ class TransferViews {
                 throw new ApiException(HttpStatus.BAD_REQUEST, "CURSOR_INVALID", "The cursor is not valid.");
             }
         }
-        List<TransferEntity> rows = transfers.history(viewer, beforeAt, beforeId, size + 1);
+        List<TransferEntity> rows = peerId == null ? transfers.history(viewer, beforeAt, beforeId, size + 1)
+                : transfers.historyWith(viewer, peerId, beforeAt, beforeId, size + 1);
         boolean more = rows.size() > size;
         List<TransferEntity> page = more ? rows.subList(0, size) : rows;
         Map<UUID, AccountDirectory.Account> parties = parties(page);

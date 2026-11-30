@@ -7,6 +7,9 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
 import com.scamintervention.platform.config.AppProperties;
+import com.scamintervention.platform.features.ai.grpc.v1.AnalyzeConversationRequest;
+import com.scamintervention.platform.features.ai.grpc.v1.AnalyzeConversationResponse;
+import com.scamintervention.platform.features.ai.grpc.v1.ChatRole;
 import com.scamintervention.platform.features.ai.grpc.v1.AssessRequest;
 import com.scamintervention.platform.features.ai.grpc.v1.AssessResponse;
 import com.scamintervention.platform.features.ai.grpc.v1.ConverseRequest;
@@ -46,6 +49,7 @@ final class GrpcAiRiskAdapter implements AiRiskPort {
     private final CircuitBreaker scoreSessionBreaker;
     private final CircuitBreaker assessBreaker;
     private final CircuitBreaker converseBreaker;
+    private final CircuitBreaker analyzeBreaker;
 
     GrpcAiRiskAdapter(Channel channel, AppProperties.Ai config) {
         this.stub = RiskServiceGrpc.newBlockingStub(channel);
@@ -58,6 +62,7 @@ final class GrpcAiRiskAdapter implements AiRiskPort {
         this.scoreSessionBreaker = breaker("ai-score-session", config.circuitBreaker(), deadlines.scoreSession());
         this.assessBreaker = breaker("ai-assess", config.circuitBreaker(), deadlines.assess());
         this.converseBreaker = breaker("ai-converse", config.circuitBreaker(), deadlines.converse());
+        this.analyzeBreaker = breaker("ai-analyze-conversation", config.circuitBreaker(), ANALYZE_DEADLINE);
     }
 
     @Override
@@ -79,6 +84,16 @@ final class GrpcAiRiskAdapter implements AiRiskPort {
         return call("Converse", converseBreaker, () -> toConverseReply(
                 stub.withDeadlineAfter(deadlines.converse().toMillis(), TimeUnit.MILLISECONDS)
                         .converse(toProto(query))));
+    }
+
+    /** AnalyzeConversation runs in the background (P18), so it gets a fixed, generous deadline. */
+    static final Duration ANALYZE_DEADLINE = Duration.ofSeconds(3);
+
+    @Override
+    public AiResult<ConversationRisk> analyzeConversation(ConversationQuery query) {
+        return call("AnalyzeConversation", analyzeBreaker, () -> toConversationRisk(
+                stub.withDeadlineAfter(ANALYZE_DEADLINE.toMillis(), TimeUnit.MILLISECONDS)
+                        .analyzeConversation(toProto(query))));
     }
 
     /** Warm-up deadline: longer than any production deadline, because a user is not waiting for it. */
@@ -106,6 +121,7 @@ final class GrpcAiRiskAdapter implements AiRiskPort {
             case "ScoreSession" -> scoreSessionBreaker.getState();
             case "Assess" -> assessBreaker.getState();
             case "Converse" -> converseBreaker.getState();
+            case "AnalyzeConversation" -> analyzeBreaker.getState();
             default -> throw new IllegalArgumentException(operation);
         };
     }
@@ -208,6 +224,22 @@ final class GrpcAiRiskAdapter implements AiRiskPort {
     }
 
     // ---- protobuf -> domain, rejecting anything the platform cannot act on ----
+
+    private static AnalyzeConversationRequest toProto(ConversationQuery query) {
+        AnalyzeConversationRequest.Builder request = AnalyzeConversationRequest.newBuilder()
+                .setConversationRef(query.conversationRef());
+        for (ChatLine line : query.lines()) {
+            request.addLines(com.scamintervention.platform.features.ai.grpc.v1.ChatLine.newBuilder()
+                    .setRole(line.fromProtectedMember() ? ChatRole.CHAT_ROLE_SELF : ChatRole.CHAT_ROLE_OTHER)
+                    .setText(line.text())
+                    .setAtMs(line.atMs()));
+        }
+        return request.build();
+    }
+
+    private static ConversationRisk toConversationRisk(AnalyzeConversationResponse response) {
+        return new ConversationRisk(riskLevel(response.getRiskLevel()), response.getReasonCodesList());
+    }
 
     private static SessionScore toSessionScore(ScoreSessionResponse response) {
         RiskLevel level = riskLevel(response.getRiskLevel());

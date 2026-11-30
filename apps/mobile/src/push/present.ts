@@ -13,6 +13,12 @@ export interface IncomingPush {
 
 const text = (value: unknown) => (typeof value === 'string' ? value : undefined);
 
+/** The chat thread on screen (P18): its own new-message notices are not shown again. */
+let activeConversation: string | null = null;
+export const setActiveConversation = (id: string | null) => {
+  activeConversation = id;
+};
+
 /** The channel must exist before asking for permission, or Android 13+ shows no prompt. */
 export async function ensureChannel(): Promise<void> {
   if (Platform.OS !== 'android') return;
@@ -35,6 +41,7 @@ export async function presentPush(message: IncomingPush): Promise<void> {
   const data = message.data ?? {};
   const title = text(data.title) ?? message.notification?.title;
   if (!title) return;
+  if (activeConversation && text(data.conversationId) === activeConversation) return;
   const body = text(data.message) ?? message.notification?.body ?? '';
   await ensureChannel();
   await Notifications.scheduleNotificationAsync({

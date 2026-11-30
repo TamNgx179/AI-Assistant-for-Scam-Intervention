@@ -3,15 +3,15 @@ import * as Notifications from 'expo-notifications';
 import { router } from 'expo-router';
 import { useEffect,useRef } from 'react';
 import { useSession } from '@/session/store';
-import { transferIdFrom } from './transferLink';
+import { pushTarget } from './transferLink';
 
-/** Notifications are hints only: destination always fetches the owner-authorized transfer. */
+/** Notifications are hints only: the destination always fetches the owner-authorized transfer or chat. */
 /** Lets the protected (app) group mount before a tap navigates into it. */
 const NAVIGATION_DELAY_MS=300;
 
 export function TransferNotifications(){
  const status=useSession(s=>s.status),owner=useSession(s=>s.me?.id);
- const pending=useRef<{id:string;owner?:string}|null>(null),seen=useRef(new Set<string>()),lastOwner=useRef(owner);
+ const pending=useRef<{id:string;kind:'transfer'|'chat';owner?:string}|null>(null),seen=useRef(new Set<string>()),lastOwner=useRef(owner);
  const navigation=useRef({status,owner});navigation.current={status,owner};
  const timer=useRef<ReturnType<typeof setTimeout>|null>(null);
  const deliver=()=>{
@@ -26,15 +26,17 @@ export function TransferNotifications(){
    timer.current=null;
    const now=navigation.current;
    if(pending.current!==next||now.status!=='signedIn'||now.owner!==session.owner)return;
-   pending.current=null;router.push({pathname:'/transfers/[id]',params:{id:next.id}});
+   pending.current=null;
+   if(next.kind==='chat')router.push({pathname:'/chat/[id]',params:{id:next.id}});
+   else router.push({pathname:'/transfers/[id]',params:{id:next.id}});
   },NAVIGATION_DELAY_MS);
  };
  useEffect(()=>{
   const accept=(data:unknown,key?:string)=>{
-   const id=transferIdFrom(data);if(!id)return;
+   const target=pushTarget(data);if(!target)return;const id=target.id;
    const dedupe=key??id;if(seen.current.has(dedupe))return;
    seen.current.add(dedupe);if(seen.current.size>100)seen.current.delete(seen.current.values().next().value!);
-   pending.current={id,owner:navigation.current.owner};deliver();
+   pending.current={id,kind:target.kind,owner:navigation.current.owner};deliver();
   };
   const foreground=Notifications.addNotificationResponseReceivedListener(response=>{
    accept(response.notification.request.content.data,response.notification.request.identifier);

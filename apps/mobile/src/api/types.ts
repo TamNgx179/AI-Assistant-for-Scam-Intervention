@@ -85,6 +85,8 @@ export type FeatureKey =
   | 'QR_SCAN'
   | 'AVATAR_UPLOAD'
   | 'USERNAME_CHANGE'
-  | 'PUSH_NOTIFICATIONS';
+  | 'PUSH_NOTIFICATIONS'
+  | 'CHAT'
+  | 'CHAT_SCAN';
 
 export type Features = Record<FeatureKey, boolean>;

@@ -35,7 +35,9 @@ public final class TransferTypes {
         /** Redis was unusable, so the AI was not called (its quota cannot be checked). */
         REDIS_DEGRADED,
         /** The session the app named scored this transfer's context as risky (docs/spec.md rule 36). */
-        SESSION_RISK
+        SESSION_RISK,
+        /** The sender's chat with the recipient was analyzed as risky for the sender (P18). */
+        CHAT_RISK
     }
 
     /** Who asks the verification questions (P14): the AI, or the platform's fixed questions. */

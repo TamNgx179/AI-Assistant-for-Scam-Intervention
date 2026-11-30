@@ -119,6 +119,9 @@ final class FcmPushSender implements PushSender {
         if (push.transferId() != null) {
             data.put(PushSender.TRANSFER_ID, push.transferId().toString());
         }
+        if (push.conversationId() != null) {
+            data.put(PushSender.CONVERSATION_ID, push.conversationId().toString());
+        }
         // Keys read by expo-notifications to present a data-only message on Android.
         data.put("title", push.title());
         data.put("message", push.body());

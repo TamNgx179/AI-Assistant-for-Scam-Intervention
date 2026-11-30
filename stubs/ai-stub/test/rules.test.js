@@ -53,3 +53,21 @@ test('converse: first answer gets the next question, second closes with RELEASE_
   assert.deepEqual(rules.converse({ answer: 'Không', history: [{ turnSeq: 1 }] }),
     { close: { recommendation: 'RECOMMENDATION_RELEASE_OK' }, reasonCodes: [] });
 });
+
+test('analyzeConversation: pressure phrases from the other member are HIGH', () => {
+  const answer = rules.analyzeConversation({ lines: [
+    { role: 'CHAT_ROLE_SELF', text: 'Chào bạn' },
+    { role: 'CHAT_ROLE_OTHER', text: 'Đọc giúp mình MÃ OTP vừa gửi nhé' },
+  ] });
+  assert.equal(answer.riskLevel, 'RISK_LEVEL_HIGH');
+});
+
+test('analyzeConversation: the protected member\'s own words never raise the level', () => {
+  const answer = rules.analyzeConversation({ lines: [{ role: 'CHAT_ROLE_SELF', text: 'mã otp là gì vậy' }] });
+  assert.equal(answer.riskLevel, 'RISK_LEVEL_LOW');
+});
+
+test('analyzeConversation: money talk is MEDIUM, small talk LOW', () => {
+  assert.equal(rules.analyzeConversation({ lines: [{ role: 'CHAT_ROLE_OTHER', text: 'Cho mình vay ít tiền' }] }).riskLevel, 'RISK_LEVEL_MEDIUM');
+  assert.equal(rules.analyzeConversation({ lines: [{ role: 'CHAT_ROLE_OTHER', text: 'Tối nay đi ăn không' }] }).riskLevel, 'RISK_LEVEL_LOW');
+});

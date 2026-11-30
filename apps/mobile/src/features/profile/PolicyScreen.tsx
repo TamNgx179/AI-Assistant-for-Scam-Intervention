@@ -10,7 +10,7 @@ interface Section {
   points: string[];
 }
 
-const UPDATED = '28/11/2026';
+const UPDATED = '29/11/2026';
 
 /** Privacy policy and terms, in plain Vietnamese. Kept in the app so it can be read offline and before sign-up. */
 const SECTIONS: Section[] = [
@@ -40,6 +40,8 @@ const SECTIONS: Section[] = [
       'Mở và bảo vệ tài khoản: đăng nhập, khôi phục mật khẩu bằng mã OTP qua email, chặn đoán mật khẩu.',
       'Cho phép người khác tìm và chuyển tiền cho bạn bằng username, số tài khoản hoặc mã QR. Người khác chỉ thấy username, ảnh đại diện và số tài khoản của bạn, không thấy email hay số dư.',
       'Phát hiện dấu hiệu lừa đảo: hệ thống xem xét hành vi chuyển tiền (số tiền, người nhận lạ, thời điểm…). Nếu nghi ngờ, lệnh được giữ lại và trợ lý AI hỏi vài câu xác minh. Quyết định giữ hay thả lệnh do hệ thống và người kiểm duyệt đưa ra, không chỉ dựa vào AI.',
+      'Tin nhắn trong app: nội dung và ảnh chỉ hai người trong cuộc trò chuyện xem được. Thông báo đẩy không chứa nội dung tin.',
+      'Quét tin nhắn lừa đảo (bật mặc định, tắt được trong Hồ sơ): khi cả hai người đã xem lời giải thích và cùng bật, khoảng 20 tin nhắn chữ gần nhất được gửi cho hệ thống AI để cảnh báo lừa đảo. Số tài khoản, số điện thoại, email được che trước khi gửi; ảnh, tên và số tài khoản của hai bạn không được gửi. Chỉ cần một người tắt là không tin nào của cuộc trò chuyện được gửi. Kết quả có thể khiến lệnh chuyển tới người đó được giữ để xác minh.',
       'Chúng tôi không bán dữ liệu và không dùng dữ liệu của bạn để quảng cáo.',
     ],
   },

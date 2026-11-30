@@ -7,7 +7,7 @@ import { useSession } from '@/session/store';
 import { me } from '@/test/fakeServer';
 
 import { TransferNotifications } from '../TransferNotifications';
-import { transferIdFrom, validTransferId } from '../transferLink';
+import { pushTarget, transferIdFrom, validTransferId } from '../transferLink';
 
 const ID = '3f1c2a4e-8b7d-4c3a-9e2f-1a2b3c4d5e6f';
 const OTHER = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
@@ -94,5 +94,14 @@ describe('notification taps', () => {
     await act(() => useSession.setState({ status: 'signedOut', me: null }));
     await act(() => new Promise((resolve) => setTimeout(resolve, 400)));
     expect(Router.router.push).not.toHaveBeenCalled();
+  });
+
+  // P18: a chat notice opens its conversation, after the same gates
+  it('opens the conversation of a chat notice and ignores a malformed id', async () => {
+    expect(pushTarget({ conversationId: OTHER, type: 'CHAT_MESSAGE' })).toEqual({ kind: 'chat', id: OTHER });
+    expect(pushTarget({ conversationId: 'nope' })).toBeNull();
+    await render(<TransferNotifications />);
+    await foreground({ conversationId: OTHER, type: 'CHAT_MESSAGE' }, 'chat-1');
+    await waitFor(() => expect(Router.router.push).toHaveBeenCalledWith({ pathname: '/chat/[id]', params: { id: OTHER } }));
   });
 });

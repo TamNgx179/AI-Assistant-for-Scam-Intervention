@@ -74,7 +74,15 @@ export function useSendTransfer(owner: string | undefined, collector: BehaviourC
       void queryClient.invalidateQueries({ queryKey: ['me'] });
       void queryClient.invalidateQueries({ queryKey: ['history'] });
       void queryClient.invalidateQueries({ queryKey: ['recent-recipients'] });
-      if (alive.current) router.replace({ pathname: '/transfers/[id]', params: { id: result.id } });
+      // P18: the chat thread and per-pair history show this transfer right away.
+      void queryClient.invalidateQueries({ queryKey: ['pair-transfers'] });
+      void queryClient.invalidateQueries({ queryKey: ['pair-history'] });
+      if (alive.current) {
+        // Close the amount screen too, so Back from the receipt returns to where the transfer began
+        // (wallet, recipient card or chat), not to an emptied amount form.
+        if (router.canDismiss()) router.dismiss(1);
+        router.replace({ pathname: '/transfers/[id]', params: { id: result.id } });
+      }
       return true;
     } catch (e) {
       if (epoch === sessionEpoch() && e instanceof ApiError && DEFINITIVE.includes(e.code)) {

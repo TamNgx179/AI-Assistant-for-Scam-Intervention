@@ -24,7 +24,9 @@ public enum NotificationType {
     TRANSFER_RECEIVED("Bạn vừa nhận tiền",
             "Có một khoản tiền vừa chuyển vào ví Secure Shark của bạn. Mở app để xem chi tiết."),
     TRANSFER_HELD("Lệnh chuyển đang được giữ",
-            "Secure Shark tạm giữ lệnh chuyển của bạn để xác minh. Mở app để trả lời vài câu hỏi trước khi tiền đi.");
+            "Secure Shark tạm giữ lệnh chuyển của bạn để xác minh. Mở app để trả lời vài câu hỏi trước khi tiền đi."),
+    /** P18: never carries message content; the app opens the conversation by its id. */
+    CHAT_MESSAGE("Tin nhắn mới", "Bạn có tin nhắn mới. Mở app để xem.");
 
     private final String title;
     private final String body;

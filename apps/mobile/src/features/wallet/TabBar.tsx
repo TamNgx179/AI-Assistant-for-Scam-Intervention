@@ -1,6 +1,6 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import type { Tabs } from 'expo-router';
-import { House, ReceiptText, ScanLine, UserRound, UsersRound, type LucideIcon } from 'lucide-react-native';
+import { House, MessageCircle, ReceiptText, ScanLine, UserRound, type LucideIcon } from 'lucide-react-native';
 import type { ComponentProps } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -14,7 +14,7 @@ type BottomTabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tab
 const TABS: Record<string, { label: string; Icon: LucideIcon }> = {
   index: { label: 'Trang chủ', Icon: House },
   history: { label: 'Lịch sử', Icon: ReceiptText },
-  payees: { label: 'Danh bạ', Icon: UsersRound },
+  chat: { label: 'Tin nhắn', Icon: MessageCircle },
   scan: { label: 'Quét QR', Icon: ScanLine },
   profile: { label: 'Hồ sơ', Icon: UserRound },
 };

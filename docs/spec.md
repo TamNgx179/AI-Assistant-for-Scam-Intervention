@@ -405,3 +405,6 @@ Xem [worker.md](worker.md) cho schema V12, consumer, retry và giới hạn vậ
 
 ## Part17 mobile transfer integration
 Xem [mobile-transfer](mobile-transfer.md) cho luồng app, PIN, khôi phục cùng Idempotency-Key, lệnh HELD và giới hạn tín hiệu cuộc gọi. Backend giữ nguyên nghiệp vụ tiền, PIN và AI; P17 chỉ thêm `transferId` vào push giao dịch và gửi push Android dạng chỉ có `data`.
+
+## Part18 chat 1-1
+Xem [mobile-chat](mobile-chat.md): bảng `conversation`, `chat_message`, `chat_image`, `chat_risk`, `chat_settings`, `chat_block`, `chat_report` (V15); feature `chat` (api), RPC `AnalyzeConversation` chạy nền, chỉ khi cả hai thành viên đồng ý quét. Rủi ro chat chỉ có thể giữ thêm lệnh chuyển tới đúng người đó (`CHAT_RISK`), không bao giờ thả lệnh.

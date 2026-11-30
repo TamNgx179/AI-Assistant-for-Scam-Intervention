@@ -75,7 +75,7 @@ jest.mock('expo-linear-gradient', () => {
 
 jest.mock('expo-router', () => {
   const React = require('react');
-  const router = { push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: jest.fn(() => true) };
+  const router = { push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: jest.fn(() => true), dismiss: jest.fn(), canDismiss: jest.fn(() => true) };
   const params: Record<string, string> = {};
   return {
     router,

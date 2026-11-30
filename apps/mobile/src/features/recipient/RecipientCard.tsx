@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { BadgeCheck, Info, UserPlus } from 'lucide-react-native';
+import { BadgeCheck, Info, MessageCircle, UserPlus } from 'lucide-react-native';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
@@ -17,6 +17,8 @@ import { Text } from '@/ui/Text';
 import { toast } from '@/ui/Toast';
 import { colors, radius } from '@/ui/theme';
 
+import { openChat } from '../chat/chatUi';
+import { useFeatures } from '../flags/useFeatures';
 import { useAddPayee } from '../wallet/queries';
 
 /** Who the money would go to: avatar, @username and a partly hidden account number. */
@@ -24,6 +26,20 @@ export function RecipientCard({ recipient }: { recipient: Recipient }) {
   const add = useAddPayee();
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const chatOn = useFeatures().isOn('CHAT');
+  const [opening, setOpening] = useState(false);
+  const message = async () => {
+    if (opening) return;
+    setOpening(true);
+    setError(null);
+    try {
+      await openChat(recipient.accountNumber);
+    } catch (cause) {
+      setError(messageFor(cause));
+    } finally {
+      setOpening(false);
+    }
+  };
 
   const save = () => {
     setError(null);
@@ -69,6 +85,16 @@ export function RecipientCard({ recipient }: { recipient: Recipient }) {
               onPress={() => router.push({ pathname: '/transfer/amount', params: { account: recipient.accountNumber } })}
               style={{ marginTop: 16 }}
             />
+            {chatOn && (
+              <Button
+                title="Nhắn tin"
+                kind="secondary"
+                icon={<MessageCircle size={18} color={colors.ink} />}
+                loading={opening}
+                onPress={() => void message()}
+                style={{ marginTop: 12 }}
+              />
+            )}
             <Button
               title={saved ? 'Đã có trong danh bạ' : 'Lưu vào danh bạ'}
               kind="secondary"

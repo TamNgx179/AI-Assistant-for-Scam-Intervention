@@ -24,6 +24,8 @@ const ALL_ON: Features = {
   REGISTRATION: true,
   GOOGLE_SIGN_IN: true,
   RECIPIENT_SEARCH: true,
+  CHAT: true,
+  CHAT_SCAN: true,
   QR_SCAN: true,
   AVATAR_UPLOAD: true,
   USERNAME_CHANGE: true,

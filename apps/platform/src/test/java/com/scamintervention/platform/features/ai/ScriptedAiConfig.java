@@ -101,6 +101,11 @@ public class ScriptedAiConfig {
         }
 
         @Override
+        public AiResult<ConversationRisk> analyzeConversation(ConversationQuery query) {
+            return delegate.analyzeConversation(query);
+        }
+
+        @Override
         public void warmUp() {
             delegate.warmUp();
         }
@@ -145,6 +150,28 @@ public class ScriptedAiConfig {
 
         public volatile Mode mode = Mode.LOW;
         public final AtomicInteger assessCalls = new AtomicInteger();
+
+        /** P18: how AnalyzeConversation answers, how often it was called and what it last received. */
+        public volatile com.scamintervention.platform.features.ai.grpc.v1.RiskLevel chatLevel =
+                com.scamintervention.platform.features.ai.grpc.v1.RiskLevel.RISK_LEVEL_LOW;
+        public volatile boolean chatFails;
+        public final AtomicInteger analyzeCalls = new AtomicInteger();
+        public final java.util.Queue<com.scamintervention.platform.features.ai.grpc.v1.AnalyzeConversationRequest> analyzeRequests =
+                new java.util.concurrent.ConcurrentLinkedQueue<>();
+
+        @Override
+        public void analyzeConversation(com.scamintervention.platform.features.ai.grpc.v1.AnalyzeConversationRequest request,
+                StreamObserver<com.scamintervention.platform.features.ai.grpc.v1.AnalyzeConversationResponse> observer) {
+            analyzeCalls.incrementAndGet();
+            analyzeRequests.add(request);
+            if (chatFails) {
+                observer.onError(Status.UNAVAILABLE.asRuntimeException());
+                return;
+            }
+            observer.onNext(com.scamintervention.platform.features.ai.grpc.v1.AnalyzeConversationResponse.newBuilder()
+                    .setRiskLevel(chatLevel).addReasonCodes("SCRIPTED").build());
+            observer.onCompleted();
+        }
         public volatile SessionMode sessionMode = SessionMode.LOW;
         public final AtomicInteger scoreCalls = new AtomicInteger();
         /** Highest {@code last_seq} any ScoreSession call carried. */

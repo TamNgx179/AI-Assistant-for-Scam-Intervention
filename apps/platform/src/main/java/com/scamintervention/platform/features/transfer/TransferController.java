@@ -87,7 +87,7 @@ class TransferController {
 
     @GetMapping
     TransferPage history(@RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit,
-            CurrentUser user) {
-        return views.history(user.id(), cursor, limit);
+            @RequestParam(required = false) String peer, CurrentUser user) {
+        return views.history(user.id(), peer, cursor, limit);
     }
 }

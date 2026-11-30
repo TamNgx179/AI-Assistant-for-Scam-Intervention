@@ -1,7 +1,7 @@
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 
-import { CHANNEL_ID, presentPush } from '../present';
+import { CHANNEL_ID, presentPush, setActiveConversation } from '../present';
 
 const schedule = Notifications.scheduleNotificationAsync as jest.Mock;
 const os = Platform.OS;
@@ -32,5 +32,15 @@ describe('present push', () => {
 
     expect(schedule).toHaveBeenCalledTimes(1);
     expect(schedule.mock.calls[0][0]).toMatchObject({ identifier: 'm-2', content: { title: 'Thông báo thử', body: 'ok' }, trigger: null });
+  });
+
+  // P18: no notice for the chat already on screen
+  it('skips a chat notice for the conversation being viewed', async () => {
+    setActiveConversation('c-1');
+    await presentPush({ data: { title: 'Tin nhắn mới', message: 'x', conversationId: 'c-1' } });
+    await presentPush({ data: { title: 'Tin nhắn mới', message: 'x', conversationId: 'c-2', eventId: 'e-2' } });
+    setActiveConversation(null);
+    expect(schedule).toHaveBeenCalledTimes(1);
+    expect(schedule.mock.calls[0][0].content.data.conversationId).toBe('c-2');
   });
 });

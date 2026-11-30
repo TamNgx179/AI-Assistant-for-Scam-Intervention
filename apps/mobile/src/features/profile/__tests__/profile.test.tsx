@@ -54,6 +54,23 @@ describe('home', () => {
 
 describe('profile', () => {
   // rule 7 / rule 13
+  // P18: chat scanning switch
+  it('switches chat scanning off from Profile', async () => {
+    const profile = signedIn();
+    const api = fakeServer().install()
+      .on('GET', '/v1/me', { status: 200, body: profile })
+      .on('GET', '/v1/me/chat-scan', { status: 200, body: { enabled: true, noticeSeen: true } })
+      .on('POST', '/v1/me/chat-scan/notice', { status: 200, body: { enabled: true, noticeSeen: true } })
+      .on('PUT', '/v1/me/chat-scan', { status: 200, body: { enabled: false, noticeSeen: true } });
+    await renderScreen(<ProfileScreen />);
+
+    const toggle = await screen.findByLabelText('Quét tin nhắn lừa đảo');
+    await waitFor(() => expect(toggle.props.value).toBe(true));
+    await fireEvent(toggle, 'valueChange', false);
+    await waitFor(() => expect(api.calls('PUT', '/v1/me/chat-scan')[0]?.body).toEqual({ enabled: false }));
+    await waitFor(() => expect(screen.getByLabelText('Quét tin nhắn lừa đảo').props.value).toBe(false));
+  });
+
   it('offers edit, password change, policy and deletion for a password account', async () => {
     const profile = signedIn();
     fakeServer().install().on('GET', '/v1/me', { status: 200, body: profile });

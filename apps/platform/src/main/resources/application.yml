@@ -163,6 +163,17 @@ app:
     fresh-for: 5s
     open-per-user-per-minute: 20
     batches-per-session-per-minute: 60
+  # 1-1 chat (P18): send limits and the background analysis of recent text (consent-gated).
+  chat:
+    messages-per-minute: 30
+    images-per-window: 10
+    image-window: 10m
+    analysis-debounce: 10s
+    analyses-per-day: 50
+    analysis-lines: 20
+    executor-threads: 4
+    executor-queue: 100
+    medium-fresh-for: 24h
   outbox:
     enabled: true
     poll-interval: 500ms

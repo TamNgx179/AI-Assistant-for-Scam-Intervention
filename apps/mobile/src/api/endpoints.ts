@@ -1,4 +1,5 @@
 import type { Transfer, TransferIntent, SessionBatch, BehaviourEvent } from './transferTypes';
+import type { ChatMessage, Conversation, MessagePage, ScanSettings } from './chatTypes';
 import type { ApiClient } from './client';
 import type { DevicePlatform, Features, GoogleChallenge, Me, Payee, Recipient, SearchResult, TokenResponse, UsernameAvailability } from './types';
 
@@ -50,6 +51,28 @@ export function endpoints(api: ApiClient) {
       recipient:intent.recipient,amountMinor:intent.amountMinor,note:intent.note,signals:intent.signals,sessionId:intent.sessionId,pin
     },{idempotencyKey:intent.key}),
     transfer: (id:string,signal?:AbortSignal) => api.get<Transfer>('/v1/transfers/'+encodeURIComponent(id),{signal}),
+    // P18 chat
+    startChat: (recipient: string) => api.post<Conversation>('/v1/conversations', { recipient }),
+    conversations: (cursor?: string, signal?: AbortSignal) =>
+      api.get<{ items: Conversation[]; nextCursor: string | null }>('/v1/conversations' + (cursor ? '?cursor=' + encodeURIComponent(cursor) : ''), { signal }),
+    conversation: (id: string, signal?: AbortSignal) => api.get<Conversation>('/v1/conversations/' + encodeURIComponent(id), { signal }),
+    messages: (id: string, page: { before?: number; after?: number }, signal?: AbortSignal) =>
+      api.get<MessagePage>('/v1/conversations/' + encodeURIComponent(id) + '/messages'
+        + (page.after != null ? '?after=' + page.after : page.before != null ? '?before=' + page.before : ''), { signal }),
+    sendMessage: (id: string, body: { clientMessageId: string; kind: 'TEXT' | 'IMAGE'; text?: string; imageBase64?: string }) =>
+      api.post<ChatMessage>('/v1/conversations/' + encodeURIComponent(id) + '/messages', body),
+    readChat: (id: string, seq: number) => api.put<void>('/v1/conversations/' + encodeURIComponent(id) + '/read', { seq }),
+    blockChat: (id: string) => api.post<Conversation>('/v1/conversations/' + encodeURIComponent(id) + '/block', {}),
+    unblockChat: (id: string) => api.delete<Conversation>('/v1/conversations/' + encodeURIComponent(id) + '/block'),
+    reportChat: (id: string, reason: string, messageId?: string) =>
+      api.post<void>('/v1/conversations/' + encodeURIComponent(id) + '/report', { reason, ...(messageId ? { messageId } : {}) }),
+    chatImage: (path: string) => api.get<Blob>(path, { responseType: 'blob' }),
+    chatScan: () => api.get<ScanSettings>('/v1/me/chat-scan'),
+    setChatScan: (enabled: boolean) => api.put<ScanSettings>('/v1/me/chat-scan', { enabled }),
+    chatScanNotice: () => api.post<ScanSettings>('/v1/me/chat-scan/notice', {}),
+    pairTransfers: (peer: string, cursor?: string, signal?: AbortSignal) =>
+      api.get<{ items: Transfer[]; nextCursor: string | null }>('/v1/transfers?limit=25&peer=' + encodeURIComponent(peer)
+        + (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''), { signal }),
     history: (cursor?:string,signal?:AbortSignal) => api.get<{items:Transfer[];nextCursor:string|null}>('/v1/transfers?limit=25'+(cursor?'&cursor='+encodeURIComponent(cursor):''),{signal}),
     answer: (id:string,turnSeq:number,answer:string) => api.post<Transfer>('/v1/transfers/'+encodeURIComponent(id)+'/answers',{turnSeq,answer}),
     release: (id:string,expectedVersion:number,pin:string) => api.post<Transfer>('/v1/transfers/'+encodeURIComponent(id)+'/release',{expectedVersion,pin}),

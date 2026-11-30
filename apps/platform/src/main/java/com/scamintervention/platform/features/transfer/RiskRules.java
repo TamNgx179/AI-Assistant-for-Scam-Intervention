@@ -16,7 +16,31 @@ import com.scamintervention.platform.features.transfer.dto.SignalsDto;
 final class RiskRules {
 
     /** The rules that fired (empty: none) and the resulting lane. */
-    record Verdict(Lane lane, List<String> fired, Double amountVsBaseline, SessionEffect session) {
+    record Verdict(Lane lane, List<String> fired, Double amountVsBaseline, SessionEffect session, boolean chatHold) {
+
+        Verdict(Lane lane, List<String> fired, Double amountVsBaseline, SessionEffect session) {
+            this(lane, fired, amountVsBaseline, session, false);
+        }
+    }
+
+    /** The sender's chat risk with this recipient (P18): HIGH, a recent MEDIUM, or nothing that counts. */
+    enum ChatEffect {
+        NONE,
+        MEDIUM,
+        HIGH
+    }
+
+    /**
+     * Applies the chat signal after the rules (P18). It can only hold more: HIGH sends a green or grey
+     * transfer to red, a recent MEDIUM holds a green or grey one. A transfer already red keeps its
+     * own reason. No chat result changes nothing.
+     */
+    static Verdict withChat(Verdict verdict, ChatEffect chat) {
+        if (chat == ChatEffect.NONE || verdict.lane() == Lane.RED) {
+            return verdict;
+        }
+        Lane lane = chat == ChatEffect.HIGH ? Lane.RED : verdict.lane();
+        return new Verdict(lane, verdict.fired(), verdict.amountVsBaseline(), verdict.session(), true);
     }
 
     /** Whether the session score decided the lane's outcome (docs/spec.md rules 5 and 36). */

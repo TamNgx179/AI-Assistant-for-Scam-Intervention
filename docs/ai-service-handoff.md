@@ -150,3 +150,12 @@ Converse lỗi, trả kết quả không hợp lệ hoặc Redis tắt khiến i
 
 ## Part17 mobile boundary
 App gửi các sự kiện hành vi dạng số qua session API và hiển thị câu hỏi / recommendation qua transfer API hiện có, không gọi OpenAI trực tiếp. Nhóm AI tiếp tục sở hữu model, prompt và chất lượng tiếng Việt. `call_active` chỉ là trạng thái quan sát được, không phải nội dung cuộc gọi hay bằng chứng gian lận; thiếu tín hiệu không có nghĩa là không có cuộc gọi. Rủi ro trước khi tạo lệnh chỉ là xem trước; hỏi đáp chỉ được lưu từ lượt hiện tại của lệnh HELD. Không có luồng khiếu nại của khách hàng.
+
+## P18 — AnalyzeConversation (việc của đội AI)
+RPC mới trong `ai.v1` (không phá vỡ contract cũ): `AnalyzeConversation(AnalyzeConversationRequest) returns (AnalyzeConversationResponse)`, mục tiêu ≤ 3 s, platform đặt deadline 3 s, có circuit breaker riêng.
+
+- **Platform gửi:** `conversation_ref` (mã băm, không phải id người dùng), tối đa 20 dòng `ChatLine { role: CHAT_ROLE_SELF | CHAT_ROLE_OTHER, text, at_ms }`, cũ trước mới sau. SELF là người được bảo vệ (người sẽ thấy cảnh báo); mỗi cuộc trò chuyện được gọi một lần cho mỗi người. Văn bản đã che: số ≥ 9 chữ số → `[SO]`, email → `[EMAIL]`, link → `[LINK tên-miền]`. Không có ảnh, tên, số tài khoản.
+- **Platform cần nhận:** `risk_level` LOW / MEDIUM / HIGH (UNSPECIFIED = trả lời hỏng), `reason_codes` nội bộ (không hiện cho người dùng).
+- **Chỉ gọi khi** cả hai người bật quét và đã đồng ý; gom tin trong 10 s; tối đa 50 lần / cuộc / ngày. Lỗi, timeout, trả lời hỏng → giữ kết quả cũ, chat vẫn chạy.
+- **Platform dùng kết quả:** cảnh báo trong chat cho người được bảo vệ (MEDIUM / HIGH); khi người đó chuyển tiền cho người kia, HIGH → làn đỏ, MEDIUM trong 24 h → giữ lệnh (`CHAT_RISK`).
+- **Cần đội AI:** mô hình tiếng Việt cho lừa đảo qua tin nhắn (giả danh, đòi OTP, "tài khoản an toàn", việc nhẹ lương cao, đầu tư…); không suy diễn từ lời của chính người được bảo vệ; độ trễ ≤ 3 s; tập đánh giá. Stub hiện chỉ dò vài cụm từ cố định để demo.
