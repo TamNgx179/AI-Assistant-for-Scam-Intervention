@@ -234,3 +234,5 @@ Luồng chuyển tiền trên app (PIN, xác minh lệnh HELD, lịch sử, push
 
 ## Part18 nhắn tin 1-1
 Chat giữa hai người dùng (ảnh, giao dịch trong dòng tin, chặn / báo cáo) và quét tin nhắn lừa đảo có đồng ý của cả hai bên: [mobile-chat](docs/mobile-chat.md). Contract AI: `AnalyzeConversation` trong [ai-service-handoff](docs/ai-service-handoff.md).
+
+Trợ lý AI hỏi đáp về lừa đảo (ghim đầu tab Tin nhắn và nút nổi góc phải trang chủ, lịch sử riêng từng người, xoá được, có câu trả lời dự phòng khi AI lỗi): [mobile-assistant](docs/mobile-assistant.md). Contract AI: `AssistantChat`; bàn giao cho đội AI: [ai-assistant-handoff](docs/ai-assistant-handoff.md).

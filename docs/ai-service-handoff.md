@@ -159,3 +159,15 @@ RPC mới trong `ai.v1` (không phá vỡ contract cũ): `AnalyzeConversation(An
 - **Chỉ gọi khi** cả hai người bật quét và đã đồng ý; gom tin trong 10 s; tối đa 50 lần / cuộc / ngày. Lỗi, timeout, trả lời hỏng → giữ kết quả cũ, chat vẫn chạy.
 - **Platform dùng kết quả:** cảnh báo trong chat cho người được bảo vệ (MEDIUM / HIGH); khi người đó chuyển tiền cho người kia, HIGH → làn đỏ, MEDIUM trong 24 h → giữ lệnh (`CHAT_RISK`).
 - **Cần đội AI:** mô hình tiếng Việt cho lừa đảo qua tin nhắn (giả danh, đòi OTP, "tài khoản an toàn", việc nhẹ lương cao, đầu tư…); không suy diễn từ lời của chính người được bảo vệ; độ trễ ≤ 3 s; tập đánh giá. Stub hiện chỉ dò vài cụm từ cố định để demo.
+
+## P19 — AssistantChat (việc của đội AI)
+Bàn giao đầy đủ (phân công, luồng, contract, ví dụ, guardrail, bộ đánh giá, cách chạy, checklist): [ai-assistant-handoff.md](ai-assistant-handoff.md).
+
+RPC mới trong `ai.v1` (không phá vỡ contract cũ): `AssistantChat(AssistantChatRequest) returns (AssistantChatResponse)`, mục tiêu ≤ 8 s. Platform đặt deadline 8 s (`app.ai.deadlines.assistant`), circuit breaker riêng và bulkhead riêng (10 lời gọi cùng lúc), để trợ lý chậm không bao giờ chiếm chỗ của quyết định chuyển tiền.
+
+- **Platform gửi:** `user_ref` (mã băm ổn định theo người dùng, không phải id hay số tài khoản), `message` (câu hỏi mới, 1–1000 ký tự), `history` tối đa 10 tin gần nhất của chính người đó với trợ lý (`ASSISTANT_ROLE_USER` / `ASSISTANT_ROLE_ASSISTANT`, cũ trước mới sau), `locale` = `vi`. Mọi văn bản đã che như ChatLine: số ≥ 9 chữ số → `[SO]`, email → `[EMAIL]`, link → `[LINK tên-miền]`.
+- **Platform không bao giờ gửi:** tên, số tài khoản, số dư, giao dịch, tin nhắn với người khác, quy tắc phát hiện, ngưỡng, điểm rủi ro hay làn quyết định. Trợ lý không biết và không được tiết lộ cách hệ thống phát hiện lừa đảo.
+- **Platform cần nhận:** `answer` (văn bản thuần, không rỗng, ≤ 2000 ký tự sau khi bỏ khoảng trắng hai đầu), `suggestions` tối đa 3 câu hỏi tiếp, mỗi câu ≤ 80 ký tự. Sai bất kỳ điều kiện nào được tính là trả lời hỏng.
+- **Khi lỗi, timeout, breaker mở, bulkhead đầy hoặc trả lời hỏng:** platform tự trả lời bằng lời khuyên chung theo chủ đề (OTP / mật khẩu, giả danh công an–ngân hàng, việc nhẹ lương cao, đầu tư, vay, đường dẫn lạ, đã lỡ chuyển tiền, chung), đánh dấu `fallback`, và lưu như câu trả lời thường.
+- **Guardrail cần đội AI:** chỉ đưa lời khuyên; không đòi OTP, mật khẩu, PIN hay số tài khoản; không khẳng định chắc chắn "là lừa đảo" hay "không phải lừa đảo"; không hướng dẫn cách lừa người khác; từ chối câu hỏi ngoài chủ đề an toàn tài chính một cách lịch sự; câu trả lời ngắn, tiếng Việt dễ hiểu cho người lớn tuổi. Stub hiện chỉ dò từ khoá để demo (câu trả lời bắt đầu bằng `[Stub]`).
+- **Giới hạn phía platform:** 10 câu / phút và 60 câu / ngày mỗi người; thử lại cùng `clientMessageId` không gọi AI lần nữa.

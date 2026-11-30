@@ -87,6 +87,7 @@ export type FeatureKey =
   | 'USERNAME_CHANGE'
   | 'PUSH_NOTIFICATIONS'
   | 'CHAT'
-  | 'CHAT_SCAN';
+  | 'CHAT_SCAN'
+  | 'ASSISTANT';
 
 export type Features = Record<FeatureKey, boolean>;

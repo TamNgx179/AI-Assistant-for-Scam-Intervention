@@ -71,3 +71,20 @@ test('analyzeConversation: money talk is MEDIUM, small talk LOW', () => {
   assert.equal(rules.analyzeConversation({ lines: [{ role: 'CHAT_ROLE_OTHER', text: 'Cho mình vay ít tiền' }] }).riskLevel, 'RISK_LEVEL_MEDIUM');
   assert.equal(rules.analyzeConversation({ lines: [{ role: 'CHAT_ROLE_OTHER', text: 'Tối nay đi ăn không' }] }).riskLevel, 'RISK_LEVEL_LOW');
 });
+
+test('assistantChat: keywords pick a topic answer with at most 3 short suggestions', () => {
+  const cases = [
+    ['Họ đòi MÃ OTP của tôi', 'OTP'],
+    ['Người tự xưng công an gọi', 'Cơ quan nhà nước'],
+    ['Lỡ chuyển tiền cho kẻ gian thì làm gì?', 'tổng đài'],
+    ['Có nên bấm [LINK evil.test] không', 'đường dẫn'],
+    ['xin chào', 'trợ lý an toàn'],
+  ];
+  for (const [message, expected] of cases) {
+    const answer = rules.assistantChat({ message, history: [] });
+    assert.ok(answer.answer.includes(expected), `${message} -> ${answer.answer}`);
+    assert.ok(answer.answer.length <= 2000);
+    assert.ok(answer.suggestions.length <= 3);
+    for (const suggestion of answer.suggestions) assert.ok(suggestion.length <= 80);
+  }
+});

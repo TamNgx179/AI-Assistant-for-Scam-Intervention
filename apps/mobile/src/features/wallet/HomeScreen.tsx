@@ -14,6 +14,7 @@ import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { messageFor } from '@/api/messages';
+import { AssistantFab } from '@/features/assistant/AssistantEntry';
 import { Avatar } from '@/ui/Avatar';
 import { Card } from '@/ui/Card';
 import { formatMoney, greeting, groupAccount } from '@/ui/format';
@@ -56,91 +57,94 @@ export function HomeScreen() {
   };
 
   return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: colors.background }}
-      contentContainerStyle={{ paddingBottom: 32 }}
-      refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => void refetch()} tintColor={colors.white} colors={[colors.primary]} />}
-    >
-      <LinearGradient colors={heroGradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.header, { paddingTop: insets.top + 12 }]}>
-        <View style={styles.topRow}>
-          <View style={{ flex: 1 }}>
-            <Text variant="label" color="rgba(255,255,255,0.8)">
-              {greeting()}
-            </Text>
-            {me ? (
-              <Text variant="heading" color={colors.white} numberOfLines={1}>
-                {me.username ? `@${me.username}` : me.email}
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
+      <ScrollView
+        style={{ flex: 1, backgroundColor: colors.background }}
+        contentContainerStyle={{ paddingBottom: 96 }}
+        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => void refetch()} tintColor={colors.white} colors={[colors.primary]} />}
+      >
+        <LinearGradient colors={heroGradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.header, { paddingTop: insets.top + 12 }]}>
+          <View style={styles.topRow}>
+            <View style={{ flex: 1 }}>
+              <Text variant="label" color="rgba(255,255,255,0.8)">
+                {greeting()}
               </Text>
-            ) : (
-              <Skeleton width={140} height={20} style={{ marginTop: 4, backgroundColor: 'rgba(255,255,255,0.25)' }} />
+              {me ? (
+                <Text variant="heading" color={colors.white} numberOfLines={1}>
+                  {me.username ? `@${me.username}` : me.email}
+                </Text>
+              ) : (
+                <Skeleton width={140} height={20} style={{ marginTop: 4, backgroundColor: 'rgba(255,255,255,0.25)' }} />
+              )}
+            </View>
+            {me && (
+              <Pressable accessibilityRole="button" accessibilityLabel="Mở hồ sơ" onPress={() => router.push('/profile')} style={styles.avatarButton}>
+                <Avatar name={me.username ?? me.email} uri={me.avatarUrl} size={42} />
+              </Pressable>
             )}
           </View>
-          {me && (
-            <Pressable accessibilityRole="button" accessibilityLabel="Mở hồ sơ" onPress={() => router.push('/profile')} style={styles.avatarButton}>
-              <Avatar name={me.username ?? me.email} uri={me.avatarUrl} size={42} />
-            </Pressable>
-          )}
-        </View>
 
-        <Animated.View entering={enter(0)} style={styles.balanceCard}>
-          <View style={styles.balanceRow}>
-            <Text variant="label" color="rgba(255,255,255,0.85)">
-              Số dư ví
-            </Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={showBalance ? 'Ẩn số dư' : 'Hiện số dư'}
-              onPress={() => setShowBalance((value) => !value)}
-              style={styles.eye}
-            >
-              {showBalance ? <EyeOff size={20} color={colors.white} /> : <Eye size={20} color={colors.white} />}
-            </Pressable>
-          </View>
-          {me ? (
-            <Text variant="money" color={colors.white} accessibilityLabel={showBalance ? `Số dư ${formatMoney(me.balanceMinor)}` : 'Số dư đang ẩn'}>
-              {showBalance ? formatMoney(me.balanceMinor) : '••••••• ₫'}
-            </Text>
-          ) : (
-            <Skeleton width={200} height={36} style={{ backgroundColor: 'rgba(255,255,255,0.25)' }} />
-          )}
-          {me && (
-            <Pressable accessibilityRole="button" accessibilityLabel={`Sao chép số tài khoản ${me.accountNumber}`} onPress={() => void copyAccount()} style={styles.accountChip}>
-              <Text variant="label" color={colors.white}>
-                STK {groupAccount(me.accountNumber)}
+          <Animated.View entering={enter(0)} style={styles.balanceCard}>
+            <View style={styles.balanceRow}>
+              <Text variant="label" color="rgba(255,255,255,0.85)">
+                Số dư ví
               </Text>
-              <Copy size={14} color={colors.white} />
-            </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={showBalance ? 'Ẩn số dư' : 'Hiện số dư'}
+                onPress={() => setShowBalance((value) => !value)}
+                style={styles.eye}
+              >
+                {showBalance ? <EyeOff size={20} color={colors.white} /> : <Eye size={20} color={colors.white} />}
+              </Pressable>
+            </View>
+            {me ? (
+              <Text variant="money" color={colors.white} accessibilityLabel={showBalance ? `Số dư ${formatMoney(me.balanceMinor)}` : 'Số dư đang ẩn'}>
+                {showBalance ? formatMoney(me.balanceMinor) : '••••••• ₫'}
+              </Text>
+            ) : (
+              <Skeleton width={200} height={36} style={{ backgroundColor: 'rgba(255,255,255,0.25)' }} />
+            )}
+            {me && (
+              <Pressable accessibilityRole="button" accessibilityLabel={`Sao chép số tài khoản ${me.accountNumber}`} onPress={() => void copyAccount()} style={styles.accountChip}>
+                <Text variant="label" color={colors.white}>
+                  STK {groupAccount(me.accountNumber)}
+                </Text>
+                <Copy size={14} color={colors.white} />
+              </Pressable>
+            )}
+          </Animated.View>
+        </LinearGradient>
+
+        <View style={styles.body}>
+          {pending.data&&<Card style={{marginBottom:16}}><Notice message="Có lệnh chuyển chưa rõ kết quả. Kiểm tra trước khi chuyển tiếp."/>
+            <Button title="Kiểm tra lệnh trước" onPress={()=>{useTransferDraft.getState().set({owner:me!.id,intent:pending.data});router.push('/transfer/review');}}/></Card>}
+          {isError && !me ? (
+            <ErrorState message={messageFor(error)} onRetry={() => void refetch()} />
+          ) : (
+            <>
+              <Animated.View entering={enter(1)}>
+                <Card raised={2} style={styles.actions}>
+                  {ACTIONS.map((action) => (
+                    <PressScale key={action.label} accessibilityRole="button" accessibilityLabel={action.label} onPress={action.onPress} style={styles.action}>
+                      <View style={[styles.actionIcon, { backgroundColor: action.bg }]}>
+                        <action.Icon size={24} color={action.fg} />
+                      </View>
+                      <Text variant="caption" center color={colors.ink} style={{ fontFamily: 'BeVietnamPro_500Medium' }}>
+                        {action.label}
+                      </Text>
+                    </PressScale>
+                  ))}
+                </Card>
+              </Animated.View>
+
+            </>
           )}
-        </Animated.View>
-      </LinearGradient>
-
-      <View style={styles.body}>
-        {pending.data&&<Card style={{marginBottom:16}}><Notice message="Có lệnh chuyển chưa rõ kết quả. Kiểm tra trước khi chuyển tiếp."/>
-          <Button title="Kiểm tra lệnh trước" onPress={()=>{useTransferDraft.getState().set({owner:me!.id,intent:pending.data});router.push('/transfer/review');}}/></Card>}
-        {isError && !me ? (
-          <ErrorState message={messageFor(error)} onRetry={() => void refetch()} />
-        ) : (
-          <>
-            <Animated.View entering={enter(1)}>
-              <Card raised={2} style={styles.actions}>
-                {ACTIONS.map((action) => (
-                  <PressScale key={action.label} accessibilityRole="button" accessibilityLabel={action.label} onPress={action.onPress} style={styles.action}>
-                    <View style={[styles.actionIcon, { backgroundColor: action.bg }]}>
-                      <action.Icon size={24} color={action.fg} />
-                    </View>
-                    <Text variant="caption" center color={colors.ink} style={{ fontFamily: 'BeVietnamPro_500Medium' }}>
-                      {action.label}
-                    </Text>
-                  </PressScale>
-                ))}
-              </Card>
-            </Animated.View>
-
-          </>
-        )}
-        {isPending && !me && <Skeleton height={110} style={{ borderRadius: radius.lg }} />}
-      </View>
-    </ScrollView>
+          {isPending && !me && <Skeleton height={110} style={{ borderRadius: radius.lg }} />}
+        </View>
+      </ScrollView>
+      <AssistantFab />
+    </View>
   );
 }
 

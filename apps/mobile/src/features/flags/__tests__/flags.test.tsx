@@ -26,6 +26,7 @@ const ALL_ON: Features = {
   RECIPIENT_SEARCH: true,
   CHAT: true,
   CHAT_SCAN: true,
+  ASSISTANT: true,
   QR_SCAN: true,
   AVATAR_UPLOAD: true,
   USERNAME_CHANGE: true,

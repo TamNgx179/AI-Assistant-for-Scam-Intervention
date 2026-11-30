@@ -408,3 +408,6 @@ Xem [mobile-transfer](mobile-transfer.md) cho luồng app, PIN, khôi phục cù
 
 ## Part18 chat 1-1
 Xem [mobile-chat](mobile-chat.md): bảng `conversation`, `chat_message`, `chat_image`, `chat_risk`, `chat_settings`, `chat_block`, `chat_report` (V15); feature `chat` (api), RPC `AnalyzeConversation` chạy nền, chỉ khi cả hai thành viên đồng ý quét. Rủi ro chat chỉ có thể giữ thêm lệnh chuyển tới đúng người đó (`CHAT_RISK`), không bao giờ thả lệnh.
+
+## Part19 trợ lý AI
+Xem [mobile-assistant](mobile-assistant.md): bảng `assistant_message` (V16), feature `assistant` (api), RPC `AssistantChat` (deadline 8 s, bulkhead riêng). Trợ lý chỉ nhận câu hỏi đã che và vài tin gần nhất với chính nó; không bao giờ nhận dữ liệu tài khoản, giao dịch hay cách hệ thống phát hiện lừa đảo. AI lỗi → platform trả lời bằng lời khuyên chung theo chủ đề (`fallback`). Trợ lý không giữ hay thả lệnh chuyển tiền nào.

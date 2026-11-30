@@ -106,6 +106,11 @@ public class ScriptedAiConfig {
         }
 
         @Override
+        public AiResult<AssistantReply> assistantChat(AssistantQuery query) {
+            return delegate.assistantChat(query);
+        }
+
+        @Override
         public void warmUp() {
             delegate.warmUp();
         }
@@ -172,6 +177,41 @@ public class ScriptedAiConfig {
                     .setRiskLevel(chatLevel).addReasonCodes("SCRIPTED").build());
             observer.onCompleted();
         }
+        /** P19: how AssistantChat answers. */
+        public enum AssistantMode { OK, SLOW, ERROR, BLANK, TOO_LONG, TOO_MANY_SUGGESTIONS }
+
+        public static final String ASSISTANT_ANSWER = "Đây là câu trả lời thử của trợ lý.";
+        public volatile AssistantMode assistantMode = AssistantMode.OK;
+        public volatile long assistantDelayMillis = 9000;
+        public final AtomicInteger assistantCalls = new AtomicInteger();
+        public final java.util.Queue<com.scamintervention.platform.features.ai.grpc.v1.AssistantChatRequest> assistantRequests =
+                new java.util.concurrent.ConcurrentLinkedQueue<>();
+
+        @Override
+        public void assistantChat(com.scamintervention.platform.features.ai.grpc.v1.AssistantChatRequest request,
+                StreamObserver<com.scamintervention.platform.features.ai.grpc.v1.AssistantChatResponse> observer) {
+            assistantCalls.incrementAndGet();
+            assistantRequests.add(request);
+            var response = com.scamintervention.platform.features.ai.grpc.v1.AssistantChatResponse.newBuilder()
+                    .setAnswer(ASSISTANT_ANSWER).addSuggestions("Hỏi tiếp 1").addSuggestions("Hỏi tiếp 2");
+            switch (assistantMode) {
+                case OK -> { }
+                case SLOW -> {
+                    try { Thread.sleep(assistantDelayMillis); }
+                    catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+                }
+                case ERROR -> {
+                    observer.onError(Status.INTERNAL.asRuntimeException());
+                    return;
+                }
+                case BLANK -> response.setAnswer("   ");
+                case TOO_LONG -> response.setAnswer("a".repeat(2001));
+                case TOO_MANY_SUGGESTIONS -> response.addSuggestions("3").addSuggestions("4");
+            }
+            observer.onNext(response.build());
+            observer.onCompleted();
+        }
+
         public volatile SessionMode sessionMode = SessionMode.LOW;
         public final AtomicInteger scoreCalls = new AtomicInteger();
         /** Highest {@code last_seq} any ScoreSession call carried. */

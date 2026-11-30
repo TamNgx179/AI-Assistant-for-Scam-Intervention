@@ -1,4 +1,5 @@
 import type { Transfer, TransferIntent, SessionBatch, BehaviourEvent } from './transferTypes';
+import type { AssistantExchange, AssistantPage } from './assistantTypes';
 import type { ChatMessage, Conversation, MessagePage, ScanSettings } from './chatTypes';
 import type { ApiClient } from './client';
 import type { DevicePlatform, Features, GoogleChallenge, Me, Payee, Recipient, SearchResult, TokenResponse, UsernameAvailability } from './types';
@@ -73,6 +74,11 @@ export function endpoints(api: ApiClient) {
     pairTransfers: (peer: string, cursor?: string, signal?: AbortSignal) =>
       api.get<{ items: Transfer[]; nextCursor: string | null }>('/v1/transfers?limit=25&peer=' + encodeURIComponent(peer)
         + (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''), { signal }),
+    // P19 safety assistant
+    assistantHistory: (before?: number, signal?: AbortSignal) =>
+      api.get<AssistantPage>('/v1/assistant/messages' + (before != null ? '?before=' + before : ''), { signal }),
+    askAssistant: (body: { clientMessageId: string; text: string }) => api.post<AssistantExchange>('/v1/assistant/messages', body),
+    clearAssistant: () => api.delete<void>('/v1/assistant/messages'),
     history: (cursor?:string,signal?:AbortSignal) => api.get<{items:Transfer[];nextCursor:string|null}>('/v1/transfers?limit=25'+(cursor?'&cursor='+encodeURIComponent(cursor):''),{signal}),
     answer: (id:string,turnSeq:number,answer:string) => api.post<Transfer>('/v1/transfers/'+encodeURIComponent(id)+'/answers',{turnSeq,answer}),
     release: (id:string,expectedVersion:number,pin:string) => api.post<Transfer>('/v1/transfers/'+encodeURIComponent(id)+'/release',{expectedVersion,pin}),

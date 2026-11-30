@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { Conversation } from '@/api/chatTypes';
 import { messageFor } from '@/api/messages';
+import { AssistantRow } from '@/features/assistant/AssistantEntry';
 import { useFeatures } from '@/features/flags/useFeatures';
 import { usePayees } from '@/features/wallet/queries';
 import { fd } from '@/session/session';
@@ -62,7 +63,7 @@ function Row({ item }: { item: Conversation }) {
   );
 }
 
-/** "Tin nhắn" tab (P18): saved payees on top, then conversations newest first with unread and warnings. */
+/** "Tin nhắn" tab (P18): the assistant pinned first (P19), saved payees, then conversations newest first with unread and warnings. */
 export function ChatListScreen() {
   const insets = useSafeAreaInsets();
   const owner = useSession((s) => s.me?.id);
@@ -97,6 +98,7 @@ export function ChatListScreen() {
 
   const header = (
     <View>
+      <AssistantRow />
       {(payees.data?.length ?? 0) > 0 && (
         <View style={styles.section}>
           <View style={styles.sectionHead}>
@@ -146,7 +148,10 @@ export function ChatListScreen() {
         )}
       </View>
       {!chatOn ? (
-        <EmptyState icon={MessageCircle} title="Nhắn tin đang tạm tắt" message="Bạn vẫn chuyển tiền và xem lịch sử như bình thường." />
+        <View style={styles.body}>
+          <AssistantRow />
+          <EmptyState icon={MessageCircle} title="Nhắn tin đang tạm tắt" message="Bạn vẫn chuyển tiền và xem lịch sử như bình thường." />
+        </View>
       ) : (
         <FlatList
           data={items}

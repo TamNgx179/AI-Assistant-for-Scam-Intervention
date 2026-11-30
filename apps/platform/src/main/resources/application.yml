@@ -68,6 +68,7 @@ app:
       score-session: 300ms
       assess: 800ms
       converse: 4s
+      assistant: 8s
     circuit-breaker:
       sliding-window-size: 20
       failure-rate-threshold: 50
@@ -77,6 +78,7 @@ app:
       permitted-calls-in-half-open-state: 3
     bulkhead:
       max-concurrent-calls: 20
+      assistant-concurrent-calls: 10
   auth:
     jwt-secret: ${JWT_SECRET:}
     access-token-ttl: 15m
@@ -174,6 +176,11 @@ app:
     executor-threads: 4
     executor-queue: 100
     medium-fresh-for: 24h
+  # P19 safety assistant: questions per user, and earlier messages sent along (all masked).
+  assistant:
+    messages-per-minute: 10
+    messages-per-day: 60
+    history-turns: 10
   outbox:
     enabled: true
     poll-interval: 500ms
