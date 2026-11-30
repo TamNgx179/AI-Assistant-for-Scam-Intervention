@@ -92,7 +92,7 @@ class AiStubContractTest {
                 List.of(new AssistantTurn(true, "Chào"), new AssistantTurn(false, "Chào bạn"))));
         assertThat(reply).isInstanceOf(AiResult.Ok.class);
         AssistantReply ok = ((AiResult.Ok<AssistantReply>) reply).value();
-        assertThat(ok.answer()).startsWith("[Stub]").contains("OTP");
+        assertThat(ok.answer()).doesNotStartWith("[Stub]").contains("OTP");
         assertThat(ok.suggestions()).isNotEmpty().hasSizeLessThanOrEqualTo(AssistantReply.MAX_SUGGESTIONS);
     }
 

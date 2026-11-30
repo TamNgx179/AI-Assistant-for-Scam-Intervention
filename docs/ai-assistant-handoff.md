@@ -12,7 +12,7 @@ Cập nhật 30/11/2026. Đọc kèm: [ai-service-handoff.md](ai-service-handoff
 | API `/v1/assistant/messages`, lưu lịch sử (bảng `assistant_message`), xoá, chống gửi trùng, giới hạn 10 câu/phút và 60 câu/ngày, cờ `ASSISTANT` | Platform | Xong |
 | Che dữ liệu trước khi gửi AI, mã người dùng ẩn danh, không gửi dữ liệu tài khoản | Platform | Xong |
 | Gọi RPC `AssistantChat` (deadline 8 s, circuit breaker và bulkhead riêng), kiểm tra câu trả lời, câu trả lời dự phòng theo chủ đề khi AI lỗi | Platform | Xong |
-| Stub Node trả lời theo từ khoá (`[Stub] …`) để chạy thử | Platform | Xong, chỉ để demo |
+| Stub Node trả lời theo từ khoá để chạy thử | Platform | Xong, chỉ để demo |
 | **Cài đặt RPC `AssistantChat` thật trong ai-service** | **Đội AI** | Cần làm |
 | **Chọn mô hình (vd. OpenAI qua key phía server), viết system prompt, cấu hình nhiệt độ, độ dài** | **Đội AI** | Cần làm |
 | **Kiến thức về các kiểu lừa đảo ở Việt Nam (nội dung, nguồn, cách cập nhật)** | **Đội AI** | Cần làm |
@@ -172,7 +172,7 @@ Báo cáo: tỉ lệ đạt theo nhóm, p50/p95 độ trễ, chi phí trung bìn
 
 ## 9. Chạy thử và tích hợp
 
-Stub hiện tại (trả lời theo từ khoá, có `[Stub]` ở đầu):
+Stub hiện tại (trả lời theo từ khoá; từ P20 không còn tiền tố `[Stub]`, nên app không phân biệt được câu trả lời stub hay AI thật — kiểm tra `AI_SERVICE_TARGET` trên server):
 
 ```bash
 cd stubs/ai-stub && npm ci && npm start     # nghe 127.0.0.1:50051

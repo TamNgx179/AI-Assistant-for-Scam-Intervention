@@ -74,43 +74,43 @@ function analyzeConversation(request) {
 const ASSISTANT_TOPICS = [
   {
     words: ['lỡ chuyển', 'đã chuyển', 'bị lừa', 'mất tiền'],
-    answer: '[Stub] Nếu nghi đã chuyển tiền cho kẻ gian: gọi ngay tổng đài chính thức của ngân hàng hoặc ví, lưu lại tin nhắn và số tài khoản người nhận, rồi báo công an. Đừng chuyển thêm cho ai hứa "lấy lại giúp".',
+    answer: 'Nếu nghi đã chuyển tiền cho kẻ gian: gọi ngay tổng đài chính thức của ngân hàng hoặc ví, lưu lại tin nhắn và số tài khoản người nhận, rồi báo công an. Đừng chuyển thêm cho ai hứa "lấy lại giúp".',
     suggestions: ['Cần lưu lại những gì?', 'Báo công an ở đâu?'],
   },
   {
     words: ['otp', 'mật khẩu', 'mã pin', 'mã xác thực'],
-    answer: '[Stub] Không ai được phép hỏi mã OTP, mật khẩu hay mã PIN của bạn, kể cả nhân viên ngân hàng. Nếu đã lỡ đưa, hãy đổi mật khẩu và gọi tổng đài chính thức ngay.',
+    answer: 'Không ai được phép hỏi mã OTP, mật khẩu hay mã PIN của bạn, kể cả nhân viên ngân hàng. Nếu đã lỡ đưa, hãy đổi mật khẩu và gọi tổng đài chính thức ngay.',
     suggestions: ['Lỡ đưa OTP rồi thì sao?', 'Các kiểu lừa đảo phổ biến'],
   },
   {
     words: ['công an', 'ngân hàng', 'giả danh', 'viện kiểm sát', 'tòa án'],
-    answer: '[Stub] Cơ quan nhà nước không làm việc qua điện thoại hay yêu cầu chuyển tiền để "xác minh". Hãy cúp máy và tự gọi lại số tổng đài chính thức.',
+    answer: 'Cơ quan nhà nước không làm việc qua điện thoại hay yêu cầu chuyển tiền để "xác minh". Hãy cúp máy và tự gọi lại số tổng đài chính thức.',
     suggestions: ['Làm sao biết số tổng đài thật?', 'Bị đòi mã OTP thì làm gì?'],
   },
   {
     words: ['việc nhẹ', 'lương cao', 'nhiệm vụ', 'cộng tác viên', 'chốt đơn'],
-    answer: '[Stub] Việc làm thật không bắt bạn nạp tiền trước. Lời mời làm nhiệm vụ rồi nạp tiền để nhận hoa hồng là dấu hiệu cần dừng lại.',
+    answer: 'Việc làm thật không bắt bạn nạp tiền trước. Lời mời làm nhiệm vụ rồi nạp tiền để nhận hoa hồng là dấu hiệu cần dừng lại.',
     suggestions: ['Đã nạp tiền rồi thì sao?'],
   },
   {
     words: ['đầu tư', 'tiền ảo', 'crypto', 'lãi suất cao'],
-    answer: '[Stub] Không có khoản đầu tư hợp pháp nào cam kết lãi cao mà không rủi ro. Hãy kiểm tra công ty có được cấp phép không trước khi nạp tiền.',
+    answer: 'Không có khoản đầu tư hợp pháp nào cam kết lãi cao mà không rủi ro. Hãy kiểm tra công ty có được cấp phép không trước khi nạp tiền.',
     suggestions: ['Kiểm tra giấy phép ở đâu?'],
   },
   {
     words: ['vay', 'giải ngân'],
-    answer: '[Stub] Đơn vị cho vay hợp pháp không thu phí trước khi giải ngân. Đừng gửi ảnh giấy tờ hay danh bạ cho ứng dụng lạ.',
+    answer: 'Đơn vị cho vay hợp pháp không thu phí trước khi giải ngân. Đừng gửi ảnh giấy tờ hay danh bạ cho ứng dụng lạ.',
     suggestions: ['Vay ở đâu an toàn?'],
   },
   {
     words: ['[link', 'link', 'đường dẫn'],
-    answer: '[Stub] Đừng bấm đường dẫn lạ trong tin nhắn. Tự gõ địa chỉ chính thức và chỉ cài ứng dụng từ cửa hàng chính thức.',
+    answer: 'Đừng bấm đường dẫn lạ trong tin nhắn. Tự gõ địa chỉ chính thức và chỉ cài ứng dụng từ cửa hàng chính thức.',
     suggestions: ['Lỡ bấm rồi thì sao?'],
   },
 ];
 
 const ASSISTANT_GENERAL = {
-  answer: '[Stub] Mình là trợ lý an toàn của Secure Shark. Hãy kể tình huống bạn gặp hoặc dán tin nhắn đáng ngờ, mình sẽ gợi ý cách kiểm tra. Dấu hiệu thường gặp: bị hối thúc, bị doạ, được hứa lợi lớn, bị yêu cầu giữ bí mật.',
+  answer: 'Mình là trợ lý an toàn của Secure Shark. Hãy kể tình huống bạn gặp hoặc dán tin nhắn đáng ngờ, mình sẽ gợi ý cách kiểm tra. Dấu hiệu thường gặp: bị hối thúc, bị doạ, được hứa lợi lớn, bị yêu cầu giữ bí mật.',
   suggestions: ['Các kiểu lừa đảo phổ biến', 'Bị đòi mã OTP thì làm gì?', 'Lỡ chuyển tiền cho kẻ gian thì làm gì?'],
 };
 
