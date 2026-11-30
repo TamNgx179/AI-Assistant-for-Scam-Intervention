@@ -38,6 +38,8 @@ export interface AuthLayoutProps {
   back?: boolean;
   /** Replaces the default back (router.back), e.g. to go to the previous step of a multi-step form. */
   onBack?: () => void;
+  /** Shorter hero and tighter spacing so the whole form (with Google and "Đăng ký") fits one 360x640 dp screen. */
+  compact?: boolean;
   children: ReactNode;
 }
 
@@ -46,10 +48,10 @@ export interface AuthLayoutProps {
  * white sheet with large top corners that overlaps it. The hero height never changes with the
  * keyboard, so fields do not jump under the user's finger.
  */
-export function AuthLayout({ title, subtitle, back, onBack, children }: AuthLayoutProps) {
+export function AuthLayout({ title, subtitle, back, onBack, compact = false, children }: AuthLayoutProps) {
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
-  const heroHeight = Math.max(230, Math.min(320, height * 0.36));
+  const heroHeight = compact ? Math.max(140, Math.min(240, height * 0.24)) : Math.max(230, Math.min(320, height * 0.36));
 
   const [keyboardOpen, setKeyboardOpen] = useState(Keyboard.isVisible());
   const scroll = useRef<ScrollView>(null);
@@ -161,9 +163,6 @@ export function AuthLayout({ title, subtitle, back, onBack, children }: AuthLayo
                     <ChevronLeft size={24} color={colors.white} />
                   </Pressable>
                 ) : null}
-                <Text variant="heading" color={colors.white} accessibilityRole="header">
-                  Secure Shark
-                </Text>
               </View>
               {/* Decorative: transparent artwork on the existing gradient, never focusable. */}
               <Animated.View
@@ -171,7 +170,8 @@ export function AuthLayout({ title, subtitle, back, onBack, children }: AuthLayo
                 pointerEvents="none"
                 accessibilityElementsHidden
                 importantForAccessibility="no-hide-descendants"
-                style={[styles.art, { height: heroHeight * 0.72 }]}
+                // Never under the status bar icons: the compact hero is short enough for that to happen.
+                style={[styles.art, { height: Math.min(heroHeight * 0.72, heroHeight - insets.top - 30 - 6) }]}
               >
                 <Image source={SHARK} resizeMode="contain" style={styles.shark} accessible={false} />
               </Animated.View>
@@ -180,7 +180,7 @@ export function AuthLayout({ title, subtitle, back, onBack, children }: AuthLayo
               onLayout={(event) => {
                 sheetTop.current = event.nativeEvent.layout.y;
               }}
-              style={[styles.sheet, { paddingBottom: insets.bottom + 24 }]}
+              style={[styles.sheet, compact && { paddingTop: 22 }, { paddingBottom: insets.bottom + (compact ? 8 : 24) }]}
             >
               <Text variant="title" accessibilityRole="header">
                 {title}
@@ -194,7 +194,7 @@ export function AuthLayout({ title, subtitle, back, onBack, children }: AuthLayo
                 onLayout={(event) => {
                   bodyTop.current = event.nativeEvent.layout.y;
                 }}
-                style={{ marginTop: 22 }}
+                style={{ marginTop: compact ? 14 : 22 }}
               >
                 {children}
               </View>
@@ -253,7 +253,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    marginVertical: 20,
+    marginVertical: 14,
   },
   line: { flex: 1, height: 1, backgroundColor: colors.border },
 });

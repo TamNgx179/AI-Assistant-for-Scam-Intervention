@@ -53,7 +53,7 @@ export function LoginScreen() {
   );
 
   return (
-    <AuthLayout title="Chào mừng trở lại" subtitle="Đăng nhập để quản lý ví và chuyển tiền an toàn.">
+    <AuthLayout title="Chào mừng trở lại" compact>
       {notice && <Notice tone="info" message={notice} />}
       {error && <Notice tone="danger" message={error} />}
       <Controller
@@ -137,14 +137,13 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-end',
     minHeight: minTouch,
     justifyContent: 'center',
-    marginTop: -6,
-    marginBottom: 6,
+    marginTop: -8,
   },
   switchRow: {
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
-    marginTop: 16,
+    marginTop: 4,
     gap: 2,
   },
   switchAction: {

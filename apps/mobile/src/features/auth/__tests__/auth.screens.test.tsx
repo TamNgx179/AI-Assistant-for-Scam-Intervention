@@ -36,6 +36,18 @@ describe('login', () => {
     expect(secure.get('fd.refreshToken')).toBe('refresh-1');
   });
 
+  // P20 fix: no brand text in the hero, no subtitle, one header; Google and "Đăng ký" on the same page
+  it('shows only the welcome header, with Google and the sign-up link', async () => {
+    fakeServer().install();
+    await renderScreen(<LoginScreen />);
+
+    expect(screen.getAllByRole('header').map((node) => node.props.children)).toEqual(['Chào mừng trở lại']);
+    expect(screen.queryByText('Secure Shark')).toBeNull();
+    expect(screen.queryByText('Đăng nhập để quản lý ví và chuyển tiền an toàn.')).toBeNull();
+    expect(await screen.findByText('Hoặc tiếp tục với')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Đăng ký' })).toBeTruthy();
+  });
+
   it('shows the credential error in Vietnamese', async () => {
     fakeServer().install().on('POST', '/v1/auth/login', { status: 401, body: { code: 'INVALID_CREDENTIALS' } });
     await renderScreen(<LoginScreen />);
