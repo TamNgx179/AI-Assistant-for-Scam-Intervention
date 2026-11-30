@@ -37,6 +37,8 @@ const INVALID = {
   scoreSession: () => ({ riskLevel: 'RISK_LEVEL_UNSPECIFIED', interrupt: false }),
   assess: () => ({ riskLevel: 'RISK_LEVEL_UNSPECIFIED', interrupt: false }),
   converse: () => ({ reasonCodes: [] }),
+  analyzeConversation: () => ({ riskLevel: 'RISK_LEVEL_UNSPECIFIED' }),
+  assistantChat: () => ({ answer: '' }),
 };
 
 function handler(name, rule, options) {
@@ -77,6 +79,8 @@ function start(overrides = {}) {
     scoreSession: handler('scoreSession', rules.scoreSession, options),
     assess: handler('assess', rules.assess, options),
     converse: handler('converse', rules.converse, options),
+    analyzeConversation: handler('analyzeConversation', rules.analyzeConversation, options),
+    assistantChat: handler('assistantChat', rules.assistantChat, options),
   });
   new HealthImplementation({ '': 'SERVING', [SERVICE_NAME]: 'SERVING' }).addToServer(server);
 

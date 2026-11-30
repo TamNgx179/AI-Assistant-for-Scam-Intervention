@@ -29,6 +29,8 @@ import org.springframework.context.annotation.Primary;
 @TestConfiguration(proxyBeanMethods = false)
 public class ScriptedAiConfig {
 
+    public enum DialogueMode { AUTO, NEXT, RELEASE, CANCEL, UNSURE, ERROR, INVALID }
+
     /** How the scripted ai-service answers Assess. */
     public enum Mode {
         LOW,
@@ -68,13 +70,148 @@ public class ScriptedAiConfig {
     @Bean
     @Primary
     AiRiskPort scriptedAiRiskPort(ManagedChannel scriptedAiChannel, AppProperties properties) {
-        return new GrpcAiRiskAdapter(scriptedAiChannel, properties.ai());
+        return new ThreadRecordingPort(new GrpcAiRiskAdapter(scriptedAiChannel, properties.ai()));
+    }
+
+    /** Names of the threads that called {@link AiRiskPort#scoreSession}, newest last. */
+    public static final java.util.Queue<String> SCORE_SESSION_THREADS = new java.util.concurrent.ConcurrentLinkedQueue<>();
+
+    /** Delegates to the real adapter and records which thread asked for a session score. */
+    static final class ThreadRecordingPort implements AiRiskPort {
+        private final AiRiskPort delegate;
+
+        ThreadRecordingPort(AiRiskPort delegate) {
+            this.delegate = delegate;
+        }
+
+        @Override
+        public AiResult<SessionScore> scoreSession(ScoreSessionQuery query) {
+            SCORE_SESSION_THREADS.add(Thread.currentThread().getName());
+            return delegate.scoreSession(query);
+        }
+
+        @Override
+        public AiResult<Assessment> assess(AssessQuery query) {
+            return delegate.assess(query);
+        }
+
+        @Override
+        public AiResult<ConverseReply> converse(ConverseQuery query) {
+            return delegate.converse(query);
+        }
+
+        @Override
+        public AiResult<ConversationRisk> analyzeConversation(ConversationQuery query) {
+            return delegate.analyzeConversation(query);
+        }
+
+        @Override
+        public AiResult<AssistantReply> assistantChat(AssistantQuery query) {
+            return delegate.assistantChat(query);
+        }
+
+        @Override
+        public void warmUp() {
+            delegate.warmUp();
+        }
     }
 
     public static final class ScriptedRiskService extends RiskServiceGrpc.RiskServiceImplBase {
 
+        public volatile DialogueMode dialogueMode = DialogueMode.AUTO;
+        public volatile long dialogueDelayMillis;
+        public final AtomicInteger converseCalls = new AtomicInteger();
+
+        @Override
+        public void converse(com.scamintervention.platform.features.ai.grpc.v1.ConverseRequest request,
+                StreamObserver<com.scamintervention.platform.features.ai.grpc.v1.ConverseResponse> observer) {
+            converseCalls.incrementAndGet();
+            DialogueMode selected = dialogueMode;
+            try { Thread.sleep(dialogueDelayMillis); }
+            catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+            if (selected == DialogueMode.ERROR) {
+                observer.onError(Status.UNAVAILABLE.asRuntimeException());
+                return;
+            }
+            var response = com.scamintervention.platform.features.ai.grpc.v1.ConverseResponse.newBuilder();
+            if (selected == DialogueMode.INVALID) {
+                observer.onNext(response.build());
+                observer.onCompleted();
+                return;
+            }
+            boolean next = selected == DialogueMode.NEXT || (selected == DialogueMode.AUTO && request.getTurnSeq() < 2);
+            if (next) response.setNextQuestion("Bạn đã tự xác minh người nhận chưa?");
+            else {
+                var recommendation = switch (selected) {
+                    case CANCEL -> com.scamintervention.platform.features.ai.grpc.v1.Recommendation.RECOMMENDATION_CANCEL_SUGGESTED;
+                    case UNSURE -> com.scamintervention.platform.features.ai.grpc.v1.Recommendation.RECOMMENDATION_UNSURE;
+                    default -> com.scamintervention.platform.features.ai.grpc.v1.Recommendation.RECOMMENDATION_RELEASE_OK;
+                };
+                response.setClose(com.scamintervention.platform.features.ai.grpc.v1.Close.newBuilder().setRecommendation(recommendation));
+            }
+            observer.onNext(response.build());
+            observer.onCompleted();
+        }
+
         public volatile Mode mode = Mode.LOW;
         public final AtomicInteger assessCalls = new AtomicInteger();
+
+        /** P18: how AnalyzeConversation answers, how often it was called and what it last received. */
+        public volatile com.scamintervention.platform.features.ai.grpc.v1.RiskLevel chatLevel =
+                com.scamintervention.platform.features.ai.grpc.v1.RiskLevel.RISK_LEVEL_LOW;
+        public volatile boolean chatFails;
+        public final AtomicInteger analyzeCalls = new AtomicInteger();
+        public final java.util.Queue<com.scamintervention.platform.features.ai.grpc.v1.AnalyzeConversationRequest> analyzeRequests =
+                new java.util.concurrent.ConcurrentLinkedQueue<>();
+
+        @Override
+        public void analyzeConversation(com.scamintervention.platform.features.ai.grpc.v1.AnalyzeConversationRequest request,
+                StreamObserver<com.scamintervention.platform.features.ai.grpc.v1.AnalyzeConversationResponse> observer) {
+            analyzeCalls.incrementAndGet();
+            analyzeRequests.add(request);
+            if (chatFails) {
+                observer.onError(Status.UNAVAILABLE.asRuntimeException());
+                return;
+            }
+            observer.onNext(com.scamintervention.platform.features.ai.grpc.v1.AnalyzeConversationResponse.newBuilder()
+                    .setRiskLevel(chatLevel).addReasonCodes("SCRIPTED").build());
+            observer.onCompleted();
+        }
+        /** P19: how AssistantChat answers. */
+        public enum AssistantMode { OK, SLOW, ERROR, BLANK, TOO_LONG, TOO_MANY_SUGGESTIONS }
+
+        public static final String ASSISTANT_ANSWER = "Đây là câu trả lời thử của trợ lý.";
+        public volatile AssistantMode assistantMode = AssistantMode.OK;
+        public volatile long assistantDelayMillis = 9000;
+        public final AtomicInteger assistantCalls = new AtomicInteger();
+        public final java.util.Queue<com.scamintervention.platform.features.ai.grpc.v1.AssistantChatRequest> assistantRequests =
+                new java.util.concurrent.ConcurrentLinkedQueue<>();
+
+        @Override
+        public void assistantChat(com.scamintervention.platform.features.ai.grpc.v1.AssistantChatRequest request,
+                StreamObserver<com.scamintervention.platform.features.ai.grpc.v1.AssistantChatResponse> observer) {
+            assistantCalls.incrementAndGet();
+            assistantRequests.add(request);
+            var response = com.scamintervention.platform.features.ai.grpc.v1.AssistantChatResponse.newBuilder()
+                    .setAnswer(ASSISTANT_ANSWER).addSuggestions("Hỏi tiếp 1").addSuggestions("Hỏi tiếp 2");
+            switch (assistantMode) {
+                case OK -> { }
+                case SLOW -> {
+                    try { Thread.sleep(assistantDelayMillis); }
+                    catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+                }
+                case ERROR -> {
+                    observer.onError(Status.INTERNAL.asRuntimeException());
+                    return;
+                }
+                case BLANK -> response.setAnswer("   ");
+                case TOO_LONG -> response.setAnswer("a".repeat(2001));
+                case TOO_MANY_SUGGESTIONS -> response.addSuggestions("3").addSuggestions("4");
+            }
+            observer.onNext(response.build());
+            observer.onCompleted();
+        }
+
         public volatile SessionMode sessionMode = SessionMode.LOW;
         public final AtomicInteger scoreCalls = new AtomicInteger();
         /** Highest {@code last_seq} any ScoreSession call carried. */

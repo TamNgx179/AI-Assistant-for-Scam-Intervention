@@ -27,12 +27,14 @@ class AppPropertiesTest {
             assertThat(ai.deadlines().scoreSession()).isEqualTo(Duration.ofMillis(300));
             assertThat(ai.deadlines().assess()).isEqualTo(Duration.ofMillis(800));
             assertThat(ai.deadlines().converse()).isEqualTo(Duration.ofSeconds(4));
+            assertThat(ai.deadlines().assistant()).isEqualTo(Duration.ofSeconds(8));
             assertThat(ai.circuitBreaker().slidingWindowSize()).isEqualTo(20);
             assertThat(ai.circuitBreaker().failureRateThreshold()).isEqualTo(50);
             assertThat(ai.circuitBreaker().slowCallRateThreshold()).isEqualTo(80);
             assertThat(ai.circuitBreaker().waitInOpenState()).isEqualTo(Duration.ofSeconds(30));
             assertThat(ai.circuitBreaker().permittedCallsInHalfOpenState()).isEqualTo(3);
             assertThat(ai.bulkhead().maxConcurrentCalls()).isEqualTo(20);
+            assertThat(ai.bulkhead().assistantConcurrentCalls()).isEqualTo(10);
         });
     }
 

@@ -41,11 +41,18 @@ export class ApiError extends Error {
 export const REVIEW_HEADER = { 'X-Fraud-Review': '1' } as const;
 
 let accessToken: string | null = null;
-let refreshing: Promise<WebSession> | null = null;
+let sessionIdentity: string | null = null;
+let authEpoch = 0;
+let refreshing: { epoch: number; promise: Promise<WebSession> } | null = null;
 let onSessionLost: (() => void) | null = null;
 
 export function setAccessToken(token: string | null) {
+  if (token === null) { authEpoch += 1; refreshing = null; sessionIdentity = null; }
   accessToken = token;
+}
+
+function requireEpoch(epoch: number) {
+  if (epoch !== authEpoch) throw new DOMException('Session changed', 'AbortError');
 }
 
 export function getAccessToken() {
@@ -75,7 +82,9 @@ async function toError(response: Response): Promise<ApiError> {
 async function send(path: string, init: RequestInit): Promise<Response> {
   try {
     return await fetch(path, { credentials: 'same-origin', ...init });
-  } catch {
+  } catch (error) {
+    if (init.signal?.aborted) throw init.signal.reason ?? error;
+    if (error instanceof DOMException && error.name === 'AbortError') throw error;
     throw new ApiError(0, 'NETWORK');
   }
 }
@@ -87,62 +96,102 @@ async function json<T>(response: Response): Promise<T> {
 
 /** Shared refresh: concurrent callers wait for the same request. */
 export function refreshSession(): Promise<WebSession> {
-  if (!refreshing) {
-    refreshing = (async () => {
-      const response = await send('/v1/auth/web/refresh', { method: 'POST', headers: { ...REVIEW_HEADER } });
+  const epoch = authEpoch;
+  if (!refreshing || refreshing.epoch !== epoch) {
+    const promise: Promise<WebSession> = (async () => {
+      const response = await send('/v1/auth/web/refresh', { method: 'POST', headers: { ...REVIEW_HEADER }, signal: AbortSignal.timeout(10_000) });
       const session = await json<WebSession>(response);
+      requireEpoch(epoch);
+      const identity = session.user.id + ':' + session.user.role;
+      if (sessionIdentity && sessionIdentity !== identity) {
+        setAccessToken(null);
+        onSessionLost?.();
+        throw new DOMException('Session changed', 'AbortError');
+      }
+      sessionIdentity = identity;
       setAccessToken(session.accessToken);
       return session;
     })().finally(() => {
-      refreshing = null;
+      if (refreshing?.promise === promise) refreshing = null;
     });
+    refreshing = { epoch, promise };
   }
-  return refreshing;
+  return refreshing.promise;
 }
 
 export async function webLogin(email: string, password: string): Promise<WebSession> {
+  const epoch = ++authEpoch;
   const response = await send('/v1/auth/web/login', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...REVIEW_HEADER },
     body: JSON.stringify({ email, password }),
   });
   const session = await json<WebSession>(response);
+  requireEpoch(epoch);
+  sessionIdentity = session.user.id + ':' + session.user.role;
   setAccessToken(session.accessToken);
   return session;
 }
 
 export async function webLogout(): Promise<void> {
+  setAccessToken(null);
+  const epoch = authEpoch;
   try {
     await send('/v1/auth/web/logout', { method: 'POST', headers: { ...REVIEW_HEADER } });
   } finally {
-    setAccessToken(null);
+    if (epoch === authEpoch) setAccessToken(null);
   }
 }
 
 /** Authenticated request: one refresh and one retry on 401, then the session is treated as lost. */
 async function authed<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const epoch = authEpoch;
   const call = () =>
     send(path, { ...init, headers: { ...(init.headers as Record<string, string>), ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}) } });
   let response = await call();
+  requireEpoch(epoch);
   if (response.status === 401) {
     try {
-      await refreshSession();
+      init.signal?.throwIfAborted();
+      const refresh = refreshSession();
+      if (init.signal) {
+        const signal = init.signal;
+        await new Promise<void>((resolve, reject) => {
+          const abort = () => reject(signal.reason);
+          signal.addEventListener('abort', abort, { once: true });
+          refresh.then(() => { signal.removeEventListener('abort', abort); resolve(); },
+            error => { signal.removeEventListener('abort', abort); reject(error); });
+        });
+      } else await refresh;
     } catch (cause) {
-      setAccessToken(null);
-      onSessionLost?.();
+      if (!init.signal?.aborted && epoch === authEpoch) { setAccessToken(null); onSessionLost?.(); }
       throw cause;
     }
+    requireEpoch(epoch);
+    init.signal?.throwIfAborted();
     response = await call();
+    requireEpoch(epoch);
+    if (response.status === 401) {
+      setAccessToken(null);
+      onSessionLost?.();
+      throw await toError(response);
+    }
   }
-  return json<T>(response);
+  const result = await json<T>(response);
+  requireEpoch(epoch);
+  return result;
 }
 
-export function apiGet<T>(path: string): Promise<T> {
-  return authed<T>(path);
+export function apiGet<T>(path: string, signal?: AbortSignal): Promise<T> {
+  return authed<T>(path, { signal });
 }
 
 export function apiPut<T>(path: string, body: unknown): Promise<T> {
   return authed<T>(path, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+}
+
+export function apiPost<T>(path: string, body: unknown): Promise<T> {
+  return authed<T>(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(10_000) });
 }
 
 export interface FeatureFlag {

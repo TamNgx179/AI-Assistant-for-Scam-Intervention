@@ -10,7 +10,7 @@ interface Section {
   points: string[];
 }
 
-const UPDATED = '26/11/2026';
+const UPDATED = '29/11/2026';
 
 /** Privacy policy and terms, in plain Vietnamese. Kept in the app so it can be read offline and before sign-up. */
 const SECTIONS: Section[] = [
@@ -27,6 +27,8 @@ const SECTIONS: Section[] = [
       'Thông tin tài khoản: email, username, mật khẩu (chỉ lưu dạng mã hoá một chiều, không ai đọc được), số tài khoản do hệ thống cấp.',
       'Ảnh đại diện nếu bạn tự chọn. Ảnh được cắt, thu nhỏ và xoá thông tin vị trí (EXIF/GPS) trước khi lưu.',
       'Khi đăng nhập bằng Google: email và mã định danh tài khoản Google. Chúng tôi không lấy tên, ảnh hay danh bạ Google của bạn.',
+      'Hành vi khi chuyển tiền: thời gian thao tác, số lần sửa, dán bằng nút của ứng dụng và chuyển ứng dụng. Tín hiệu chỉ gồm loại sự kiện và số đếm, không chứa nội dung bạn gõ hay mã PIN.',
+      'Nếu thiết bị hỗ trợ và bạn cho phép, ứng dụng nhận biết trạng thái đang gọi điện để hỗ trợ cảnh báo. Không thu âm, không đọc số người gọi, danh bạ hay nội dung cuộc gọi. Không nhận biết được cuộc gọi không có nghĩa giao dịch an toàn.',
       'Thiết bị: mã nhận thông báo đẩy (FCM) để gửi cảnh báo bảo mật và thông báo giao dịch.',
       'Giao dịch và hội thoại kiểm tra: khi một lệnh chuyển bị giữ lại, nội dung trả lời của bạn với trợ lý AI được lưu để xem xét.',
       'Nhật ký kỹ thuật (thời gian, địa chỉ IP, lỗi) để chống lạm dụng và sửa lỗi. Nhật ký không chứa mật khẩu hay mã OTP.',
@@ -38,6 +40,9 @@ const SECTIONS: Section[] = [
       'Mở và bảo vệ tài khoản: đăng nhập, khôi phục mật khẩu bằng mã OTP qua email, chặn đoán mật khẩu.',
       'Cho phép người khác tìm và chuyển tiền cho bạn bằng username, số tài khoản hoặc mã QR. Người khác chỉ thấy username, ảnh đại diện và số tài khoản của bạn, không thấy email hay số dư.',
       'Phát hiện dấu hiệu lừa đảo: hệ thống xem xét hành vi chuyển tiền (số tiền, người nhận lạ, thời điểm…). Nếu nghi ngờ, lệnh được giữ lại và trợ lý AI hỏi vài câu xác minh. Quyết định giữ hay thả lệnh do hệ thống và người kiểm duyệt đưa ra, không chỉ dựa vào AI.',
+      'Tin nhắn trong app: nội dung và ảnh chỉ hai người trong cuộc trò chuyện xem được. Thông báo đẩy không chứa nội dung tin.',
+      'Quét tin nhắn lừa đảo (bật mặc định, tắt được trong Hồ sơ): khi cả hai người đã xem lời giải thích và cùng bật, khoảng 20 tin nhắn chữ gần nhất được gửi cho hệ thống AI để cảnh báo lừa đảo. Số tài khoản, số điện thoại, email được che trước khi gửi; ảnh, tên và số tài khoản của hai bạn không được gửi. Chỉ cần một người tắt là không tin nào của cuộc trò chuyện được gửi. Kết quả có thể khiến lệnh chuyển tới người đó được giữ để xác minh.',
+      'Trợ lý AI (Tin nhắn → Trợ lý AI): câu hỏi của bạn và khoảng 10 tin gần nhất với trợ lý được gửi cho hệ thống AI để trả lời, sau khi che số tài khoản, số điện thoại, email và phần sau tên miền của đường dẫn. Không gửi tên, số dư, giao dịch hay tin nhắn với người khác. Lịch sử với trợ lý chỉ bạn xem được và xoá được bất cứ lúc nào trong menu của trợ lý.',
       'Chúng tôi không bán dữ liệu và không dùng dữ liệu của bạn để quảng cáo.',
     ],
   },
@@ -63,13 +68,14 @@ const SECTIONS: Section[] = [
     points: [
       'Xem thông tin tài khoản trong mục Hồ sơ; đổi username (1 lần mỗi 30 ngày), ảnh đại diện và mật khẩu.',
       'Tắt thông báo đẩy trong cài đặt của điện thoại.',
+      'Xoá lịch sử trò chuyện với trợ lý AI trong menu của trợ lý.',
       'Xoá tài khoản bất cứ lúc nào trong Hồ sơ → Xoá tài khoản.',
     ],
   },
   {
     title: '7. Khi bạn xoá tài khoản',
     points: [
-      'Tài khoản, ảnh đại diện, danh bạ người nhận, phiên đăng nhập và thiết bị nhận thông báo bị xoá ngay và không khôi phục được.',
+      'Tài khoản, ảnh đại diện, danh bạ người nhận, lịch sử với trợ lý AI, phiên đăng nhập và thiết bị nhận thông báo bị xoá ngay và không khôi phục được.',
       'Để không ai mạo danh bạn, số tài khoản cũ bị khoá vĩnh viễn và username cũ bị giữ 30 ngày, không cấp cho người khác.',
       'Dữ liệu giao dịch mà pháp luật hoặc việc điều tra lừa đảo yêu cầu giữ lại (nếu có) chỉ được lưu trong thời gian cần thiết.',
     ],

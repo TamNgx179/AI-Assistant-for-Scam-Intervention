@@ -94,7 +94,6 @@ export const UsernameField = forwardRef<TextInput, UsernameFieldProps>(function 
       trailing={trailing}
       error={error ?? MESSAGES[check]}
       success={check === 'available' ? 'Có thể dùng username này' : undefined}
-      hint={check === 'current' ? 'Đây là username hiện tại của bạn' : undefined}
     />
   );
 });

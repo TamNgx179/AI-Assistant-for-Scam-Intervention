@@ -33,6 +33,7 @@ export interface Me {
   accountNumber: string;
   qrPayload: string;
   balanceMinor: number;
+  pinSet: boolean;
   hasPassword: boolean;
   googleLinked: boolean;
 }
@@ -84,6 +85,9 @@ export type FeatureKey =
   | 'QR_SCAN'
   | 'AVATAR_UPLOAD'
   | 'USERNAME_CHANGE'
-  | 'PUSH_NOTIFICATIONS';
+  | 'PUSH_NOTIFICATIONS'
+  | 'CHAT'
+  | 'CHAT_SCAN'
+  | 'ASSISTANT';
 
 export type Features = Record<FeatureKey, boolean>;

@@ -1,5 +1,7 @@
 package com.scamintervention.platform.features.transfer.schema;
 
+import org.springframework.data.repository.query.Param;
+
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -9,6 +11,10 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 
 public interface TransferRepository extends JpaRepository<TransferEntity, UUID> {
+
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select t from TransferEntity t where t.id = :id")
+    Optional<TransferEntity> lockById(@Param("id") UUID id);
 
     Optional<TransferEntity> findByUserIdAndIdempotencyKey(UUID userId, UUID idempotencyKey);
 
@@ -41,4 +47,16 @@ public interface TransferRepository extends JpaRepository<TransferEntity, UUID> 
             LIMIT :limit
             """, nativeQuery = true)
     List<TransferEntity> history(UUID userId, Instant beforeAt, UUID beforeId, int limit);
+
+    /** Same as {@link #history} but only transfers between the user and {@code peerId} (P18). */
+    @Query(value = """
+            SELECT * FROM transfer
+            WHERE ((user_id = :userId AND recipient_id = :peerId)
+                   OR (user_id = :peerId AND recipient_id = :userId AND status = 'RELEASED'))
+              AND (CAST(:beforeAt AS timestamptz) IS NULL
+                   OR (created_at, id) < (CAST(:beforeAt AS timestamptz), CAST(:beforeId AS uuid)))
+            ORDER BY created_at DESC, id DESC
+            LIMIT :limit
+            """, nativeQuery = true)
+    List<TransferEntity> historyWith(UUID userId, UUID peerId, Instant beforeAt, UUID beforeId, int limit);
 }

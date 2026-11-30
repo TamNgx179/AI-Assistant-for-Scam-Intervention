@@ -1,5 +1,11 @@
 package com.scamintervention.platform.features.transfer;
 
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+
 import java.util.UUID;
 
 import jakarta.validation.Valid;
@@ -32,10 +38,39 @@ class TransferController {
 
     private final TransferService transfers;
     private final TransferViews views;
+    private final InterventionService interventions;
+    private final HeldTransferService held;
 
-    TransferController(TransferService transfers, TransferViews views) {
+    TransferController(TransferService transfers, TransferViews views, InterventionService interventions, HeldTransferService held) {
         this.transfers = transfers;
         this.views = views;
+        this.interventions = interventions;
+        this.held = held;
+    }
+
+    record Answer(@Min(1) int turnSeq,
+            @NotBlank @Size(max = 500) String answer) {
+        @Override public String toString() { return "Answer[redacted]"; }
+    }
+    record Release(@NotNull @Min(0) Long expectedVersion,
+            @NotNull @Pattern(regexp = "[0-9]{6}") String pin) {
+        @Override public String toString() { return "Release[redacted]"; }
+    }
+    record Cancel(@NotNull @Min(0) Long expectedVersion) { }
+
+    @PostMapping("/{id}/answers")
+    TransferResponse answer(@PathVariable UUID id, @Valid @RequestBody Answer request, CurrentUser user) {
+        return interventions.answer(user.id(), id, request.turnSeq(), request.answer());
+    }
+
+    @PostMapping("/{id}/release")
+    TransferResponse release(@PathVariable UUID id, @Valid @RequestBody Release request, CurrentUser user) {
+        return held.release(user.id(), id, request.expectedVersion(), request.pin());
+    }
+
+    @PostMapping("/{id}/cancel")
+    TransferResponse cancel(@PathVariable UUID id, @Valid @RequestBody Cancel request, CurrentUser user) {
+        return held.cancel(user.id(), id, request.expectedVersion());
     }
 
     @PostMapping
@@ -52,7 +87,7 @@ class TransferController {
 
     @GetMapping
     TransferPage history(@RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit,
-            CurrentUser user) {
-        return views.history(user.id(), cursor, limit);
+            @RequestParam(required = false) String peer, CurrentUser user) {
+        return views.history(user.id(), peer, cursor, limit);
     }
 }

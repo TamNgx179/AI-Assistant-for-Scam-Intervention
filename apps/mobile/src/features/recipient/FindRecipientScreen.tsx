@@ -1,8 +1,8 @@
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
-import { useLocalSearchParams } from 'expo-router';
-import { ChevronRight, Search, UserSearch } from 'lucide-react-native';
+import { router, useLocalSearchParams } from 'expo-router';
+import { ChevronRight, ScanLine, Search, UserSearch } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
 import { ApiError } from '@/api/errors';
@@ -10,6 +10,8 @@ import { messageFor } from '@/api/messages';
 import type { Recipient, SearchResult } from '@/api/types';
 import { useFeatures } from '@/features/flags/useFeatures';
 import { fd } from '@/session/session';
+import { useSession } from '@/session/store';
+import { usePayees } from '@/features/wallet/queries';
 import { Avatar } from '@/ui/Avatar';
 import { Button } from '@/ui/Button';
 import { groupAccount } from '@/ui/format';
@@ -55,6 +57,67 @@ function ResultRow({ result, index, onPress }: { result: SearchResult; index: nu
       </Pressable>
     </Animated.View>
   );
+}
+
+interface Person {
+  accountNumber: string;
+  username: string | null;
+  avatarUrl: string | null;
+  label: string;
+}
+
+const openAmount = (accountNumber: string) => router.push({ pathname: '/transfer/amount', params: { account: accountNumber } });
+
+/** MoMo-style row of round avatars; a tap goes straight to the amount screen. */
+function PeopleRow({ title, people }: { title: string; people: Person[] }) {
+  if (people.length === 0) return null;
+  return (
+    <View style={styles.section}>
+      <Text variant="heading" accessibilityRole="header">
+        {title}
+      </Text>
+      <View accessibilityRole="list" accessibilityLabel={title}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.people}>
+        {people.map((person) => (
+          <Pressable
+            key={person.accountNumber}
+            accessibilityRole="button"
+            accessibilityLabel={`Chuyển tiền cho ${person.label}, số tài khoản ${person.accountNumber}`}
+            onPress={() => openAmount(person.accountNumber)}
+            style={styles.person}
+          >
+            <Avatar name={person.username ?? person.accountNumber} uri={person.avatarUrl} size={60} />
+            <Text variant="label" center numberOfLines={2}>
+              {person.label}
+            </Text>
+          </Pressable>
+        ))}
+      </ScrollView>
+      </View>
+    </View>
+  );
+}
+
+/** Up to 10 people the user recently paid, newest first, from the first history page. */
+function useRecentRecipients(): Person[] {
+  const owner = useSession((state) => state.me?.id);
+  const { data } = useQuery({
+    queryKey: ['recent-recipients', owner],
+    queryFn: ({ signal }) => fd.history(undefined, signal),
+    enabled: !!owner,
+    staleTime: 30_000,
+  });
+  const seen = new Set<string>();
+  const people: Person[] = [];
+  for (const transfer of data?.items ?? []) {
+    const account = transfer.counterparty.accountNumber;
+    if (transfer.direction !== 'OUT' || !account || seen.has(account)) continue;
+    seen.add(account);
+    const username = transfer.counterparty.username;
+    people.push({ accountNumber: account, username, avatarUrl: transfer.counterparty.avatarUrl, label: username ? '@' + username : groupAccount(account) });
+    if (people.length === 10) break;
+  }
+  return people;
 }
 
 /**
@@ -116,23 +179,32 @@ export function FindRecipientScreen() {
     lookup.reset();
   };
 
+  const recent = useRecentRecipients();
+  const payees = usePayees();
+  const saved: Person[] = (payees.data ?? []).map((payee) => ({
+    accountNumber: payee.accountNumber,
+    username: payee.username,
+    avatarUrl: payee.avatarUrl,
+    label: payee.nickname || (payee.username ? '@' + payee.username : groupAccount(payee.accountNumber)),
+  }));
+
   if (shown) {
     return (
       <Screen title="Người nhận" back>
         <RecipientCard key={shown.accountNumber} recipient={shown} />
-        <Button title="Chọn người khác" kind="ghost" icon={<Search size={18} color={colors.primary} />} onPress={reset} style={{ marginTop: 12 }} />
+        <Button title="Chọn người khác" kind="secondary" icon={<Search size={18} color={colors.ink} />} onPress={reset} style={{ marginTop: 12 }} />
       </Screen>
     );
   }
 
   return (
-    <Screen title="Tìm người nhận" back>
+    <Screen title="Chuyển tiền" back>
       <TextField
         label="Username hoặc số tài khoản"
         icon={Search}
         placeholder="vd: minh.tam hoặc 1234…"
         autoCapitalize="none"
-        autoFocus={!fromScan}
+        autoFocus={false}
         returnKeyType="search"
         value={query}
         onChangeText={setQuery}
@@ -146,14 +218,30 @@ export function FindRecipientScreen() {
 
       {!enabled ? (
         !fromScan && (
-          <View style={styles.hint}>
-            <UserSearch size={20} color={colors.muted} />
-            <Text variant="label" color={colors.muted} style={{ flex: 1 }}>
-              {live
-                ? 'Gõ ít nhất 2 ký tự của username, hoặc vài số đầu của số tài khoản.'
-                : 'Gợi ý khi gõ đang tạm tắt. Nhập đúng username hoặc đủ 10 số tài khoản.'}
-            </Text>
-          </View>
+          <>
+          <PeopleRow title="Người nhận gần đây" people={recent} />
+          <PeopleRow title="Danh bạ" people={saved} />
+          <Pressable accessibilityRole="button" accessibilityLabel="Quét mã QR để chuyển tiền" onPress={() => router.push('/scan')} style={[styles.row, elevation(1), styles.section]}>
+            <View style={styles.scanIcon}>
+              <ScanLine size={22} color={colors.accentInk} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text variant="bodyStrong">Quét mã QR</Text>
+              <Text variant="caption" color={colors.muted}>
+                Chuyển tới người có mã QR nhận tiền Secure Shark
+              </Text>
+            </View>
+            <ChevronRight size={20} color={colors.subtle} />
+          </Pressable>
+          {!live && (
+            <View style={[styles.hint, styles.section]}>
+              <UserSearch size={20} color={colors.muted} />
+              <Text variant="label" color={colors.muted} style={{ flex: 1 }}>
+                Gợi ý khi gõ đang tạm tắt. Nhập đúng username hoặc đủ 10 số tài khoản.
+              </Text>
+            </View>
+          )}
+          </>
         )
       ) : results.isError ? (
         <Notice tone="danger" message={messageFor(results.error)} />
@@ -186,4 +274,8 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
   },
   hint: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 4, paddingHorizontal: 4 },
+  section: { marginTop: 20, gap: 12 },
+  people: { gap: 16, paddingRight: 8 },
+  person: { width: 76, alignItems: 'center', gap: 6 },
+  scanIcon: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.accentSoft },
 });

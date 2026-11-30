@@ -184,6 +184,8 @@ Android build trên Windows / macOS / Linux; iOS build trên Mac (`npx expo run:
 ## Chạy web review
 
 Web console cho tài khoản REVIEWER và ADMIN ở `apps/review-web` (Vite + React + TypeScript):
+
+P16 bổ sung danh sách lệnh, chi tiết xác minh, thống kê và hộp yêu cầu xem xét. Admin xử lý yêu cầu với lịch sử rõ ràng; khách vẫn phải xác nhận PIN để chuyển tiền. Xem [hướng dẫn review console](docs/review-console.md) về bộ lọc, quyền truy cập và độ mới dữ liệu.
 - đăng nhập, khung trang;
 - trang "Lệnh chuyển" với bộ lọc (dữ liệu có khi phần chuyển tiền xong);
 - trang "Feature flags": ADMIN bật / tắt có xác nhận và lý do, REVIEWER xem chỉ đọc.
@@ -213,4 +215,24 @@ npm test
 
 Platform (vai trò `api`) gọi tới `AI_SERVICE_TARGET`, mặc định `static://127.0.0.1:50051`. AI chậm, tắt hoặc trả lời hỏng không làm platform lỗi: kết quả chuyển thành fallback để nghiệp vụ giữ lệnh. Hợp đồng và phần đội AI tự quyết: [docs/ai-service-handoff.md](docs/ai-service-handoff.md).
 
-Trạng thái: có hạ tầng local, khung platform, contract AI + adapter + stub (chưa có endpoint nghiệp vụ).
+Trạng thái: backend đã có tài khoản, ví, chuyển tiền, phiên hành vi, hội thoại xác minh và worker P15. AI service thật do đội AI bàn giao riêng. Cách chạy và giới hạn worker nằm trong [docs/worker.md](docs/worker.md).
+
+## PIN và giao dịch bị giữ
+
+Phần AI service do hai thành viên AI của nhóm phụ trách, gồm ScoreSession, Assess, Converse, prompt, dữ liệu, đánh giá và tích hợp OpenAI API phía server. Backend P14 cung cấp lớp tích hợp, hội thoại có lưu trạng thái và luật an toàn giao dịch. Stub và test giả lập giúp kiểm chứng platform trong lúc chờ AI service thật. Phân công và yêu cầu bàn giao được ghi trong [tài liệu AI service](docs/ai-service-handoff.md).
+
+Trước khi tạo lệnh, USER tạo PIN bằng PUT /v1/me/pin với body {"pin":"<6 chữ số>"}. GET /v1/me trả pinSet. PIN lặp và dãy liên tiếp bị từ chối. Gửi pin trong body tạo lệnh và thả lệnh. Sai 5 lần liên tiếp sẽ khoá PIN 15 phút, kể cả khi Redis tắt.
+
+Lệnh HELD trả intervention với câu hỏi đang mở. POST /v1/transfers/{id}/answers nhận turnSeq và answer. Gửi lại lượt vừa trả lời trả kết quả cũ. Khi canRelease=true, POST /release với expectedVersion và pin. POST /cancel chỉ cần expectedVersion. Các route chỉ dành cho người gửi. Redis hoặc AI lỗi chuyển hội thoại sang hai câu hỏi dự phòng, kèm thời gian chờ tối thiểu 60 giây trước khi thả.
+
+Đổi PIN qua POST /v1/me/pin/change. Reset qua POST /v1/me/pin/reset với newPin và password cho tài khoản có mật khẩu. Tài khoản chỉ Google xin OTP qua POST /v1/me/pin/reset/otp rồi reset bằng newPin và otp. Màn hình mobile cho các API này thuộc P17.
+
+MAIL_PROVIDER=log là sink phát triển, chỉ ghi trạng thái và không ghi nội dung email hay OTP. Cấu hình MAIL_PROVIDER=brevo để gửi email khôi phục thật.
+
+## Part17 mobile transfer integration
+Luồng chuyển tiền trên app (PIN, xác minh lệnh HELD, lịch sử, push và tín hiệu hành vi) được mô tả tại [mobile-transfer](docs/mobile-transfer.md).
+
+## Part18 nhắn tin 1-1
+Chat giữa hai người dùng (ảnh, giao dịch trong dòng tin, chặn / báo cáo) và quét tin nhắn lừa đảo có đồng ý của cả hai bên: [mobile-chat](docs/mobile-chat.md). Contract AI: `AnalyzeConversation` trong [ai-service-handoff](docs/ai-service-handoff.md).
+
+Trợ lý AI hỏi đáp về lừa đảo (ghim đầu tab Tin nhắn và nút nổi góc phải trang chủ, lịch sử riêng từng người, xoá được, có câu trả lời dự phòng khi AI lỗi): [mobile-assistant](docs/mobile-assistant.md). Contract AI: `AssistantChat`; bàn giao cho đội AI: [ai-assistant-handoff](docs/ai-assistant-handoff.md).

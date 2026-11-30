@@ -7,6 +7,7 @@ export interface Recorded {
   path: string;
   body: unknown;
   authorization: string | null;
+  idempotencyKey: string | null;
 }
 
 type Reply = { status: number; body?: unknown; headers?: Record<string, string> } | 'network-error';
@@ -25,6 +26,7 @@ export function fakeServer(base = 'http://api.test') {
       path,
       body: typeof init.body === 'string' ? JSON.parse(init.body) : undefined,
       authorization: headers.Authorization ?? null,
+      idempotencyKey: headers['Idempotency-Key'] ?? null,
     };
     requests.push(recorded);
     const key = `${method} ${path.split('?')[0]}`;
@@ -59,6 +61,7 @@ export const me = (overrides: Partial<Record<string, unknown>> = {}) => ({
   emailVerified: true,
   username: 'minh',
   usernameRequired: false,
+  pinSet: true,
   usernameChangeAvailableAt: null,
   avatarUrl: null,
   accountNumber: '1234567890',

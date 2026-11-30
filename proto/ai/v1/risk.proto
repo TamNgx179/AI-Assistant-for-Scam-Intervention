@@ -23,6 +23,13 @@ service RiskService {
   rpc Assess(AssessRequest) returns (AssessResponse);
   // One turn of the verification dialogue for a held transfer. Target <= 4 s.
   rpc Converse(ConverseRequest) returns (ConverseResponse);
+  // Background analysis of recent 1-1 chat text (P18), for one protected member. Target <= 3 s.
+  // Sent only when both members have chat scanning on; never images, names or contacts.
+  rpc AnalyzeConversation(AnalyzeConversationRequest) returns (AnalyzeConversationResponse);
+  // One answer of the in-app safety assistant (P19). Target <= 8 s. Gets only the user's masked
+  // question and recent assistant turns: never account, balance, transfer or chat data, and never
+  // the platform's detection rules, thresholds or scores.
+  rpc AssistantChat(AssistantChatRequest) returns (AssistantChatResponse);
 }
 
 enum RiskLevel {
@@ -126,4 +133,70 @@ message ConverseResponse {
     Close close = 2;
   }
   repeated string reason_codes = 3;
+}
+
+// ---- P18 chat analysis ----
+
+enum ChatRole {
+  // Never sent.
+  CHAT_ROLE_UNSPECIFIED = 0;
+  // Written by the member this analysis protects.
+  CHAT_ROLE_SELF = 1;
+  // Written by the other member.
+  CHAT_ROLE_OTHER = 2;
+}
+
+message ChatLine {
+  ChatRole role = 1;
+  // Masked text: digit runs of 9+ become [SO], e-mail addresses [EMAIL], links keep only the host.
+  string text = 2;
+  // Milliseconds since the first line in this request (0 for the first).
+  int64 at_ms = 3;
+}
+
+message AnalyzeConversationRequest {
+  // Opaque reference, stable for the pair and protected member; not a user or account id.
+  string conversation_ref = 1;
+  // Oldest first, at most 20 TEXT lines.
+  repeated ChatLine lines = 2;
+}
+
+message AnalyzeConversationResponse {
+  RiskLevel risk_level = 1;
+  // Internal codes for evaluation and logs; the app never shows them.
+  repeated string reason_codes = 2;
+}
+
+// ---- P19 safety assistant ----
+
+enum AssistantRole {
+  // Never sent.
+  ASSISTANT_ROLE_UNSPECIFIED = 0;
+  ASSISTANT_ROLE_USER = 1;
+  ASSISTANT_ROLE_ASSISTANT = 2;
+}
+
+message AssistantTurn {
+  AssistantRole role = 1;
+  // Masked like ChatLine.text.
+  string text = 2;
+}
+
+message AssistantChatRequest {
+  // Opaque, stable per user; not a user or account id.
+  string user_ref = 1;
+  // The new question, masked, 1-1000 characters.
+  string message = 2;
+  // Earlier turns of this user's assistant chat, oldest first, at most 10.
+  repeated AssistantTurn history = 3;
+  // BCP 47 language of the app, "vi".
+  string locale = 4;
+}
+
+message AssistantChatResponse {
+  // Plain text shown as is; required, at most 2000 characters. Advice only: never ask for OTP,
+  // passwords, PINs or account numbers, never promise that something is or is not a scam.
+  string answer = 1;
+  // At most 3 follow-up questions the user can tap, each at most 80 characters.
+  repeated string suggestions = 2;
 }

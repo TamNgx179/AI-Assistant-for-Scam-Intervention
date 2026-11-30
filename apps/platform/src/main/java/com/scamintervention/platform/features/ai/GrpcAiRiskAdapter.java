@@ -7,6 +7,9 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
 import com.scamintervention.platform.config.AppProperties;
+import com.scamintervention.platform.features.ai.grpc.v1.AnalyzeConversationRequest;
+import com.scamintervention.platform.features.ai.grpc.v1.AnalyzeConversationResponse;
+import com.scamintervention.platform.features.ai.grpc.v1.ChatRole;
 import com.scamintervention.platform.features.ai.grpc.v1.AssessRequest;
 import com.scamintervention.platform.features.ai.grpc.v1.AssessResponse;
 import com.scamintervention.platform.features.ai.grpc.v1.ConverseRequest;
@@ -40,14 +43,19 @@ final class GrpcAiRiskAdapter implements AiRiskPort {
     private static final Logger log = LoggerFactory.getLogger(GrpcAiRiskAdapter.class);
 
     private final RiskServiceGrpc.RiskServiceBlockingStub stub;
+    private final AppProperties.Ai config;
     private final AppProperties.Deadlines deadlines;
     private final Bulkhead bulkhead;
     private final CircuitBreaker scoreSessionBreaker;
     private final CircuitBreaker assessBreaker;
     private final CircuitBreaker converseBreaker;
+    private final CircuitBreaker analyzeBreaker;
+    private final Bulkhead assistantBulkhead;
+    private final CircuitBreaker assistantBreaker;
 
     GrpcAiRiskAdapter(Channel channel, AppProperties.Ai config) {
         this.stub = RiskServiceGrpc.newBlockingStub(channel);
+        this.config = config;
         this.deadlines = config.deadlines();
         this.bulkhead = Bulkhead.of("ai", BulkheadConfig.custom()
                 .maxConcurrentCalls(config.bulkhead().maxConcurrentCalls())
@@ -56,6 +64,13 @@ final class GrpcAiRiskAdapter implements AiRiskPort {
         this.scoreSessionBreaker = breaker("ai-score-session", config.circuitBreaker(), deadlines.scoreSession());
         this.assessBreaker = breaker("ai-assess", config.circuitBreaker(), deadlines.assess());
         this.converseBreaker = breaker("ai-converse", config.circuitBreaker(), deadlines.converse());
+        this.analyzeBreaker = breaker("ai-analyze-conversation", config.circuitBreaker(), ANALYZE_DEADLINE);
+        // Own bulkhead: up to 8 s per call must never take the slots transfer decisions need.
+        this.assistantBulkhead = Bulkhead.of("ai-assistant", BulkheadConfig.custom()
+                .maxConcurrentCalls(config.bulkhead().assistantConcurrentCalls())
+                .maxWaitDuration(Duration.ZERO)
+                .build());
+        this.assistantBreaker = breaker("ai-assistant-chat", config.circuitBreaker(), deadlines.assistant());
     }
 
     @Override
@@ -79,17 +94,60 @@ final class GrpcAiRiskAdapter implements AiRiskPort {
                         .converse(toProto(query))));
     }
 
+    /** AnalyzeConversation runs in the background (P18), so it gets a fixed, generous deadline. */
+    static final Duration ANALYZE_DEADLINE = Duration.ofSeconds(3);
+
+    @Override
+    public AiResult<ConversationRisk> analyzeConversation(ConversationQuery query) {
+        return call("AnalyzeConversation", analyzeBreaker, () -> toConversationRisk(
+                stub.withDeadlineAfter(ANALYZE_DEADLINE.toMillis(), TimeUnit.MILLISECONDS)
+                        .analyzeConversation(toProto(query))));
+    }
+
+    @Override
+    public AiResult<AssistantReply> assistantChat(AssistantQuery query) {
+        return call("AssistantChat", assistantBulkhead, assistantBreaker, () -> toAssistantReply(
+                stub.withDeadlineAfter(deadlines.assistant().toMillis(), TimeUnit.MILLISECONDS)
+                        .assistantChat(toProto(query))));
+    }
+
+    /** Warm-up deadline: longer than any production deadline, because a user is not waiting for it. */
+    static final Duration WARM_UP_DEADLINE = Duration.ofSeconds(3);
+
+    @Override
+    public void warmUp() {
+        try {
+            AppProperties.Deadlines d = config.deadlines();
+            // Same channel, own breakers and bulkhead: a failed warm-up can never open the real ones.
+            GrpcAiRiskAdapter warm = new GrpcAiRiskAdapter(stub.getChannel(), new AppProperties.Ai(
+                    new AppProperties.Deadlines(WARM_UP_DEADLINE, d.assess(), d.converse(), d.assistant()), config.circuitBreaker(), config.bulkhead()));
+            long start = System.nanoTime();
+            AiResult<SessionScore> result = warm.scoreSession(new ScoreSessionQuery("warm-up", false, 1.0,
+                    List.of(new BehaviourEvent("screen_view", 0, java.util.Map.of("warm_up", 1L))), 0));
+            log.info("ai_warm_up result={} elapsedMs={}", result instanceof AiResult.Ok ? "ok" : "fallback",
+                    (System.nanoTime() - start) / 1_000_000);
+        } catch (RuntimeException e) {
+            log.warn("ai_warm_up failed error={}", e.getClass().getSimpleName());
+        }
+    }
+
     CircuitBreaker.State breakerState(String operation) {
         return switch (operation) {
             case "ScoreSession" -> scoreSessionBreaker.getState();
             case "Assess" -> assessBreaker.getState();
             case "Converse" -> converseBreaker.getState();
+            case "AnalyzeConversation" -> analyzeBreaker.getState();
+            case "AssistantChat" -> assistantBreaker.getState();
             default -> throw new IllegalArgumentException(operation);
         };
     }
 
     private <T> AiResult<T> call(String operation, CircuitBreaker breaker, Supplier<T> rpc) {
-        Supplier<T> guarded = Bulkhead.decorateSupplier(bulkhead, CircuitBreaker.decorateSupplier(breaker, rpc));
+        return call(operation, bulkhead, breaker, rpc);
+    }
+
+    private <T> AiResult<T> call(String operation, Bulkhead limit, CircuitBreaker breaker, Supplier<T> rpc) {
+        Supplier<T> guarded = Bulkhead.decorateSupplier(limit, CircuitBreaker.decorateSupplier(breaker, rpc));
         try {
             return new AiResult.Ok<>(guarded.get());
         } catch (BulkheadFullException e) {
@@ -186,6 +244,57 @@ final class GrpcAiRiskAdapter implements AiRiskPort {
     }
 
     // ---- protobuf -> domain, rejecting anything the platform cannot act on ----
+
+    private static AnalyzeConversationRequest toProto(ConversationQuery query) {
+        AnalyzeConversationRequest.Builder request = AnalyzeConversationRequest.newBuilder()
+                .setConversationRef(query.conversationRef());
+        for (ChatLine line : query.lines()) {
+            request.addLines(com.scamintervention.platform.features.ai.grpc.v1.ChatLine.newBuilder()
+                    .setRole(line.fromProtectedMember() ? ChatRole.CHAT_ROLE_SELF : ChatRole.CHAT_ROLE_OTHER)
+                    .setText(line.text())
+                    .setAtMs(line.atMs()));
+        }
+        return request.build();
+    }
+
+    private static com.scamintervention.platform.features.ai.grpc.v1.AssistantChatRequest toProto(AssistantQuery query) {
+        var request = com.scamintervention.platform.features.ai.grpc.v1.AssistantChatRequest.newBuilder()
+                .setUserRef(query.userRef())
+                .setMessage(query.message())
+                .setLocale("vi");
+        for (AssistantTurn turn : query.history()) {
+            request.addHistory(com.scamintervention.platform.features.ai.grpc.v1.AssistantTurn.newBuilder()
+                    .setRole(turn.fromUser()
+                            ? com.scamintervention.platform.features.ai.grpc.v1.AssistantRole.ASSISTANT_ROLE_USER
+                            : com.scamintervention.platform.features.ai.grpc.v1.AssistantRole.ASSISTANT_ROLE_ASSISTANT)
+                    .setText(turn.text()));
+        }
+        return request.build();
+    }
+
+    /** Anything the app could not show as is counts as invalid, so the platform answers instead. */
+    static AssistantReply toAssistantReply(com.scamintervention.platform.features.ai.grpc.v1.AssistantChatResponse response) {
+        String answer = response.getAnswer().strip();
+        if (answer.isEmpty() || answer.length() > AssistantReply.MAX_ANSWER) {
+            throw new InvalidAiResponseException("answer length " + answer.length());
+        }
+        if (response.getSuggestionsCount() > AssistantReply.MAX_SUGGESTIONS) {
+            throw new InvalidAiResponseException("suggestions " + response.getSuggestionsCount());
+        }
+        List<String> suggestions = new java.util.ArrayList<>();
+        for (String suggestion : response.getSuggestionsList()) {
+            String text = suggestion.strip();
+            if (text.isEmpty() || text.length() > AssistantReply.MAX_SUGGESTION) {
+                throw new InvalidAiResponseException("suggestion length " + text.length());
+            }
+            suggestions.add(text);
+        }
+        return new AssistantReply(answer, suggestions);
+    }
+
+    private static ConversationRisk toConversationRisk(AnalyzeConversationResponse response) {
+        return new ConversationRisk(riskLevel(response.getRiskLevel()), response.getReasonCodesList());
+    }
 
     private static SessionScore toSessionScore(ScoreSessionResponse response) {
         RiskLevel level = riskLevel(response.getRiskLevel());

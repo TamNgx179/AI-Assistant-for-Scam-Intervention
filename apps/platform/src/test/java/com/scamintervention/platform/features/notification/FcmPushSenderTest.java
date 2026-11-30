@@ -64,14 +64,34 @@ class FcmPushSenderTest {
         assertThat(authorizations).containsExactly("Bearer access-1");
         String body = bodies.get(0);
         assertThat(JsonPath.<String>read(body, "$.message.token")).isEqualTo("device-token-abcdefgh");
-        assertThat(JsonPath.<String>read(body, "$.message.notification.title")).isEqualTo("Mật khẩu đã được đổi");
-        assertThat(JsonPath.<String>read(body, "$.message.notification.body")).startsWith("Mật khẩu tài khoản của bạn vừa được đổi.");
+        // Data-only on Android (the app presents it, so a tap on a killed app keeps the data); alert via APNs on iOS.
+        assertThat(body).doesNotContain("\"notification\"");
+        assertThat(JsonPath.<String>read(body, "$.message.data.title")).isEqualTo("Mật khẩu đã được đổi");
+        assertThat(JsonPath.<String>read(body, "$.message.data.message")).startsWith("Mật khẩu tài khoản của bạn vừa được đổi.");
+        assertThat(JsonPath.<String>read(body, "$.message.data.channelId")).isEqualTo("transfers");
         assertThat(JsonPath.<String>read(body, "$.message.android.priority")).isEqualTo("HIGH");
-        assertThat(JsonPath.<String>read(body, "$.message.android.notification.channel_id")).isEqualTo("transfers");
+        assertThat(JsonPath.<String>read(body, "$.message.apns.payload.aps.alert.title")).isEqualTo("Mật khẩu đã được đổi");
         assertThat(JsonPath.<String>read(body, "$.message.data.type")).isEqualTo("SECURITY_PASSWORD_CHANGED");
         assertThat(JsonPath.<String>read(body, "$.message.data.eventId")).isEqualTo("11111111-2222-3333-4444-555555555555");
         assertThat(JsonPath.<String>read(body, "$.message.apns.headers.apns-priority")).isEqualTo("10");
         assertThat(body).doesNotContain("validate_only");
+    }
+
+    // ---- P17 AC-10: a transfer notice carries its transfer id so a tap can open it ----
+
+    @Test
+    void aTransferNoticeCarriesItsTransferIdAndOtherNoticesDoNot() throws IOException {
+        String base = start(200, "{}", null, 0);
+        FcmPushSender sender = new FcmPushSender(base, "p", () -> "a", Duration.ofSeconds(2), false, JSON);
+        UUID transfer = UUID.fromString("aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee");
+
+        sender.send("t", Push.of(NotificationType.TRANSFER_HELD, UUID.randomUUID(), Map.of("transferId", transfer.toString())));
+        sender.send("t", Push.of(NotificationType.TRANSFER_HELD, UUID.randomUUID(), Map.of("transferId", "not-a-uuid")));
+        sender.send("t", PUSH);
+
+        assertThat(JsonPath.<String>read(bodies.get(0), "$.message.data.transferId")).isEqualTo(transfer.toString());
+        assertThat(bodies.get(1)).as("a malformed id is dropped, the notice still goes").doesNotContain("transferId");
+        assertThat(bodies.get(2)).doesNotContain("transferId");
     }
 
     @Test

@@ -86,6 +86,35 @@ class PasswordResetService {
         });
     }
 
+    void requestPinCode(String email) {
+        background.submit(() -> {
+            try {
+                createCode(email, "PIN_RESET").ifPresent(code -> mail.send(new MailSender.OutgoingMail(email,
+                        "Mã đặt lại PIN Secure Shark", "Mã đặt lại PIN của bạn là " + code
+                        + ". Mã có hiệu lực trong " + config.ttl().toMinutes()
+                        + " phút. Không chia sẻ mã này.", "<p>Mã đặt lại PIN của bạn là <b>" + code
+                        + "</b>. Không chia sẻ mã này.</p>")));
+            } catch (RuntimeException e) {
+                log.error("pin_otp_request_failed error={}", e.getClass().getSimpleName());
+            }
+        });
+    }
+
+    /** Called inside PinService's transaction, which commits failed guesses as well as success. */
+    boolean consumePinCode(String email, String code) {
+        if (code == null || !code.matches("[0-9]{6}")) return false;
+        Instant now = Instant.now();
+        var live = otps.findActive(email, "PIN_RESET", now, config.maxAttempts());
+        if (live.isEmpty()) return false;
+        EmailOtpEntity otp = live.get();
+        if (!MessageDigest.isEqual(hash(email, code).getBytes(StandardCharsets.US_ASCII),
+                otp.getCodeHash().getBytes(StandardCharsets.US_ASCII))) {
+            otps.countFailure(otp.getId());
+            return false;
+        }
+        return otps.consume(otp.getId(), now) == 1;
+    }
+
     /**
      * Checks {@code code} against the live code of {@code email} without using it up, so the app can
      * confirm the code before asking for the new password. A wrong guess counts towards the attempt
@@ -154,24 +183,30 @@ class PasswordResetService {
 
     /** Creates and stores a new code, or empty when none may be sent now (no account, cooldown, daily cap). */
     Optional<String> createCode(String email) {
+        return createCode(email, EmailOtpEntity.RESET);
+    }
+
+    private Optional<String> createCode(String email, String purpose) {
         return transaction.execute(status -> {
             if (users.findByEmail(email).isEmpty()) {
                 return Optional.<String>empty();
             }
             Instant now = Instant.now();
-            Optional<EmailOtpEntity> latest = otps.findFirstByEmailAndPurposeOrderByCreatedAtDesc(email, EmailOtpEntity.RESET);
+            // Serialize code issuance for an address, including concurrent resend requests.
+            users.findByEmail(email).ifPresent(user -> users.lockById(user.getId()));
+            Optional<EmailOtpEntity> latest = otps.findFirstByEmailAndPurposeOrderByCreatedAtDesc(email, purpose);
             if (latest.isPresent() && latest.get().getCreatedAt().isAfter(now.minus(config.resendCooldown()))) {
                 log.info("otp_skipped reason=cooldown email={}", EmailAddresses.mask(email));
                 return Optional.<String>empty();
             }
-            if (otps.countByEmailAndPurposeAndCreatedAtAfter(email, EmailOtpEntity.RESET, now.minus(Duration.ofDays(1)))
+            if (otps.countByEmailAndPurposeAndCreatedAtAfter(email, purpose, now.minus(Duration.ofDays(1)))
                     >= config.maxPerDay()) {
                 log.info("otp_skipped reason=daily_cap email={}", EmailAddresses.mask(email));
                 return Optional.<String>empty();
             }
-            otps.retireOpen(email, EmailOtpEntity.RESET, now);
+            otps.retireOpen(email, purpose, now);
             String code = String.format("%06d", RANDOM.nextInt(1_000_000));
-            otps.save(new EmailOtpEntity(email, EmailOtpEntity.RESET, hash(email, code), now.plus(config.ttl()), now));
+            otps.save(new EmailOtpEntity(email, purpose, hash(email, code), now.plus(config.ttl()), now));
             return Optional.of(code);
         });
     }

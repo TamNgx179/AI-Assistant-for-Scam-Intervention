@@ -86,6 +86,14 @@ class AiStubContractTest {
                 .isEqualTo(new AiResult.Ok<>(new ConverseReply.Closed(Recommendation.RELEASE_OK, List.of())));
         assertThat(port.converse(new ConverseQuery("t-3", 1, List.of(), "Bên công an bảo tôi chuyển")))
                 .isEqualTo(new AiResult.Ok<>(new ConverseReply.Closed(Recommendation.CANCEL_SUGGESTED, List.of("COACHING_SIGNAL"))));
+
+        // P19: the stub's AssistantChat answer passes the adapter's checks.
+        AiResult<AssistantReply> reply = port.assistantChat(new AssistantQuery("ref", "Bị đòi mã OTP thì làm gì?",
+                List.of(new AssistantTurn(true, "Chào"), new AssistantTurn(false, "Chào bạn"))));
+        assertThat(reply).isInstanceOf(AiResult.Ok.class);
+        AssistantReply ok = ((AiResult.Ok<AssistantReply>) reply).value();
+        assertThat(ok.answer()).startsWith("[Stub]").contains("OTP");
+        assertThat(ok.suggestions()).isNotEmpty().hasSizeLessThanOrEqualTo(AssistantReply.MAX_SUGGESTIONS);
     }
 
     @Test
@@ -95,6 +103,8 @@ class AiStubContractTest {
         assertThat(port.assess(new AssessQuery("t", 1, false, null, new ConfirmSignals(1, false, 0, 1), "")))
                 .isEqualTo(new AiResult.Fallback<>(AiResult.Reason.INVALID_RESPONSE));
         assertThat(port.converse(new ConverseQuery("t", 1, List.of(), "a")))
+                .isEqualTo(new AiResult.Fallback<>(AiResult.Reason.INVALID_RESPONSE));
+        assertThat(port.assistantChat(new AssistantQuery("ref", "a", List.of())))
                 .isEqualTo(new AiResult.Fallback<>(AiResult.Reason.INVALID_RESPONSE));
     }
 

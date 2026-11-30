@@ -96,3 +96,44 @@ describe('problem+json mapping', () => {
     expect(error.fieldErrors).toEqual({});
   });
 });
+
+describe('P17 client guards', () => {
+  // AC-4
+  it('sends the Idempotency-Key and reads a 202 body', async () => {
+    const server = fakeServer();
+    server.on('POST', '/v1/transfers', { status: 202, body: { id: 't-1', status: 'HELD' } });
+    const api = createApiClient({ baseUrl: 'http://api.test', fetchImpl: server.fetch, auth: { getAccessToken: () => 'a', refresh: jest.fn(), onSessionLost: jest.fn() } });
+
+    await expect(api.post('/v1/transfers', { pin: '135792' }, { idempotencyKey: 'k-1' })).resolves.toEqual({ id: 't-1', status: 'HELD' });
+    expect(server.calls('POST', '/v1/transfers')[0].idempotencyKey).toBe('k-1');
+  });
+
+  // AC-11 / EC-6
+  it('drops a reply that arrives after the session changed', async () => {
+    const server = fakeServer();
+    let epoch = 1;
+    server.on('GET', '/v1/transfers', () => {
+      epoch = 2;
+      return { status: 200, body: { items: [{ id: 'other-account' }] } };
+    });
+    const api = createApiClient({
+      baseUrl: 'http://api.test',
+      fetchImpl: server.fetch,
+      auth: { getEpoch: () => epoch, getAccessToken: () => 'a', refresh: jest.fn(), onSessionLost: jest.fn() },
+    });
+
+    await expect(api.get('/v1/transfers')).rejects.toMatchObject({ status: 401, code: 'SESSION_EXPIRED' });
+  });
+
+  // AC-11
+  it('passes a caller abort through to fetch', async () => {
+    const controller = new AbortController();
+    const fetchImpl = jest.fn((_url: string, init: RequestInit) => new Promise<Response>((_resolve, reject) => {
+      init.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+    }));
+    const api = createApiClient({ baseUrl: 'http://api.test', fetchImpl: fetchImpl as never, auth: { getAccessToken: () => 'a', refresh: jest.fn(), onSessionLost: jest.fn() } });
+    const pending = api.get('/v1/transfers', { signal: controller.signal });
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({ code: 'NETWORK' });
+  });
+});

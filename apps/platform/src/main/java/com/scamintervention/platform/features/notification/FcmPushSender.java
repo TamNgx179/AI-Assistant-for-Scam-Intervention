@@ -104,13 +104,33 @@ final class FcmPushSender implements PushSender {
         return classify(response.statusCode(), response.body(), response.headers().firstValue("Retry-After"));
     }
 
+    /**
+     * Android gets a data-only, high-priority message: the app's notification library (expo-notifications)
+     * then shows it itself, even when the app was killed, and a tap reaches the app with the data
+     * (transferId). With a top-level "notification" block Android would draw it instead and a tap on
+     * a killed app would lose the data. iOS shows the alert from the APNs block.
+     */
     String body(String token, Push push) {
         Map<String, Object> message = new LinkedHashMap<>();
         message.put("token", token);
-        message.put("notification", Map.of("title", push.title(), "body", push.body()));
-        message.put("data", Map.of("type", push.type().name(), "eventId", push.eventId().toString()));
-        message.put("android", Map.of("priority", "HIGH", "notification", Map.of("channel_id", ANDROID_CHANNEL)));
-        message.put("apns", Map.of("headers", Map.of("apns-priority", "10"), "payload", Map.of("aps", Map.of("sound", "default"))));
+        Map<String, String> data = new LinkedHashMap<>();
+        data.put("type", push.type().name());
+        data.put("eventId", push.eventId().toString());
+        if (push.transferId() != null) {
+            data.put(PushSender.TRANSFER_ID, push.transferId().toString());
+        }
+        if (push.conversationId() != null) {
+            data.put(PushSender.CONVERSATION_ID, push.conversationId().toString());
+        }
+        // Keys read by expo-notifications to present a data-only message on Android.
+        data.put("title", push.title());
+        data.put("message", push.body());
+        data.put("channelId", ANDROID_CHANNEL);
+        message.put("data", data);
+        message.put("android", Map.of("priority", "HIGH"));
+        message.put("apns", Map.of(
+                "headers", Map.of("apns-priority", "10"),
+                "payload", Map.of("aps", Map.of("alert", Map.of("title", push.title(), "body", push.body()), "sound", "default"))));
         Map<String, Object> root = new LinkedHashMap<>();
         if (validateOnly) {
             root.put("validate_only", true);

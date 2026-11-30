@@ -1,5 +1,10 @@
 package com.scamintervention.platform.features.transfer;
 
+import com.scamintervention.platform.config.VerificationProperties;
+import com.scamintervention.platform.features.transfer.dto.InterventionResponse;
+import com.scamintervention.platform.features.transfer.schema.InterventionRepository;
+import com.scamintervention.platform.features.transfer.schema.ManualReviewRepository;
+
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -37,10 +42,18 @@ class TransferViews {
 
     private final TransferRepository transfers;
     private final AccountDirectory accounts;
+    private final InterventionRepository interventions;
+    private final VerificationProperties.Dialogue policy;
+    private final ManualReviewRepository reviews;
 
-    TransferViews(TransferRepository transfers, AccountDirectory accounts) {
+    TransferViews(TransferRepository transfers, AccountDirectory accounts,
+            InterventionRepository interventions,
+            VerificationProperties properties, ManualReviewRepository reviews) {
         this.transfers = transfers;
         this.accounts = accounts;
+        this.interventions = interventions;
+        this.policy = properties.transfer();
+        this.reviews = reviews;
     }
 
     @Transactional(readOnly = true)
@@ -52,6 +65,27 @@ class TransferViews {
 
     @Transactional(readOnly = true)
     TransferPage history(UUID viewer, String cursor, Integer limit) {
+        return history(viewer, null, cursor, limit);
+    }
+
+    /**
+     * {@code peer} (an account number) narrows the history to transfers between the viewer and that
+     * account (P18 chat thread and per-pair history), with the same visibility rules.
+     */
+    @Transactional(readOnly = true)
+    TransferPage history(UUID viewer, String peer, String cursor, Integer limit) {
+        UUID peerId = null;
+        if (peer != null && !peer.isBlank()) {
+            peerId = switch (accounts.find(peer)) {
+                case AccountDirectory.Lookup.Found found -> found.account().id();
+                case AccountDirectory.Lookup.NotFound notFound -> null;
+                case AccountDirectory.Lookup.Invalid invalid -> throw new ApiException(HttpStatus.BAD_REQUEST,
+                        "LOOKUP_QUERY_INVALID", "peer must be a username or a 10-digit account number.");
+            };
+            if (peerId == null) {
+                return new TransferPage(List.of(), null);
+            }
+        }
         int size = limit == null ? DEFAULT_LIMIT : limit;
         if (size < 1 || size > MAX_LIMIT) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "LIMIT_OUT_OF_RANGE", "limit must be between 1 and 50.");
@@ -67,7 +101,8 @@ class TransferViews {
                 throw new ApiException(HttpStatus.BAD_REQUEST, "CURSOR_INVALID", "The cursor is not valid.");
             }
         }
-        List<TransferEntity> rows = transfers.history(viewer, beforeAt, beforeId, size + 1);
+        List<TransferEntity> rows = peerId == null ? transfers.history(viewer, beforeAt, beforeId, size + 1)
+                : transfers.historyWith(viewer, peerId, beforeAt, beforeId, size + 1);
         boolean more = rows.size() > size;
         List<TransferEntity> page = more ? rows.subList(0, size) : rows;
         Map<UUID, AccountDirectory.Account> parties = parties(page);
@@ -101,7 +136,7 @@ class TransferViews {
         return accounts.findAll(ids);
     }
 
-    private static TransferResponse view(TransferEntity t, UUID viewer, Map<UUID, AccountDirectory.Account> parties) {
+    private TransferResponse view(TransferEntity t, UUID viewer, Map<UUID, AccountDirectory.Account> parties) {
         boolean sender = viewer.equals(t.getUserId());
         TransferResponse.Party counterparty;
         if (sender) {
@@ -119,7 +154,23 @@ class TransferViews {
                 : null;
         return new TransferResponse(t.getId(), sender ? Direction.OUT.name() : Direction.IN.name(), t.getStatus().name(),
                 sender ? t.getLane().name() : null, t.getAmountMinor(), t.getNote(), counterparty, hold, t.getCreatedAt(),
-                t.getReleasedAt(), t.getVersion(), null);
+                t.getReleasedAt(), t.getVersion(), null, sender ? intervention(t) : null);
+    }
+
+    InterventionResponse intervention(TransferEntity transfer) {
+        var state = interventions.state(transfer.getId());
+        if (state == null) return null;
+        var turn = interventions.turn(transfer.getId(), state.seq());
+        Instant releasableAt = "SCRIPTED_DONE".equals(state.closeReason())
+                ? transfer.getDecidedAt().plus(policy.scriptedReleaseDelay()) : null;
+        boolean eligible = "CLOSED".equals(state.status()) && ("RELEASE_OK".equals(state.recommendation())
+                || (releasableAt != null && !Instant.now().isBefore(releasableAt)));
+        boolean canRelease = transfer.getStatus() == Status.HELD && Instant.now().isBefore(transfer.getExpiresAt())
+                && (eligible || reviews.approved(transfer.getId(), transfer.getVersion(), Instant.now()));
+        var question = "OPEN".equals(state.status())
+                ? new InterventionResponse.Turn(turn.seq(), turn.question()) : null;
+        return new InterventionResponse(state.status(), state.mode(),
+                question, state.recommendation(), canRelease, releasableAt);
     }
 
     private static boolean visibleTo(TransferEntity transfer, UUID viewer) {

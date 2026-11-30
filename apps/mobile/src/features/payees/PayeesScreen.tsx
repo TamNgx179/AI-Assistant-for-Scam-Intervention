@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { Trash2, UserPlus, UsersRound } from 'lucide-react-native';
+import { ChevronLeft, Trash2, UserPlus, UsersRound } from 'lucide-react-native';
 import { Alert, FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -38,7 +38,7 @@ function PayeeRow({ payee, index }: { payee: Payee; index: number }) {
   return (
     <Animated.View entering={enter(Math.min(index, 6))} style={[styles.row, elevation(1)]}>
       <Avatar name={payee.username ?? payee.accountNumber} uri={payee.avatarUrl} />
-      <View style={{ flex: 1 }}>
+      <Pressable accessibilityRole="button" accessibilityLabel={'Chuyển tiền đến '+name} onPress={()=>router.push({pathname:'/transfer/amount',params:{account:payee.accountNumber}})} style={{flex:1,paddingVertical:8}}>
         <Text variant="bodyStrong" numberOfLines={1}>
           {name}
         </Text>
@@ -50,7 +50,7 @@ function PayeeRow({ payee, index }: { payee: Payee; index: number }) {
         <Text variant="caption" color={colors.muted} numberOfLines={1}>
           STK {maskAccount(payee.accountNumber)}
         </Text>
-      </View>
+      </Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel={`Xoá ${name} khỏi danh bạ`} onPress={confirm} disabled={remove.isPending} style={styles.delete}>
         <Trash2 size={20} color={colors.danger} />
       </Pressable>
@@ -66,6 +66,10 @@ export function PayeesScreen() {
   return (
     <View style={[styles.page, { paddingTop: insets.top + 8 }]}>
       <View style={styles.header}>
+        {/* Danh bạ is a stacked screen since P18 (the tab went to Tin nhắn). */}
+        <Pressable accessibilityRole="button" accessibilityLabel="Quay lại" onPress={() => router.back()} style={styles.back}>
+          <ChevronLeft size={26} color={colors.ink} />
+        </Pressable>
         <Text variant="title" accessibilityRole="header" style={{ flex: 1 }}>
           Danh bạ
         </Text>
@@ -116,7 +120,8 @@ export function PayeesScreen() {
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.background },
-  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, marginBottom: 12, minHeight: 56 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingLeft: 4, paddingRight: 20, marginBottom: 12, minHeight: 56 },
+  back: { width: minTouch, height: minTouch, alignItems: 'center', justifyContent: 'center' },
   add: { width: minTouch, height: minTouch, borderRadius: minTouch / 2, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: radius.lg, backgroundColor: colors.surface },
   delete: { width: minTouch, height: minTouch, alignItems: 'center', justifyContent: 'center', borderRadius: minTouch / 2 },

@@ -2,6 +2,7 @@ import { ApiError, networkError, toApiError } from './errors';
 
 export interface AuthHooks {
   /** Current in-memory access token, or null when signed out. */
+  getEpoch?(): number;
   getAccessToken(): string | null;
   /** Exchanges the stored refresh token for a new pair and returns the new access token. */
   refresh(): Promise<string>;
@@ -20,6 +21,8 @@ export interface ClientOptions {
 
 export interface RequestOptions {
   body?: unknown;
+  signal?: AbortSignal;
+  idempotencyKey?: string;
   /** false for public routes (login, register, refresh...). Default true. */
   auth?: boolean;
   /** 'blob' for binary responses such as avatars. Default JSON. */
@@ -47,8 +50,12 @@ export function createApiClient({ baseUrl, auth, fetchImpl, timeoutMs = 15000, o
   async function send(method: string, path: string, options: RequestOptions, token: string | null): Promise<Response> {
     const headers: Record<string, string> = { Accept: options.responseType === 'blob' ? 'image/*' : 'application/json' };
     if (options.body !== undefined) headers['Content-Type'] = 'application/json';
+    if (options.idempotencyKey) headers['Idempotency-Key'] = options.idempotencyKey;
     if (token) headers.Authorization = `Bearer ${token}`;
     const controller = new AbortController();
+    const abort=()=>controller.abort();
+    options.signal?.addEventListener('abort',abort,{once:true});
+    if(options.signal?.aborted) controller.abort();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
       // Resolved per call, so a fetch installed later (tests, polyfills) is used.
@@ -62,36 +69,46 @@ export function createApiClient({ baseUrl, auth, fetchImpl, timeoutMs = 15000, o
       throw networkError();
     } finally {
       clearTimeout(timer);
+      options.signal?.removeEventListener('abort',abort);
     }
   }
 
   async function request<T>(method: string, path: string, options: RequestOptions = {}): Promise<T> {
     const authed = options.auth !== false;
+    const epoch=auth.getEpoch?.();
+    const check=()=>{if(authed && epoch!==auth.getEpoch?.()) throw new ApiError(401,'SESSION_EXPIRED');};
     const token = authed ? auth.getAccessToken() : null;
     let response = await send(method, path, options, token);
+    check();
     if (response.status === 401 && authed) {
       let fresh: string;
       try {
         // Someone else may already have refreshed while this request was in flight.
+        check();
         const current = auth.getAccessToken();
         fresh = current && current !== token ? current : await refreshOnce();
       } catch (cause) {
+        check();
         if (cause instanceof ApiError && !cause.isNetwork) {
           auth.onSessionLost();
           throw new ApiError(401, 'SESSION_EXPIRED');
         }
         throw cause;
       }
+      check();
       response = await send(method, path, options, fresh);
     }
+    check();
     if (!response.ok) {
       const error = await toApiError(response);
+      check();
       onApiError?.(error);
       throw error;
     }
-    if (response.status === 204 || response.status === 202) return undefined as T;
-    if (options.responseType === 'blob') return (await response.blob()) as T;
+    if (response.status === 204) return undefined as T;
+    if (options.responseType === 'blob') { const blob=await response.blob();check();return blob as T; }
     const text = await response.text();
+    check();
     return (text ? JSON.parse(text) : undefined) as T;
   }
 

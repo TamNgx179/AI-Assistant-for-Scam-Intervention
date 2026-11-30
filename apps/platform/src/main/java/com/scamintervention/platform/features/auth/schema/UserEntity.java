@@ -33,6 +33,14 @@ public class UserEntity {
     @Column(name = "password_hash", length = 100)
     private String passwordHash;
 
+    /** PIN credentials are written exclusively by PinService's serialized SQL transactions. */
+    @Column(name = "pin_hash", length = 100, insertable = false, updatable = false)
+    private String pinHash;
+
+    public boolean isPinSet() {
+        return pinHash != null;
+    }
+
     @Column(name = "google_sub", length = 255)
     private String googleSub;
 

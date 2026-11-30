@@ -1,5 +1,10 @@
 import { getMessaging, setBackgroundMessageHandler } from '@react-native-firebase/messaging';
+import { Platform } from 'react-native';
 
-// Pushes with a `notification` part are drawn by the OS while the app is in the background or
-// closed. The handler must exist (and return a promise) but has nothing to do yet.
-setBackgroundMessageHandler(getMessaging(), async () => undefined);
+import { presentPush } from './present';
+
+// Android pushes are data-only, so the app draws them itself, also when it was closed (FCM starts a
+// headless task for this handler). iOS shows the APNs alert on its own while in the background.
+setBackgroundMessageHandler(getMessaging(), async (message) => {
+  if (Platform.OS === 'android') await presentPush(message).catch(() => undefined);
+});

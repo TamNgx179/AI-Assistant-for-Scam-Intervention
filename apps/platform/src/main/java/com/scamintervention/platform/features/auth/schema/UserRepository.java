@@ -1,5 +1,8 @@
 package com.scamintervention.platform.features.auth.schema;
 
+import org.springframework.data.jpa.repository.Lock;
+import jakarta.persistence.LockModeType;
+
 import java.util.Optional;
 import java.util.UUID;
 
@@ -10,6 +13,10 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface UserRepository extends JpaRepository<UserEntity, UUID> {
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select u from UserEntity u where u.id = :id")
+    Optional<UserEntity> lockById(@Param("id") UUID id);
 
     /** {@code email} must already be normalised (see EmailAddresses). */
     Optional<UserEntity> findByEmail(String email);

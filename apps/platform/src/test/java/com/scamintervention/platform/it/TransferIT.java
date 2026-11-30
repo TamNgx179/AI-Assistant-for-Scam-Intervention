@@ -86,6 +86,9 @@ class TransferIT {
         assertThat(outboxTypes(id)).containsExactly("transfer.released");
         assertThat(jdbc.queryForObject("select count(*) from outbox_event where type = 'TRANSFER_RECEIVED' "
                 + "and payload->>'userId' = ?", Integer.class, recipient.id())).isEqualTo(1);
+        // P17 AC-10: the notice names the transfer, so a tap on the recipient's phone can open it.
+        assertThat(jdbc.queryForObject("select payload->'params'->>'transferId' from outbox_event "
+                + "where type = 'TRANSFER_RECEIVED' and payload->>'userId' = ?", String.class, recipient.id())).isEqualTo(id);
     }
 
     @Test
@@ -347,8 +350,15 @@ class TransferIT {
         HttpResponse<String> response = Http.send(Http.postJson(port, "/v1/auth/register", "{\"email\":\"" + AuthFlowIT.newEmail()
                 + "\",\"password\":\"matkhau2024\",\"username\":\"" + username + "\"}"));
         assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
+        TransferIT.setPin(port, JsonPath.read(response.body(), "$.accessToken"));
         return new User(JsonPath.read(response.body(), "$.user.id"), JsonPath.read(response.body(), "$.accessToken"),
                 JsonPath.read(response.body(), "$.user.accountNumber"), username);
+    }
+
+    static void setPin(int port, String access) {
+        HttpResponse<String> response = Http.send(Http.bearer(Http.postJson(port, "/v1/me/pin", "{\"pin\":\"739184\"}")
+                .method("PUT", HttpRequest.BodyPublishers.ofString("{\"pin\":\"739184\"}")), access));
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(204);
     }
 
     HttpResponse<String> transfer(User sender, UUID key, String recipient, long amount, String signals, String note) {
@@ -361,7 +371,7 @@ class TransferIT {
     }
 
     static String body(String recipient, long amount, String signals, String note) {
-        return "{\"recipient\":\"" + recipient + "\",\"amountMinor\":" + amount + ",\"signals\":" + signals
+        return "{\"pin\":\"739184\",\"recipient\":\"" + recipient + "\",\"amountMinor\":" + amount + ",\"signals\":" + signals
                 + (note == null ? "" : ",\"note\":\"" + note + "\"") + "}";
     }
 

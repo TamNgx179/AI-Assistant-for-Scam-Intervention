@@ -85,3 +85,15 @@ test('rejects an unknown mode and a negative delay', async () => {
   await assert.rejects(start({ port: 0, mode: 'chaos' }), /AI_STUB_MODE/);
   await assert.rejects(start({ port: 0, delayMs: -1 }), /AI_STUB_DELAY_MS/);
 });
+
+test('serves AssistantChat; invalid mode answers a blank answer', async () => {
+  await withStub({}, async (client) => {
+    const reply = await unary(client, 'assistantChat', { userRef: 'r', message: 'mã otp', history: [], locale: 'vi' });
+    assert.ok(reply.answer.includes('OTP'));
+    assert.ok(reply.suggestions.length >= 1);
+  });
+  await withStub({ mode: 'invalid' }, async (client) => {
+    const reply = await unary(client, 'assistantChat', { userRef: 'r', message: 'x' });
+    assert.equal(reply.answer, '');
+  });
+});

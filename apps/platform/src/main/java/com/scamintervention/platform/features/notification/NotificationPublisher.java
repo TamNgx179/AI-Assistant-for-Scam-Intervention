@@ -7,7 +7,6 @@ import java.util.UUID;
 import com.scamintervention.platform.common.outbox.OutboxWriter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
 /**
@@ -17,7 +16,6 @@ import org.springframework.stereotype.Component;
  * travels as the AMQP {@code message_id}; the worker deduplicates on it.
  */
 @Component
-@Profile("api")
 public class NotificationPublisher {
 
     private static final Logger log = LoggerFactory.getLogger(NotificationPublisher.class);

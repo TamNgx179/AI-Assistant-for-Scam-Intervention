@@ -7,7 +7,9 @@ import { FeatureFlagsPage } from './pages/FeatureFlagsPage';
 import { LoginPage } from './pages/LoginPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { TransfersPage } from './pages/TransfersPage';
-import { bootstrap, useSession } from './session/session';
+import { TransferDetailPage } from './pages/TransferDetailPage';
+import { StatsPage } from './pages/StatsPage';
+import { bootstrap, getSession, subscribeSession, useSession } from './session/session';
 
 export const routes: RouteObject[] = [
   { path: '/login', element: <LoginPage /> },
@@ -17,6 +19,10 @@ export const routes: RouteObject[] = [
     children: [
       { index: true, element: <Navigate to="/transfers" replace /> },
       { path: 'transfers', element: <TransfersPage /> },
+      { path: 'transfers/:id', element: <TransferDetailPage /> },
+      { path: 'stats', element: <StatsPage /> },
+      { path: 'held', element: <TransfersPage heldOnly /> },
+      { path: 'appeals', element: <Navigate to="/held" replace /> },
       { path: 'flags', element: <FeatureFlagsPage /> },
     ],
   },
@@ -39,6 +45,22 @@ export function App({ initialPath, client }: { initialPath?: string; client?: Qu
   const [router] = useState(() =>
     initialPath ? createMemoryRouter(routes, { initialEntries: [initialPath] }) : createBrowserRouter(routes, { basename: import.meta.env.BASE_URL }),
   );
+
+  useEffect(() => {
+    const identity = () => {
+      const value = getSession();
+      return value.status + ':' + (value.user?.id ?? '') + ':' + (value.user?.role ?? '');
+    };
+    let previous = identity();
+    return subscribeSession(() => {
+      const next = identity();
+      if (previous !== next) {
+        previous = next;
+        void queryClient.cancelQueries();
+        queryClient.clear();
+      }
+    });
+  }, [queryClient]);
 
   useEffect(() => {
     if (session.status === 'loading') void bootstrap();

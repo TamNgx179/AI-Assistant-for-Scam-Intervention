@@ -59,11 +59,16 @@ logging:
 
 # Platform policy (AppProperties, validated at startup). Values from docs/architecture.md.
 app:
+  worker:
+    consumers: ${WORKER_CONSUMERS:1}
+    jobs-enabled: true
+    retry-delay: 1s
   ai:
     deadlines:
       score-session: 300ms
       assess: 800ms
       converse: 4s
+      assistant: 8s
     circuit-breaker:
       sliding-window-size: 20
       failure-rate-threshold: 50
@@ -73,6 +78,7 @@ app:
       permitted-calls-in-half-open-state: 3
     bulkhead:
       max-concurrent-calls: 20
+      assistant-concurrent-calls: 10
   auth:
     jwt-secret: ${JWT_SECRET:}
     access-token-ttl: 15m
@@ -126,6 +132,11 @@ app:
     brevo-base-url: https://api.brevo.com
   # Push notifications (P6). provider: log (dev) | fcm. FCM settings are needed by the worker only.
   transfer:
+    answers-per-user: 30
+    max-turns: 6
+    scripted-release-delay: 60s
+    turn-reclaim-after: 10s
+    duplicate-answer-wait: 6s
     min-amount-minor: 1000
     max-amount-minor: 50000000
     hold-ttl: 15m
@@ -141,6 +152,9 @@ app:
     amount-vs-baseline-hold: 3.0
     green-amount-ratio: 1.5
   # Behaviour sessions (P13): Redis state, background ScoreSession, fresh score for the lane choice.
+  pin:
+    max-failures: 5
+    lock-duration: 15m
   session:
     ttl: 15m
     kept-events: 200
@@ -151,6 +165,22 @@ app:
     fresh-for: 5s
     open-per-user-per-minute: 20
     batches-per-session-per-minute: 60
+  # 1-1 chat (P18): send limits and the background analysis of recent text (consent-gated).
+  chat:
+    messages-per-minute: 30
+    images-per-window: 10
+    image-window: 10m
+    analysis-debounce: 10s
+    analyses-per-day: 50
+    analysis-lines: 20
+    executor-threads: 4
+    executor-queue: 100
+    medium-fresh-for: 24h
+  # P19 safety assistant: questions per user, and earlier messages sent along (all masked).
+  assistant:
+    messages-per-minute: 10
+    messages-per-day: 60
+    history-turns: 10
   outbox:
     enabled: true
     poll-interval: 500ms

@@ -1,19 +1,20 @@
+import { LinearGradient } from 'expo-linear-gradient';
 import type { Tabs } from 'expo-router';
-import { House, ReceiptText, ScanLine, UserRound, UsersRound, type LucideIcon } from 'lucide-react-native';
+import { House, MessageCircle, ReceiptText, ScanLine, UserRound, type LucideIcon } from 'lucide-react-native';
 import type { ComponentProps } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PressScale } from '@/ui/Pressable';
 import { Text } from '@/ui/Text';
-import { colors, elevation } from '@/ui/theme';
+import { colors, elevation, heroGradient } from '@/ui/theme';
 
 type BottomTabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0];
 
 const TABS: Record<string, { label: string; Icon: LucideIcon }> = {
   index: { label: 'Trang chủ', Icon: House },
   history: { label: 'Lịch sử', Icon: ReceiptText },
-  payees: { label: 'Danh bạ', Icon: UsersRound },
+  chat: { label: 'Tin nhắn', Icon: MessageCircle },
   scan: { label: 'Quét QR', Icon: ScanLine },
   profile: { label: 'Hồ sơ', Icon: UserRound },
 };
@@ -34,8 +35,11 @@ export function TabBar({ state, navigation }: BottomTabBarProps) {
         if (route.name === 'scan') {
           return (
             <View key={route.key} style={styles.slot}>
+              {/* MoMo-style raised centre action: gradient disc in a white ring, opens the scanner. */}
               <PressScale accessibilityRole="button" accessibilityLabel="Quét mã QR" onPress={go} style={[styles.scan, elevation(3)]}>
-                <tab.Icon size={28} color={colors.white} />
+                <LinearGradient colors={heroGradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.scanDisc}>
+                  <tab.Icon size={28} color={colors.white} />
+                </LinearGradient>
               </PressScale>
               <Text variant="caption" color={focused ? colors.primary : colors.muted} style={styles.scanLabel}>
                 {tab.label}
@@ -77,15 +81,13 @@ const styles = StyleSheet.create({
   iconSlot: { height: 30, alignItems: 'center', justifyContent: 'center' },
   activeLabel: { fontFamily: 'BeVietnamPro_600SemiBold' },
   scan: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    marginTop: -30,
-    backgroundColor: colors.primary,
-    borderWidth: 4,
-    borderColor: colors.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    marginTop: -32,
+    padding: 4,
+    backgroundColor: colors.surface,
   },
+  scanDisc: { flex: 1, borderRadius: 28, alignItems: 'center', justifyContent: 'center' },
   scanLabel: { marginTop: 2 },
 });

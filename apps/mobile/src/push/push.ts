@@ -4,8 +4,9 @@ import { Platform } from 'react-native';
 
 import type { DevicePlatform } from '@/api/types';
 
-/** Android channel the backend targets (FCM android.notification.channel_id). */
-export const CHANNEL_ID = 'transfers';
+import { CHANNEL_ID, ensureChannel, presentPush } from './present';
+
+export { CHANNEL_ID, ensureChannel };
 
 type Register = (token: string, platform: DevicePlatform) => Promise<void>;
 type Unregister = (token: string) => Promise<void>;
@@ -23,17 +24,6 @@ Notifications.setNotificationHandler({
 });
 
 const platform = (): DevicePlatform => (Platform.OS === 'ios' ? 'IOS' : 'ANDROID');
-
-/** The channel must exist before asking, or Android 13+ shows no permission prompt. */
-export async function ensureChannel(): Promise<void> {
-  if (Platform.OS !== 'android') return;
-  await Notifications.setNotificationChannelAsync(CHANNEL_ID, {
-    name: 'Giao dịch và bảo mật',
-    importance: Notifications.AndroidImportance.HIGH,
-    vibrationPattern: [0, 200, 120, 200],
-    lightColor: '#1F5EFF',
-  });
-}
 
 export type PushResult = 'registered' | 'denied';
 
@@ -58,14 +48,7 @@ export async function registerPush(register: Register): Promise<PushResult> {
       currentToken = next;
       void register(next, platform()).catch(() => undefined);
     }),
-    onMessage(messaging, (message) => {
-      const title = message.notification?.title;
-      if (!title) return;
-      void Notifications.scheduleNotificationAsync({
-        content: { title, body: message.notification?.body ?? '', data: message.data ?? {} },
-        trigger: null,
-      });
-    }),
+    onMessage(messaging, (message) => void presentPush(message).catch(() => undefined)),
   ];
   return 'registered';
 }

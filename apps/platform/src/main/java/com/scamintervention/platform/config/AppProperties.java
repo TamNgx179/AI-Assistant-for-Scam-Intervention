@@ -19,7 +19,33 @@ import org.springframework.validation.annotation.Validated;
 @Validated
 public record AppProperties(@Valid @NotNull Ai ai, @Valid @NotNull Auth auth, @Valid @NotNull Mail mail,
         @Valid @NotNull Push push, @Valid @NotNull Outbox outbox, @Valid @NotNull Transfer transfer,
-        @Valid @NotNull Session session) {
+        @Valid @NotNull Session session, @Valid @NotNull Chat chat, @Valid @NotNull Assistant assistant) {
+
+    /**
+     * In-app safety assistant (P19, api only). Each user may ask {@code messagesPerMinute} questions a
+     * minute and {@code messagesPerDay} a day; the AI gets the new question plus at most
+     * {@code historyTurns} earlier messages, all masked.
+     */
+    public record Assistant(@Min(1) int messagesPerMinute, @Min(1) int messagesPerDay, @Min(0) @Max(20) int historyTurns) {
+    }
+
+    /**
+     * 1-1 chat (P18, api only). Sending is limited per user; analysis of recent text runs in the
+     * background at most once per {@code analysisDebounce} per conversation and {@code analysesPerDay}
+     * per conversation, on {@code executorThreads} threads with {@code executorQueue} waiting jobs
+     * (a full queue drops the job). A MEDIUM result counts for transfers for {@code mediumFreshFor}.
+     */
+    public record Chat(
+            @Min(1) int messagesPerMinute,
+            @Min(1) int imagesPerWindow,
+            @NotNull @DurationMin(seconds = 1) Duration imageWindow,
+            @NotNull @DurationMin(millis = 100) Duration analysisDebounce,
+            @Min(1) int analysesPerDay,
+            @Min(1) @Max(50) int analysisLines,
+            @Min(1) @Max(64) int executorThreads,
+            @Min(1) @Max(10000) int executorQueue,
+            @NotNull @DurationMin(minutes = 1) Duration mediumFreshFor) {
+    }
 
     /**
      * Transfers (P12). Amounts are in dong. The rule thresholds implement docs/spec.md rule 4; the
@@ -112,7 +138,8 @@ public record AppProperties(@Valid @NotNull Ai ai, @Valid @NotNull Auth auth, @V
     public record Deadlines(
             @NotNull @DurationMin(millis = 1) Duration scoreSession,
             @NotNull @DurationMin(millis = 1) Duration assess,
-            @NotNull @DurationMin(millis = 1) Duration converse) {
+            @NotNull @DurationMin(millis = 1) Duration converse,
+            @NotNull @DurationMin(millis = 1) Duration assistant) {
     }
 
     /**
@@ -128,8 +155,11 @@ public record AppProperties(@Valid @NotNull Ai ai, @Valid @NotNull Auth auth, @V
             @Min(1) int permittedCallsInHalfOpenState) {
     }
 
-    /** Shared limit on concurrent AI calls; a call over the limit fails at once, it never waits. */
-    public record Bulkhead(@Min(1) int maxConcurrentCalls) {
+    /**
+     * Limits on concurrent AI calls; a call over the limit fails at once, it never waits. The slow
+     * assistant calls (P19) have their own limit so they can never use up the transfer decisions' share.
+     */
+    public record Bulkhead(@Min(1) int maxConcurrentCalls, @Min(1) int assistantConcurrentCalls) {
     }
 
     /**

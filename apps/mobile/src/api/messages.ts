@@ -2,6 +2,26 @@ import { ApiError } from './errors';
 
 /** Vietnamese text for every stable error code the app can meet. */
 const MESSAGES: Record<string, string> = {
+  PIN_NOT_SET: 'Bạn cần tạo mã PIN trước khi chuyển tiền.',
+  PIN_ALREADY_SET: 'Tài khoản đã có mã PIN. Hãy đăng nhập lại để cập nhật.',
+  PIN_TOO_WEAK: 'Mã PIN quá dễ đoán. Chọn mã không lặp và không liên tiếp.',
+  PIN_INVALID: 'Mã PIN không đúng.',
+  PIN_LOCKED: 'Mã PIN đang tạm khoá do nhập sai nhiều lần.',
+  PIN_UNCHANGED: 'Mã PIN mới phải khác mã hiện tại.',
+  PIN_RESET_USE_PASSWORD: 'Tài khoản này cần dùng mật khẩu để đặt lại PIN.',
+  INSUFFICIENT_BALANCE: 'Số dư không đủ để chuyển tiền.',
+  AMOUNT_OUT_OF_RANGE: 'Số tiền nằm ngoài hạn mức cho phép.',
+  IDEMPOTENCY_KEY_REUSED: 'Thông tin lệnh không khớp. Kiểm tra lịch sử trước khi tạo lệnh mới.',
+  IDEMPOTENCY_KEY_IN_PROGRESS: 'Lệnh đang được xử lý. Kiểm tra lại kết quả trước khi gửi tiếp.',
+  HOLD_EXPIRED: 'Lệnh đã hết hạn xác minh.',
+  RELEASE_NOT_ALLOWED: 'Lệnh chưa đủ điều kiện xác nhận. Hãy kiểm tra trạng thái mới nhất.',
+  TRANSFER_STATE_CONFLICT: 'Trạng thái lệnh đã thay đổi. Vui lòng tải lại.',
+  VERSION_CONFLICT: 'Lệnh vừa được cập nhật. Vui lòng tải lại.',
+  TRANSFER_NOT_FOUND: 'Không tìm thấy giao dịch của bạn.',
+  RECIPIENT_UNAVAILABLE: 'Người nhận hiện không thể nhận tiền.',
+  TURN_IN_PROGRESS: 'Trợ lý đang xử lý câu trả lời. Vui lòng tải lại sau ít giây.',
+  TURN_CONFLICT: 'Câu hỏi đã thay đổi. Hãy tải lại trước khi trả lời.',
+  RECOVERY_UNAVAILABLE: 'Chưa lưu được thông tin khôi phục. Lệnh chưa được gửi.',
   NETWORK: 'Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.',
   SESSION_EXPIRED: 'Phiên đăng nhập đã hết. Vui lòng đăng nhập lại.',
   INVALID_CREDENTIALS: 'Email hoặc mật khẩu không đúng.',
@@ -40,6 +60,8 @@ const MESSAGES: Record<string, string> = {
   PAYEE_NOT_FOUND: 'Người này không còn trong danh bạ.',
   PAYEE_NAME_INVALID: 'Tên gợi nhớ dài 1–80 ký tự.',
   FORBIDDEN: 'Tài khoản không có quyền thực hiện thao tác này.',
+  ASSISTANT_TEXT_INVALID: 'Câu hỏi cần từ 1 đến 1000 ký tự.',
+  ASSISTANT_PENDING: 'Câu hỏi này đang được trả lời. Bạn đợi một chút nhé.',
   FEATURE_DISABLED: 'Tính năng này đang tạm tắt. Bạn thử lại sau nhé.',
   REVIEWER_ACCOUNT: 'Tài khoản kiểm duyệt dùng trang web review, không dùng app.',
 };
@@ -47,7 +69,7 @@ const MESSAGES: Record<string, string> = {
 export function messageFor(error: unknown): string {
   if (error instanceof ApiError) {
     const base = MESSAGES[error.code] ?? (error.status >= 500 ? 'Máy chủ đang gặp sự cố. Thử lại sau.' : 'Có lỗi xảy ra. Thử lại.');
-    if ((error.code === 'RATE_LIMITED' || error.code === 'LOGIN_LOCKED') && error.retryAfterSeconds) {
+    if ((error.code === 'RATE_LIMITED' || error.code === 'LOGIN_LOCKED' || error.code === 'PIN_LOCKED') && error.retryAfterSeconds) {
       const minutes = Math.ceil(error.retryAfterSeconds / 60);
       return `${base} Thử lại sau ${minutes} phút.`;
     }

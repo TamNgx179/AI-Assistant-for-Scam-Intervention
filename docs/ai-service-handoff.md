@@ -2,14 +2,31 @@
 
 Tài liệu này dành cho các bạn làm **ai-service**. Phía platform (Java Spring Boot) chưa biết các bạn sẽ chốt cách làm thế nào, nên ghi chú này **không áp đặt cách làm bên trong**. Nó chỉ liệt kê những gì platform cần để chạy đúng, những gì các bạn được tự quyết, và những gì cần báo lại để platform viết adapter khớp với bên các bạn.
 
-Cập nhật 26/11/2026. Sản phẩm tên **Secure Shark**: một ví điện tử nội bộ, người dùng chuyển tiền cho người dùng khác trong app (theo username, số tài khoản 10 số hoặc mã QR), không nối ngân hàng thật.
+Cập nhật 28/11/2026. Sản phẩm tên **Secure Shark**: một ví điện tử nội bộ, người dùng chuyển tiền cho người dùng khác trong app (theo username, số tài khoản 10 số hoặc mã QR), không nối ngân hàng thật.
+
+## Phân công đã chốt với nhóm
+
+**Hai thành viên còn lại phụ trách AI service và toàn bộ nội dung suy luận AI.** Nhóm AI tự chia việc giữa hai người. Chưa có tên hoặc phân công cá nhân trong tài liệu này.
+
+| Bên phụ trách | Công việc và sản phẩm bàn giao |
+| --- | --- |
+| Hai thành viên AI | Triển khai thực tế ScoreSession, Assess và Converse; phát hiện hành vi bị hối thúc và rủi ro gian lận; chọn đặc trưng, cách kết hợp luật/ML/LLM; prompt và câu hỏi thích ứng; tạo riskLevel, interrupt và recommendation; tích hợp OpenAI API bằng key phía server; quản lý timeout, retry và chi phí API trong AI service |
+| Hai thành viên AI | Chọn và xử lý dữ liệu, ghi nguồn/license, chia tập đánh giá, xây ca tiếng Việt, đo chất lượng và độ trễ, kiểm thử prompt injection, hạn chế dữ liệu gửi ra OpenAI và khai báo dữ liệu thực sự được gửi; Dockerfile, cấu hình mẫu và health check của AI service |
+| Platform/backend | Thu nhận tín hiệu theo schema, gọi RPC qua adapter, truyền lịch sử hội thoại, kiểm định response theo contract, deadline/circuit breaker/bulkhead, warm-up kết nối, giành lượt và chống xử lý trùng; PIN, quyền sở hữu, luật thả/huỷ, số dư, ledger, outbox và fallback cố định khi phụ thuộc lỗi |
+| Platform/backend | Contract và stub phục vụ tích hợp, test server giả lập tại biên gRPC, kiểm thử backend với PostgreSQL/Redis/RabbitMQ và chuẩn bị điểm kết nối tới AI service của hai bạn |
+
+Các file `features/ai/AiClientConfig`, `AiRiskPort` và `GrpcAiRiskAdapter` thuộc lớp tích hợp phía platform. `ScriptedAiConfig` và `stubs/ai-stub` cung cấp kết quả xác định sẵn để kiểm thử. `ScriptedQuestions` chứa câu hỏi dự phòng cố định do platform dùng khi phụ thuộc lỗi. Prompt, mô hình và chính sách hội thoại thích ứng được triển khai trong AI service của hai bạn.
+
+P14 đã kiểm chứng luồng platform qua stub. Chất lượng phát hiện gian lận, nhận biết áp lực và chất lượng hội thoại của AI service thật cần nghiệm thu riêng sau khi hai bạn bàn giao. Mốc 430 test backend và smoke JAR + Node ghi nhận hành vi tích hợp, an toàn giao dịch và khả năng fallback.
+
+Khi bàn giao, hai bạn cung cấp endpoint/giao thức đã thống nhất, phiên bản contract, ví dụ request/response, health check, cách chạy, tên biến môi trường, độ trễ đo được và báo cáo đánh giá dữ liệu. API key được cấu hình phía server qua cơ chế secret của môi trường chạy. Tài liệu bàn giao chỉ chứa tên biến. Hai bên thống nhất thay đổi contract trước khi cập nhật producer/consumer.
 
 Phía platform đã có:
 - contract gRPC bản nháp [`proto/ai/v1/risk.proto`](../proto/ai/v1/risk.proto);
 - adapter `GrpcAiRiskAdapter` (deadline, circuit breaker, bulkhead);
 - stub Node để chạy thử.
 
-Luồng chuyển tiền gọi AI thật sẽ được làm ở P12–P14.
+Luồng gọi AI phía platform đã có tới P14. Kết nối và nghiệm thu với AI service thật được thực hiện khi hai bạn bàn giao dịch vụ.
 
 Đọc kèm: [architecture.md](architecture.md) (mục "Hợp đồng giao tiếp" và "Luồng 0–2") và [spec.md](spec.md) (rule 5, 6, 9, 11, 13, 31–36).
 
@@ -28,7 +45,7 @@ Platform theo dõi hành vi người dùng trong lúc họ chuyển tiền và h
 ## 2. Phần các bạn tự quyết
 
 - **Ngôn ngữ và framework:** Python, Node hay gì cũng được.
-- **Cách phát hiện:** luật, mô hình ML, LLM, hoặc kết hợp. Gọi OpenAI hay mô hình nào cũng được.
+- **Cách phát hiện:** luật, mô hình ML, LLM, hoặc kết hợp do hai bạn AI thiết kế. Nhóm đã chọn hướng gọi OpenAI API bằng key sẵn có. Hai bạn triển khai client, prompt, cấu hình model và quản lý chi phí trong AI service.
 - **Prompt, đặc trưng, cách huấn luyện và đánh giá mô hình.**
 - **Trạng thái phiên phía AI:** giữ hay không, giữ ở đâu.
 - **Chia nhỏ hay gộp:** một process hay nhiều, một hàm hay nhiều hàm.
@@ -73,6 +90,9 @@ Platform chỉ gửi metadata hành vi, không gửi nội dung gõ phím, tin n
 | `ScoreSession` | `session_id`; `user_context` (`is_new_payee`, `amount_vs_baseline`, có thể thiếu); `events[]` (`type`, `at_ms`, `values` là vài số nhỏ); `last_seq` | `risk_level`, `pressure_signals[]`, `interrupt`, `first_question` (bắt buộc khi `interrupt`) |
 | `Assess` | `transfer_id`, `amount_minor` (đồng), `is_new_payee`, `amount_vs_baseline`, `signals` (`time_to_confirm_ms`, `account_pasted`, `background_count`, `confirm_tap_count`), `note` (ghi chú chuyển tiền) | `risk_level`, `interrupt`, `first_question`, `reason_codes[]` |
 | `Converse` | `transfer_id`, `turn_seq`, `history[]` (`turn_seq`, `question`, `answer`, cũ nhất trước), `answer` | Đúng một trong hai: `next_question`, hoặc `close.recommendation` (`RELEASE_OK` / `CANCEL_SUGGESTED` / `UNSURE`); kèm `reason_codes[]` |
+
+Lưu ý cho đội AI: mỗi lần platform khởi động, nó gửi một `ScoreSession` mẫu với `session_id="warm-up"`, một sự kiện `screen_view` và `last_seq=0` (deadline 3 giây) để làm nóng kênh. Cứ trả lời như một lô bình thường, đừng lưu hay tính vào thống kê phiên. Lỗi ở lời gọi này không ảnh hưởng gì.
+
 
 Ghi chú:
 
@@ -121,3 +141,33 @@ Platform gọi với deadline 300 ms / 800 ms / 4 s (cấu hình `app.ai.deadlin
 - [ ] Cần bao nhiêu RAM và CPU khi chạy?
 - [ ] Biến môi trường cần có (chỉ tên, không gửi giá trị).
 - [ ] Code nằm ở `apps/ai-service/` hay repo riêng?
+
+## P14 — cách platform dùng Converse
+
+Platform lưu lịch sử trong PostgreSQL và gửi history của các lượt trước, turnSeq và answer đã lưu tới Converse. Deadline giữ ở 4 giây. Retry cùng lượt dùng kết quả đã lưu, không gọi lại AI nếu lượt đã xong. Process chết có thể khiến cùng lượt được gọi lại sau 10 giây, nên AI service cần xử lý an toàn cặp transferId/turnSeq. Platform kiểm mã sở hữu khi lưu kết quả để loại kết quả từ process cũ.
+
+Converse lỗi, trả kết quả không hợp lệ hoặc Redis tắt khiến intervention chuyển SCRIPTED vĩnh viễn. Hết 6 lượt mà chưa có quyết định phù hợp sẽ đóng UNSURE. AI chỉ trả khuyến nghị, luật thả và PIN do platform kiểm. Payload outbox không chứa câu hỏi, câu trả lời hoặc PIN.
+
+## Part17 mobile boundary
+App gửi các sự kiện hành vi dạng số qua session API và hiển thị câu hỏi / recommendation qua transfer API hiện có, không gọi OpenAI trực tiếp. Nhóm AI tiếp tục sở hữu model, prompt và chất lượng tiếng Việt. `call_active` chỉ là trạng thái quan sát được, không phải nội dung cuộc gọi hay bằng chứng gian lận; thiếu tín hiệu không có nghĩa là không có cuộc gọi. Rủi ro trước khi tạo lệnh chỉ là xem trước; hỏi đáp chỉ được lưu từ lượt hiện tại của lệnh HELD. Không có luồng khiếu nại của khách hàng.
+
+## P18 — AnalyzeConversation (việc của đội AI)
+RPC mới trong `ai.v1` (không phá vỡ contract cũ): `AnalyzeConversation(AnalyzeConversationRequest) returns (AnalyzeConversationResponse)`, mục tiêu ≤ 3 s, platform đặt deadline 3 s, có circuit breaker riêng.
+
+- **Platform gửi:** `conversation_ref` (mã băm, không phải id người dùng), tối đa 20 dòng `ChatLine { role: CHAT_ROLE_SELF | CHAT_ROLE_OTHER, text, at_ms }`, cũ trước mới sau. SELF là người được bảo vệ (người sẽ thấy cảnh báo); mỗi cuộc trò chuyện được gọi một lần cho mỗi người. Văn bản đã che: số ≥ 9 chữ số → `[SO]`, email → `[EMAIL]`, link → `[LINK tên-miền]`. Không có ảnh, tên, số tài khoản.
+- **Platform cần nhận:** `risk_level` LOW / MEDIUM / HIGH (UNSPECIFIED = trả lời hỏng), `reason_codes` nội bộ (không hiện cho người dùng).
+- **Chỉ gọi khi** cả hai người bật quét và đã đồng ý; gom tin trong 10 s; tối đa 50 lần / cuộc / ngày. Lỗi, timeout, trả lời hỏng → giữ kết quả cũ, chat vẫn chạy.
+- **Platform dùng kết quả:** cảnh báo trong chat cho người được bảo vệ (MEDIUM / HIGH); khi người đó chuyển tiền cho người kia, HIGH → làn đỏ, MEDIUM trong 24 h → giữ lệnh (`CHAT_RISK`).
+- **Cần đội AI:** mô hình tiếng Việt cho lừa đảo qua tin nhắn (giả danh, đòi OTP, "tài khoản an toàn", việc nhẹ lương cao, đầu tư…); không suy diễn từ lời của chính người được bảo vệ; độ trễ ≤ 3 s; tập đánh giá. Stub hiện chỉ dò vài cụm từ cố định để demo.
+
+## P19 — AssistantChat (việc của đội AI)
+Bàn giao đầy đủ (phân công, luồng, contract, ví dụ, guardrail, bộ đánh giá, cách chạy, checklist): [ai-assistant-handoff.md](ai-assistant-handoff.md).
+
+RPC mới trong `ai.v1` (không phá vỡ contract cũ): `AssistantChat(AssistantChatRequest) returns (AssistantChatResponse)`, mục tiêu ≤ 8 s. Platform đặt deadline 8 s (`app.ai.deadlines.assistant`), circuit breaker riêng và bulkhead riêng (10 lời gọi cùng lúc), để trợ lý chậm không bao giờ chiếm chỗ của quyết định chuyển tiền.
+
+- **Platform gửi:** `user_ref` (mã băm ổn định theo người dùng, không phải id hay số tài khoản), `message` (câu hỏi mới, 1–1000 ký tự), `history` tối đa 10 tin gần nhất của chính người đó với trợ lý (`ASSISTANT_ROLE_USER` / `ASSISTANT_ROLE_ASSISTANT`, cũ trước mới sau), `locale` = `vi`. Mọi văn bản đã che như ChatLine: số ≥ 9 chữ số → `[SO]`, email → `[EMAIL]`, link → `[LINK tên-miền]`.
+- **Platform không bao giờ gửi:** tên, số tài khoản, số dư, giao dịch, tin nhắn với người khác, quy tắc phát hiện, ngưỡng, điểm rủi ro hay làn quyết định. Trợ lý không biết và không được tiết lộ cách hệ thống phát hiện lừa đảo.
+- **Platform cần nhận:** `answer` (văn bản thuần, không rỗng, ≤ 2000 ký tự sau khi bỏ khoảng trắng hai đầu), `suggestions` tối đa 3 câu hỏi tiếp, mỗi câu ≤ 80 ký tự. Sai bất kỳ điều kiện nào được tính là trả lời hỏng.
+- **Khi lỗi, timeout, breaker mở, bulkhead đầy hoặc trả lời hỏng:** platform tự trả lời bằng lời khuyên chung theo chủ đề (OTP / mật khẩu, giả danh công an–ngân hàng, việc nhẹ lương cao, đầu tư, vay, đường dẫn lạ, đã lỡ chuyển tiền, chung), đánh dấu `fallback`, và lưu như câu trả lời thường.
+- **Guardrail cần đội AI:** chỉ đưa lời khuyên; không đòi OTP, mật khẩu, PIN hay số tài khoản; không khẳng định chắc chắn "là lừa đảo" hay "không phải lừa đảo"; không hướng dẫn cách lừa người khác; từ chối câu hỏi ngoài chủ đề an toàn tài chính một cách lịch sự; câu trả lời ngắn, tiếng Việt dễ hiểu cho người lớn tuổi. Stub hiện chỉ dò từ khoá để demo (câu trả lời bắt đầu bằng `[Stub]`).
+- **Giới hạn phía platform:** 10 câu / phút và 60 câu / ngày mỗi người; thử lại cùng `clientMessageId` không gọi AI lần nữa.

@@ -6,7 +6,7 @@ import type { Me } from '@/api/types';
  * booting: restoring the session at start. signedOut: show auth. needsUsername: Google account
  * without a username. signedIn: the app. offline: a session exists but the server was unreachable.
  */
-export type SessionStatus = 'booting' | 'signedOut' | 'needsUsername' | 'signedIn' | 'offline';
+export type SessionStatus = 'booting' | 'signedOut' | 'needsUsername' | 'needsPin' | 'signedIn' | 'offline';
 
 interface SessionState {
   status: SessionStatus;
