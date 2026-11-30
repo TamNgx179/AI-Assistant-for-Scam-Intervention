@@ -21,7 +21,7 @@ Detects unusual checkout behavior that may signal scam pressure and triggers an 
 | `apps/review-web` | Dashboard review (React) |
 | `proto/ai/v1` | Contract gRPC giữa platform và AI |
 | `stubs/ai-stub` | Stub AI để dev và test platform |
-| `deploy` | Docker Compose, Caddy, Prometheus, Grafana, RabbitMQ |
+| `deploy` | Docker Compose (dev và production), Caddy, Prometheus, Grafana, RabbitMQ; triển khai AWS: [docs/deploy.md](docs/deploy.md) |
 
 ## Chạy hạ tầng local
 
