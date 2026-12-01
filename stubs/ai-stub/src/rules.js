@@ -9,6 +9,8 @@ const QUESTIONS = [
 ];
 const CALL_QUESTION = 'Có ai đang gọi điện và hướng dẫn bạn chuyển khoản không?';
 const NEW_PAYEE_QUESTION = 'Đây là người nhận mới. Bạn đã xác minh số tài khoản này chưa?';
+// P21: follow-up when the platform says the hold came from the behaviour session (usually a call).
+const CALL_FOLLOW_UP = 'Người đang nói chuyện với bạn có bảo bạn giữ máy, giữ bí mật hoặc đọc mã OTP không?';
 
 // Answers that suggest the user is being coached by someone else.
 const COACHING_SIGNALS = ['otp', 'công an', 'bảo mật', 'nhận thưởng', 'đang trên điện thoại'];
@@ -50,6 +52,7 @@ function converse(request) {
   if (answered >= RELEASE_AFTER_TURNS) {
     return { close: { recommendation: 'RECOMMENDATION_RELEASE_OK' }, reasonCodes: [] };
   }
+  if (request.holdReason === 'SESSION_RISK') return { nextQuestion: CALL_FOLLOW_UP, reasonCodes: ['CALL_CONTEXT'] };
   return { nextQuestion: QUESTIONS[Math.min(answered, QUESTIONS.length - 1)], reasonCodes: [] };
 }
 
@@ -121,5 +124,5 @@ function assistantChat(request) {
 }
 
 module.exports = {
-  scoreSession, assess, converse, analyzeConversation, assistantChat, QUESTIONS, CALL_QUESTION, NEW_PAYEE_QUESTION,
+  scoreSession, assess, converse, analyzeConversation, assistantChat, QUESTIONS, CALL_QUESTION, NEW_PAYEE_QUESTION, CALL_FOLLOW_UP,
 };
