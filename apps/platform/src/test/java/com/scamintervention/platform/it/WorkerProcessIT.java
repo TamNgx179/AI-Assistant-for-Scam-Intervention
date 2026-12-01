@@ -27,6 +27,8 @@ import static com.scamintervention.platform.it.WorkerFixtures.*;
 /** Actual Linux JVMs: docker stop sends SIGTERM, docker kill sends SIGKILL. */
 @WorkerIntegrationTest
 class WorkerProcessIT {
+    /** The host as seen from a container (Testcontainers host port exposure). */
+    static final String HOST="host.testcontainers.internal";
     @Autowired PostgreSQLContainer postgres;
     @Autowired RabbitMQContainer broker;
     @Autowired JdbcTemplate jdbc;
@@ -62,20 +64,25 @@ class WorkerProcessIT {
     GenericContainer<?> child(boolean jobs,int consumers) {
         Path jar=Path.of("build/libs/platform.jar").toAbsolutePath();
         assertThat(jar).exists();
+        // The child reaches the test's dependencies through their mapped host ports. host.docker.internal
+        // only exists on Docker Desktop; Testcontainers' host port exposure works on Linux CI as well.
+        int pg=postgres.getMappedPort(5432), rd=redis.getMappedPort(6379), mq=broker.getMappedPort(5672);
+        org.testcontainers.Testcontainers.exposeHostPorts(pg, rd, mq);
         var container=new GenericContainer<>("eclipse-temurin:21-jre")
+                .withAccessToHost(true)
                 .withFileSystemBind(jar.toString(),"/app/platform.jar",BindMode.READ_ONLY)
                 .withExposedPorts(8091)
                 .withEnv("PLATFORM_ENV_FILE","/absent/process-test.properties")
-                .withEnv("POSTGRES_HOST","host.docker.internal")
-                .withEnv("POSTGRES_HOST_PORT",postgres.getMappedPort(5432).toString())
+                .withEnv("POSTGRES_HOST",HOST)
+                .withEnv("POSTGRES_HOST_PORT",Integer.toString(pg))
                 .withEnv("POSTGRES_DB",postgres.getDatabaseName())
                 .withEnv("POSTGRES_USER",postgres.getUsername())
                 .withEnv("POSTGRES_PASSWORD",postgres.getPassword())
-                .withEnv("REDIS_HOST","host.docker.internal")
-                .withEnv("REDIS_HOST_PORT",redis.getMappedPort(6379).toString())
+                .withEnv("REDIS_HOST",HOST)
+                .withEnv("REDIS_HOST_PORT",Integer.toString(rd))
                 .withEnv("REDIS_PASSWORD","worker-process-test-only")
-                .withEnv("RABBITMQ_HOST","host.docker.internal")
-                .withEnv("RABBITMQ_AMQP_HOST_PORT",broker.getMappedPort(5672).toString())
+                .withEnv("RABBITMQ_HOST",HOST)
+                .withEnv("RABBITMQ_AMQP_HOST_PORT",Integer.toString(mq))
                 .withEnv("RABBITMQ_USER",broker.getAdminUsername())
                 .withEnv("RABBITMQ_PASSWORD",broker.getAdminPassword())
                 .withEnv("JWT_SECRET",TestProperties.JWT_SECRET_VALUE)
