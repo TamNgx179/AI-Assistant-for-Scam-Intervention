@@ -61,7 +61,7 @@ describe('held transfer', () => {
     api.on('GET', PATH, { status: 200, body: held() }).on('POST', PATH + '/cancel', { status: 200, body: held({ status: 'CANCELLED', version: 4 }) });
     await renderScreen(<TransferDetailScreen />);
 
-    await fireEvent.press(await screen.findByRole('button', { name: 'Huỷ lệnh chuyển' }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Huỷ lệnh' }));
 
     expect(await screen.findByText('Lệnh đã kết thúc, không thể xác nhận chuyển tiền từ lệnh này.')).toBeTruthy();
     expect(api.calls('POST', PATH + '/cancel')[0].body).toEqual({ expectedVersion: 3 });
@@ -110,7 +110,7 @@ describe('receipt', () => {
 
     expect(await screen.findByText('5.000.000 ₫')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Tải lại' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Huỷ lệnh chuyển' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Huỷ lệnh' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Chuyển thêm' })).toBeNull();
   });
 });

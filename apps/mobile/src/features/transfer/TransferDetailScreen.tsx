@@ -101,7 +101,7 @@ export function TransferDetailScreen(){
        onPress={()=>router.push({pathname:'/verify/[id]',params:{id:data.id}})}/>}
      <View style={styles.footerRow}>
       <Button title="Tải lại" kind="secondary" icon={<RotateCw size={18} color={colors.ink}/>} style={{flex:1}} disabled={busy||query.isFetching} onPress={()=>void query.refetch()}/>
-      <Button title="Huỷ lệnh chuyển" kind="danger" style={{flex:1}} disabled={busy} onPress={()=>Alert.alert('Huỷ lệnh chuyển?',
+      <Button title="Huỷ lệnh" kind="danger" style={{flex:1}} disabled={busy} onPress={()=>Alert.alert('Huỷ lệnh chuyển?',
        'Tiền chưa bị trừ nên không phát sinh hoàn tiền.',[{text:'Quay lại',style:'cancel'},{text:'Huỷ lệnh',style:'destructive',onPress:()=>void perform('cancel')}])}/>
      </View>
     </Card>

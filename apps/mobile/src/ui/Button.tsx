@@ -50,7 +50,9 @@ export function Button({ title, onPress, kind = 'primary', loading, disabled, ic
       ) : (
         <View style={styles.content}>
           {icon}
-          <Text variant="bodyStrong" color={tone.fg}>
+          {/* One line, shrinkable: Android sometimes measured the label a little narrower than it
+              draws, moved the last word to a second line and the button clipped it ("Về ví" → "Về"). */}
+          <Text variant="bodyStrong" color={tone.fg} numberOfLines={1} textBreakStrategy="simple" style={styles.label}>
             {title}
           </Text>
         </View>
@@ -69,5 +71,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     overflow: 'hidden',
   },
-  content: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  content: { flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: '100%' },
+  label: { flexShrink: 1 },
 });
