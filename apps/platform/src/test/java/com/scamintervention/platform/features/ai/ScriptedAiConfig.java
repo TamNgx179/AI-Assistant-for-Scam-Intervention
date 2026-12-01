@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import com.scamintervention.platform.config.AppProperties;
 import com.scamintervention.platform.features.ai.grpc.v1.AssessRequest;
@@ -121,11 +122,15 @@ public class ScriptedAiConfig {
         public volatile DialogueMode dialogueMode = DialogueMode.AUTO;
         public volatile long dialogueDelayMillis;
         public final AtomicInteger converseCalls = new AtomicInteger();
+        /** P21: the last ConverseRequest, to check what the platform sends (hold reason, history). */
+        public final AtomicReference<com.scamintervention.platform.features.ai.grpc.v1.ConverseRequest> lastConverse =
+                new AtomicReference<>();
 
         @Override
         public void converse(com.scamintervention.platform.features.ai.grpc.v1.ConverseRequest request,
                 StreamObserver<com.scamintervention.platform.features.ai.grpc.v1.ConverseResponse> observer) {
             converseCalls.incrementAndGet();
+            lastConverse.set(request);
             DialogueMode selected = dialogueMode;
             try { Thread.sleep(dialogueDelayMillis); }
             catch (InterruptedException e) { Thread.currentThread().interrupt(); }

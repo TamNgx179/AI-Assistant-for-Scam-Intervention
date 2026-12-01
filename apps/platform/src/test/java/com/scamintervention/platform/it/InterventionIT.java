@@ -96,6 +96,36 @@ class InterventionIT {
                 + "and payload->>'transferId' = ?", Integer.class, h.id())).isEqualTo(1);
     }
 
+    // P21 AC-6 / AC-7: the sender sees the answered turns oldest first; the AI gets the hold reason
+    @Test void senderSeesAnsweredTurnsAndConverseCarriesTheHoldReason() {
+        Held h = held();
+        var first = Http.send(Http.bearer(Http.get(port, "/v1/transfers/" + h.id()), h.sender().access()));
+        assertThat(JsonPath.<java.util.List<?>>read(first.body(), "$.intervention.turns")).isEmpty();
+
+        var next = answer(h, 1);
+        assertThat(next.statusCode()).as(next.body()).isEqualTo(200);
+        String reason = jdbc.queryForObject("select hold_reason from transfer where id=?::uuid", String.class, h.id());
+        assertThat(ScriptedAiConfig.SERVICE.lastConverse.get().getHoldReason()).isEqualTo(reason).isNotBlank();
+        assertThat(ScriptedAiConfig.SERVICE.lastConverse.get().getTransferId()).isEqualTo(h.id());
+        assertThat(JsonPath.<Integer>read(next.body(), "$.intervention.turns.length()")).isEqualTo(1);
+        assertThat(JsonPath.<Integer>read(next.body(), "$.intervention.turns[0].seq")).isEqualTo(1);
+        assertThat(JsonPath.<String>read(next.body(), "$.intervention.turns[0].answer")).isEqualTo("I independently verified the recipient");
+        assertThat(JsonPath.<String>read(next.body(), "$.intervention.turns[0].question")).isNotBlank();
+        assertThat(JsonPath.<Integer>read(next.body(), "$.intervention.turn.seq")).isEqualTo(2);
+
+        var closed = answer(h, 2);
+        assertThat(JsonPath.<Integer>read(closed.body(), "$.intervention.turns.length()")).isEqualTo(2);
+        assertThat(JsonPath.<Integer>read(closed.body(), "$.intervention.turns[1].seq")).isEqualTo(2);
+
+        // Once released the recipient can read the transfer, but never the dialogue; a stranger gets 404.
+        assertThat(release(h).statusCode()).isEqualTo(200);
+        var recipientView = Http.send(Http.bearer(Http.get(port, "/v1/transfers/" + h.id()), h.recipient().access()));
+        assertThat(recipientView.statusCode()).as(recipientView.body()).isEqualTo(200);
+        assertThat(recipientView.body()).doesNotContain("turns").doesNotContain("I independently verified");
+        var stranger = Http.send(Http.bearer(Http.get(port, "/v1/transfers/" + h.id()), helper.newUser().access()));
+        assertThat(stranger.statusCode()).isEqualTo(404);
+    }
+
     @Test void denialUnsureAndOpenDialogueCannotReleaseButCancelNeedsNoPin() {
         for (DialogueMode mode : new DialogueMode[]{DialogueMode.CANCEL, DialogueMode.UNSURE}) {
             Held h = held();

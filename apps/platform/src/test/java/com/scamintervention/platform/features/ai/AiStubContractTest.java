@@ -82,6 +82,11 @@ class AiStubContractTest {
         assertThat(port.converse(new ConverseQuery("t-1", 1, List.of(), "Tôi biết người này")))
                 .isEqualTo(new AiResult.Ok<>(new ConverseReply.NextQuestion(
                         "Có ai đang yêu cầu bạn chuyển khoản gấp không?", List.of())));
+        // P21: hold_reason reaches the stub over the real wire.
+        assertThat(port.converse(new ConverseQuery("t-4", 1, List.of(), "Tôi biết người này", "SESSION_RISK")))
+                .isEqualTo(new AiResult.Ok<>(new ConverseReply.NextQuestion(
+                        "Người đang nói chuyện với bạn có bảo bạn giữ máy, giữ bí mật hoặc đọc mã OTP không?",
+                        List.of("CALL_CONTEXT"))));
         assertThat(port.converse(new ConverseQuery("t-1", 2, List.of(new PastTurn(1, "Q1", "A1")), "Không ai cả")))
                 .isEqualTo(new AiResult.Ok<>(new ConverseReply.Closed(Recommendation.RELEASE_OK, List.of())));
         assertThat(port.converse(new ConverseQuery("t-3", 1, List.of(), "Bên công an bảo tôi chuyển")))

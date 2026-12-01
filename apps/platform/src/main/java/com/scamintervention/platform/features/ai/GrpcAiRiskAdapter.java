@@ -234,6 +234,7 @@ final class GrpcAiRiskAdapter implements AiRiskPort {
                 .setTransferId(query.transferId())
                 .setTurnSeq(query.turnSeq())
                 .setAnswer(query.answer());
+        if (query.holdReason() != null) request.setHoldReason(query.holdReason());
         for (PastTurn turn : query.history()) {
             request.addHistory(DialogueTurn.newBuilder()
                     .setTurnSeq(turn.turnSeq())

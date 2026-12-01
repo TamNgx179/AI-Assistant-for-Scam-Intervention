@@ -61,7 +61,8 @@ class InterventionService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "Answer must contain 1 to 500 characters.");
         }
         // Resolve ownership before consuming a quota or looking up private dialogue state.
-        owned(id, userId, false);
+        TransferEntity owner = owned(id, userId, false);
+        String holdReason = owner.getHoldReason() == null ? null : owner.getHoldReason().name();
         var limit = limiter.check("answers", userId.toString(), policy.answersPerUser(), Duration.ofMinutes(1));
         limit.retryAfter().ifPresent(wait -> { throw new ApiException(HttpStatus.TOO_MANY_REQUESTS,
                 "RATE_LIMITED", "Too many answers. Try again later.", wait); });
@@ -71,7 +72,7 @@ class InterventionService {
 
         ConverseReply reply = null;
         if ("AI".equals(claim.mode()) && !limit.degraded()) {
-            var result = ai.converse(new ConverseQuery(id.toString(), seq, dialogues.history(id, seq), claim.answer()));
+            var result = ai.converse(new ConverseQuery(id.toString(), seq, dialogues.history(id, seq), claim.answer(), holdReason));
             if (result instanceof AiResult.Ok<ConverseReply> ok) {
                 reply = ok.value();
                 if (reply instanceof ConverseReply.NextQuestion next
