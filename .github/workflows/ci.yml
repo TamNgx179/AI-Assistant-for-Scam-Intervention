@@ -2,9 +2,10 @@
 #
 # CI: every push to main or feat/** and every pull request to main runs all suites. Any failure
 # makes the run red; merge only on green.
-# CD: after CI passes on a push to main, the deploy job builds the bundle, assumes an AWS role
-# through GitHub OIDC (no AWS keys stored in GitHub), uploads the bundle to S3 and applies it on the
-# EC2 host through SSM Run Command (no SSH port opened), then smoke-tests the public URL.
+# CD: after CI passes on a push to main, a GitHub-hosted job builds the deploy bundle, the
+# self-hosted runner on the EC2 host (label secure-shark-prod, deploy/scripts/install-runner.sh)
+# applies it with apply-bundle.sh, and a GitHub-hosted job smoke-tests the public URL. No AWS
+# credentials, no SSH key in GitHub, no inbound port: the runner only calls out to GitHub.
 name: CI/CD
 
 on:
@@ -109,33 +110,15 @@ jobs:
           npm test
           npm run build
 
-  deploy:
-    name: Deploy to EC2 (OIDC → S3 → SSM)
+  bundle:
+    name: Build the deploy bundle
     needs: [backend, stub, mobile, review-web]
-    # Only a push to main deploys; pull requests (including forks, which get no secrets) never do.
+    # Only a push to main deploys; pull requests and feature branches never reach the server.
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    permissions:
-      contents: read
-      id-token: write
-    # One deploy at a time; a newer merge waits instead of running alongside.
-    concurrency:
-      group: deploy-production
-      cancel-in-progress: false
-    env:
-      AWS_REGION: ${{ vars.AWS_REGION }}
-      BUCKET: ${{ vars.DEPLOY_BUCKET }}
-      INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
-      SITE_HOST: ${{ vars.SITE_HOST }}
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
-      - name: Check deploy settings
-        run: |
-          missing=""
-          for name in AWS_REGION BUCKET INSTANCE_ID SITE_HOST; do [ -n "${!name}" ] || missing="$missing $name"; done
-          [ -z "${{ vars.AWS_DEPLOY_ROLE_ARN }}" ] && missing="$missing AWS_DEPLOY_ROLE_ARN"
-          if [ -n "$missing" ]; then echo "::error::missing repository variables:$missing (docs/ci-cd.md)"; exit 1; fi
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -148,71 +131,59 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: apps/review-web/package-lock.json
-      - name: Build the bundle
+      - name: Build
         run: |
           (cd apps/review-web && npm ci)
           bash deploy/scripts/ship.sh --bundle-only
-          tar -C deploy/build/bundle -czf bundle.tgz .
-          ls -la bundle.tgz
-      - uses: aws-actions/configure-aws-credentials@v6
+          test "$(cat deploy/build/bundle/BUNDLE_ID)" = "$GITHUB_SHA"
+      - uses: actions/upload-artifact@v7
         with:
-          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
-          aws-region: ${{ vars.AWS_REGION }}
-          role-session-name: secure-shark-deploy-${{ github.run_id }}
-      - name: Upload the bundle and presign it for 10 minutes
-        id: upload
+          name: deploy-bundle
+          path: deploy/build/bundle
+          retention-days: 3
+          if-no-files-found: error
+          include-hidden-files: true
+
+  deploy:
+    name: Deploy on EC2 (self-hosted runner)
+    needs: bundle
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # Only the runner registered on the EC2 host carries this label.
+    runs-on: [self-hosted, linux, ARM64, secure-shark-prod]
+    timeout-minutes: 20
+    # One deploy at a time; a newer merge waits instead of running alongside.
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    steps:
+      - name: Fresh folder for the bundle
+        run: rm -rf "$RUNNER_TEMP/bundle" && mkdir -p "$RUNNER_TEMP/bundle"
+      - uses: actions/download-artifact@v8
+        with:
+          name: deploy-bundle
+          path: ${{ runner.temp }}/bundle
+      - name: Apply the bundle (deploy/scripts/apply-bundle.sh)
+        run: bash "$RUNNER_TEMP/bundle/apply-bundle.sh" "$RUNNER_TEMP/bundle"
+      - name: Server runs this commit
         run: |
-          key="bundles/${GITHUB_SHA}.tgz"
-          aws s3 cp bundle.tgz "s3://$BUCKET/$key" --only-show-errors
-          url="$(aws s3 presign "s3://$BUCKET/$key" --expires-in 600)"
-          echo "::add-mask::$url"
-          echo "url=$url" >> "$GITHUB_OUTPUT"
-      - name: Apply the bundle on EC2 through SSM Run Command
-        env:
-          BUNDLE_URL: ${{ steps.upload.outputs.url }}
-        run: |
-          # The command runs as root; the stack belongs to the ubuntu user (docker group, ~/secure-shark).
-          script=$(cat <<'EOS'
-          set -eu
-          rm -rf /tmp/secure-shark-bundle && mkdir -p /tmp/secure-shark-bundle
-          curl -fsSL "$BUNDLE_URL" -o /tmp/secure-shark-bundle.tgz
-          tar -xzf /tmp/secure-shark-bundle.tgz -C /tmp/secure-shark-bundle
-          chown -R ubuntu:ubuntu /tmp/secure-shark-bundle
-          rm -f /tmp/secure-shark-bundle.tgz
-          sudo -u ubuntu -H bash /tmp/secure-shark-bundle/apply-bundle.sh /tmp/secure-shark-bundle
-          rm -rf /tmp/secure-shark-bundle
-          EOS
-          )
-          script="BUNDLE_URL='$BUNDLE_URL'"$'\n'"$script"
-          params=$(jq -n --arg s "$script" '{commands: [$s], executionTimeout: ["900"]}')
-          id=$(aws ssm send-command --instance-ids "$INSTANCE_ID" --document-name AWS-RunShellScript \
-            --comment "secure-shark ${GITHUB_SHA::12}" --parameters "$params" \
-            --query Command.CommandId --output text)
-          echo "SSM command $id"
-          status=Pending
-          for _ in $(seq 1 120); do
-            sleep 10
-            status=$(aws ssm get-command-invocation --command-id "$id" --instance-id "$INSTANCE_ID" \
-              --query Status --output text 2>/dev/null || echo Pending)
-            case "$status" in Pending|InProgress|Delayed) continue ;; *) break ;; esac
-          done
-          aws ssm get-command-invocation --command-id "$id" --instance-id "$INSTANCE_ID" \
-            --query '[StandardOutputContent, StandardErrorContent]' --output text || true
-          echo "status: $status"
-          [ "$status" = Success ]
-      - name: Smoke test the public site
-        run: bash deploy/scripts/smoke.sh "https://$SITE_HOST"
-      - name: Served bundle is this commit
-        run: |
-          aws ssm send-command --instance-ids "$INSTANCE_ID" --document-name AWS-RunShellScript \
-            --parameters '{"commands":["cat /home/ubuntu/secure-shark/BUNDLE_ID"]}' --query Command.CommandId --output text > cmd.txt
-          served=""
-          for _ in $(seq 1 12); do
-            sleep 5
-            [ "$(aws ssm get-command-invocation --command-id "$(cat cmd.txt)" --instance-id "$INSTANCE_ID" --query Status --output text 2>/dev/null)" = Success ] || continue
-            served=$(aws ssm get-command-invocation --command-id "$(cat cmd.txt)" --instance-id "$INSTANCE_ID" \
-              --query StandardOutputContent --output text | tr -d '[:space:]')
-            break
-          done
+          served="$(tr -d '[:space:]' < "$HOME/secure-shark/BUNDLE_ID")"
           echo "served $served, expected $GITHUB_SHA"
           [ "$served" = "$GITHUB_SHA" ]
+      - name: Clean up
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/bundle"
+
+  smoke:
+    name: Smoke test the public site
+    needs: deploy
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Smoke
+        env:
+          SITE_HOST: ${{ vars.SITE_HOST }}
+        run: |
+          [ -n "$SITE_HOST" ] || { echo "::error::repository variable SITE_HOST is missing (docs/ci-cd.md)"; exit 1; }
+          bash deploy/scripts/smoke.sh "https://$SITE_HOST"
