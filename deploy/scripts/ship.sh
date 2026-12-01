@@ -58,8 +58,11 @@ cp -r "$ROOT/stubs/ai-stub/src" "$BUNDLE/ai-stub/src"
 cp "$ROOT/proto/ai/v1/risk.proto" "$BUNDLE/ai-stub/proto/ai/v1/risk.proto"
 cp -r "$ROOT/apps/review-web/dist/." "$BUNDLE/site/"
 cp "$ROOT/deploy/scripts/smoke.sh" "$BUNDLE/smoke.sh"
+cp "$ROOT/deploy/scripts/apply-bundle.sh" "$BUNDLE/apply-bundle.sh"
 # Shell files must keep LF endings on Linux even when checked out with CRLF on Windows.
-for f in "$BUNDLE/rabbitmq/entrypoint.sh" "$BUNDLE/smoke.sh"; do sed -i 's/\r$//' "$f"; done
+for f in "$BUNDLE/rabbitmq/entrypoint.sh" "$BUNDLE/smoke.sh" "$BUNDLE/apply-bundle.sh"; do sed -i 's/\r$//' "$f"; done
+# Which commit this bundle came from (CI sets GITHUB_SHA; locally the checked-out commit).
+(cd "$ROOT" && echo "${GITHUB_SHA:-$(git rev-parse HEAD 2>/dev/null || echo unknown)}") > "$BUNDLE/BUNDLE_ID"
 (cd "$BUNDLE" && find . -type f | sort > MANIFEST.txt)
 echo "bundle: $(du -sh "$BUNDLE" | cut -f1), $(wc -l < "$BUNDLE/MANIFEST.txt") files"
 
@@ -71,24 +74,14 @@ fi
 SSH=(ssh -o StrictHostKeyChecking=accept-new)
 [ -n "$KEY" ] && SSH+=(-i "$KEY")
 
-step "Keeping the running JAR as platform.prev.jar (rollback)"
-"${SSH[@]}" "$TARGET" "mkdir -p ~/$REMOTE_DIR/platform ~/$REMOTE_DIR/secrets && chmod 700 ~/$REMOTE_DIR/secrets \
-  && if [ -f ~/$REMOTE_DIR/platform/platform.jar ]; then cp ~/$REMOTE_DIR/platform/platform.jar ~/$REMOTE_DIR/platform/platform.prev.jar; fi \
-  && rm -rf ~/$REMOTE_DIR/ai-stub/src \
-  && mkdir -p ~/$REMOTE_DIR/site && find ~/$REMOTE_DIR/site -mindepth 1 -delete"
-# site/ is emptied, not removed: Caddy bind-mounts the directory, and a removed and re-created
-# directory would leave the running container serving the deleted one (404 on every page).
+INCOMING="$REMOTE_DIR-incoming"
+step "Copying the bundle to $TARGET:~/$INCOMING"
+"${SSH[@]}" "$TARGET" "rm -rf ~/$INCOMING && mkdir -p ~/$INCOMING"
+tar -C "$BUNDLE" -czf - . | "${SSH[@]}" "$TARGET" "tar -C ~/$INCOMING -xzf -"
 
-step "Copying the bundle to $TARGET:~/$REMOTE_DIR"
-tar -C "$BUNDLE" -czf - . | "${SSH[@]}" "$TARGET" "tar -C ~/$REMOTE_DIR -xzf -"
-
-step "Starting the stack on the server"
-"${SSH[@]}" "$TARGET" "cd ~/$REMOTE_DIR && test -f .env.prod || { echo '.env.prod missing: copy env.prod.example to .env.prod and fill it in (docs/deploy.md)' >&2; exit 1; } \
-  && chmod 600 .env.prod && docker compose -f compose.yaml --env-file .env.prod up -d --build --remove-orphans --wait --wait-timeout 300 \
-  && docker compose -f compose.yaml --env-file .env.prod up -d --no-deps --force-recreate --wait --wait-timeout 60 caddy \
-  && docker image prune -f >/dev/null && docker compose -f compose.yaml --env-file .env.prod ps"
-# caddy is always recreated: tar replaces Caddyfile with a new inode, which a running container
-# with a single-file bind mount would never see. Certificates live in the caddy-data volume.
+# The server-side steps live in apply-bundle.sh, shared with the GitHub Actions deploy (P21).
+step "Applying the bundle on the server"
+"${SSH[@]}" "$TARGET" "bash ~/$INCOMING/apply-bundle.sh ~/$INCOMING && rm -rf ~/$INCOMING"
 
 HOST_NAME="$("${SSH[@]}" "$TARGET" "grep -E '^SITE_HOST=' ~/$REMOTE_DIR/.env.prod | cut -d= -f2-" | tr -d '\r')"
 step "Smoke check https://$HOST_NAME"
