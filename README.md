@@ -10,6 +10,7 @@ Detects unusual checkout behavior that may signal scam pressure and triggers an 
 - [Cài thông báo đẩy và đăng nhập Google cho app (Android / iOS)](docs/mobile-setup.md)
 - [Triển khai lên AWS EC2](docs/deploy.md) và [CI/CD với GitHub Actions](docs/ci-cd.md)
 - [Bàn giao iOS (cuộc gọi, chat xác minh)](docs/ios-handoff.md)
+- [Load test trên EC2 (kết quả AC-22)](docs/load-test.md)
 
 ![Kiến trúc tổng quan](docs/images/kien-truc-tong-quan.png)
 
@@ -24,7 +25,7 @@ Detects unusual checkout behavior that may signal scam pressure and triggers an 
 | `proto/ai/v1` | Contract gRPC giữa platform và AI |
 | `stubs/ai-stub` | Stub AI để dev và test platform |
 | `deploy` | Docker Compose (dev và production), Caddy, Prometheus, Grafana, RabbitMQ; triển khai AWS: [docs/deploy.md](docs/deploy.md) |
-| `.github/workflows` | CI/CD: test mọi push/PR, tự deploy lên EC2 khi merge vào `main`: [docs/ci-cd.md](docs/ci-cd.md) |
+| `.github/workflows` | CI (`ci.yml`): test mọi push `feat/**`/PR; CD (`cd.yml`): tự deploy lên EC2 khi merge vào `main` (không chạy lại test): [docs/ci-cd.md](docs/ci-cd.md) |
 
 ## Chạy hạ tầng local
 

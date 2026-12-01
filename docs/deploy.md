@@ -157,6 +157,6 @@ Máy dev (Docker Desktop) và EC2 t4g.small thật (30/11/2026, ngay sau deploy 
 | rabbitmq | 256 MB | ~80–150 MB | ~70–75 MB |
 | redis | 96 MB | ~3 MB | ~5–7 MB |
 | ai (stub) | 160 MB | ~18 MB | ~21–29 MB |
-| caddy | 64 MB | ~15 MB | 33–38 MB (cao nhất lúc xin chứng chỉ) |
+| caddy | 128 MB | ~15 MB | 33–38 MB lúc rảnh; 83 MB khi tải 400 người (64 MB cũ bị OOM-kill, xem docs/load-test.md) |
 
 Tổng giới hạn khoảng 1,6 GB; thực dùng trên EC2 khoảng 0,9 GB, swap gần như không dùng. worker và api chạy gần giới hạn: nếu `docker stats` thấy thường xuyên trên 95% hoặc `dmesg` có OOM, nâng `mem_limit` của container đó (máy còn khoảng 500 MB) hoặc chuyển t4g.medium. Prometheus / Grafana để P22.

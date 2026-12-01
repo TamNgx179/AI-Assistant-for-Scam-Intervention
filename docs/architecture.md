@@ -618,7 +618,7 @@ Prometheus giữ dữ liệu 3 ngày và tối đa 1 GB; alert rule nằm trong 
 | postgres (`shared_buffers=128MB`) | 256 MB |
 | rabbitmq (`vm_memory_high_watermark.absolute=180MB`) | 256 MB |
 | redis | 96 MB |
-| caddy | 64 MB (đo trên EC2 33–38 MB) |
+| caddy | 128 MB (EC2: 33–38 MB lúc rảnh, 83 MB khi tải 400 người; docs/load-test.md) |
 | ai-service (stub hoặc bản thật của đội AI) | 160 MB, xác nhận lại với đội AI |
 | prometheus (retention 3 ngày) | 160 MB |
 | redis_exporter + postgres_exporter | 64 MB |
