@@ -8,7 +8,9 @@ export interface Transfer {
   balanceMinor?: number;
   hold?: { reason: string; mode: string; firstQuestion: string; expiresAt: string };
   intervention?: { status: string; mode: string; turn?: { seq: number; question: string };
-    recommendation?: string; canRelease: boolean; releasableAt?: string };
+    recommendation?: string; canRelease: boolean; releasableAt?: string;
+    /** P21: answered turns of the sender's own dialogue, oldest first (missing on older replies). */
+    turns?: { seq: number; question: string; answer: string }[] };
 }
 export interface TransferIntent {
   owner: string; key: string; recipient: string; amountMinor: number; note: string;

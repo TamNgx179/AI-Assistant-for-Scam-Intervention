@@ -81,7 +81,9 @@ export function useSendTransfer(owner: string | undefined, collector: BehaviourC
         // Close the amount screen too, so Back from the receipt returns to where the transfer began
         // (wallet, recipient card or chat), not to an emptied amount form.
         if (router.canDismiss()) router.dismiss(1);
-        router.replace({ pathname: '/transfers/[id]', params: { id: result.id } });
+        // P21: a held transfer goes straight into the verification chat with the assistant.
+        if (result.status === 'HELD' && result.direction === 'OUT') router.replace({ pathname: '/verify/[id]', params: { id: result.id } });
+        else router.replace({ pathname: '/transfers/[id]', params: { id: result.id } });
       }
       return true;
     } catch (e) {
