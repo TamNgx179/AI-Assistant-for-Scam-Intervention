@@ -1,0 +1,189 @@
+# CI/CD (P21, docs/ci-cd.md).
+#
+# CI: every push to main or feat/** and every pull request to main runs all suites. Any failure
+# makes the run red; merge only on green.
+# CD: after CI passes on a push to main, a GitHub-hosted job builds the deploy bundle, the
+# self-hosted runner on the EC2 host (label secure-shark-prod, deploy/scripts/install-runner.sh)
+# applies it with apply-bundle.sh, and a GitHub-hosted job smoke-tests the public URL. No AWS
+# credentials, no SSH key in GitHub, no inbound port: the runner only calls out to GitHub.
+name: CI/CD
+
+on:
+  push:
+    branches: [main, 'feat/**']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch replaces an older CI run; main is never cancelled mid-deploy.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  backend:
+    name: Backend (Spring Boot, Testcontainers, AI contract)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          # "basic" is free for private repositories; the enhanced provider is a preview there.
+          cache-provider: basic
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: stubs/ai-stub/package-lock.json
+      # AiStubContractTest starts the real stub; without node_modules it would be skipped.
+      - name: Install the AI stub for the contract test
+        working-directory: stubs/ai-stub
+        run: npm ci
+      - name: Test
+        working-directory: apps/platform
+        run: ./gradlew test --console=plain
+      - name: Contract test was not skipped
+        working-directory: apps/platform
+        run: |
+          grep -q 'skipped="0"' build/test-results/test/TEST-com.scamintervention.platform.features.ai.AiStubContractTest.xml
+      - name: Failed tests
+        if: failure()
+        working-directory: apps/platform
+        run: grep -l '<failure' build/test-results/test/*.xml | xargs -r grep -h -A3 '<failure' | head -80
+
+  stub:
+    name: AI stub (node --test)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: stubs/ai-stub/package-lock.json
+      - working-directory: stubs/ai-stub
+        run: |
+          npm ci
+          npm test
+
+  mobile:
+    name: Mobile (tsc, jest)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+      - working-directory: apps/mobile
+        run: |
+          npm ci
+          npx tsc --noEmit
+          npx jest --runInBand --forceExit
+
+  review-web:
+    name: Review web (tsc, vitest, build)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: apps/review-web/package-lock.json
+      - working-directory: apps/review-web
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+          npm run build
+
+  bundle:
+    name: Build the deploy bundle
+    needs: [backend, stub, mobile, review-web]
+    # Only a push to main deploys; pull requests and feature branches never reach the server.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: apps/review-web/package-lock.json
+      - name: Build
+        run: |
+          (cd apps/review-web && npm ci)
+          bash deploy/scripts/ship.sh --bundle-only
+          test "$(cat deploy/build/bundle/BUNDLE_ID)" = "$GITHUB_SHA"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: deploy-bundle
+          path: deploy/build/bundle
+          retention-days: 3
+          if-no-files-found: error
+          include-hidden-files: true
+
+  deploy:
+    name: Deploy on EC2 (self-hosted runner)
+    needs: bundle
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # Only the runner registered on the EC2 host carries this label.
+    runs-on: [self-hosted, linux, ARM64, secure-shark-prod]
+    timeout-minutes: 20
+    # One deploy at a time; a newer merge waits instead of running alongside.
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    steps:
+      - name: Fresh folder for the bundle
+        run: rm -rf "$RUNNER_TEMP/bundle" && mkdir -p "$RUNNER_TEMP/bundle"
+      - uses: actions/download-artifact@v8
+        with:
+          name: deploy-bundle
+          path: ${{ runner.temp }}/bundle
+      - name: Apply the bundle (deploy/scripts/apply-bundle.sh)
+        run: bash "$RUNNER_TEMP/bundle/apply-bundle.sh" "$RUNNER_TEMP/bundle"
+      - name: Server runs this commit
+        run: |
+          served="$(tr -d '[:space:]' < "$HOME/secure-shark/BUNDLE_ID")"
+          echo "served $served, expected $GITHUB_SHA"
+          [ "$served" = "$GITHUB_SHA" ]
+      - name: Clean up
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/bundle"
+
+  smoke:
+    name: Smoke test the public site
+    needs: deploy
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Smoke
+        env:
+          SITE_HOST: ${{ vars.SITE_HOST }}
+        run: |
+          [ -n "$SITE_HOST" ] || { echo "::error::repository variable SITE_HOST is missing (docs/ci-cd.md)"; exit 1; }
+          bash deploy/scripts/smoke.sh "https://$SITE_HOST"

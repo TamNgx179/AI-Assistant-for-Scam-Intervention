@@ -146,6 +146,23 @@ describe('PIN confirmation', () => {
     expect(useTransferDraft.getState().intent).toBeNull();
   });
 
+  // P21 AC-1: a held transfer opens the verification chat, not the receipt
+  it('opens the verification chat when the transfer is held', async () => {
+    (Router.router.replace as jest.Mock).mockClear();
+    const api = server();
+    api.on('POST', '/v1/transfers', { status: 201, body: { ...held, status: 'HELD',
+      hold: { reason: 'SESSION_RISK', mode: 'AI', firstQuestion: 'Có ai đang gọi điện cho bạn không?', expiresAt: '2099-01-01T00:00:00Z' },
+      intervention: { status: 'OPEN', mode: 'AI', turn: { seq: 1, question: 'Có ai đang gọi điện cho bạn không?' }, canRelease: false } } });
+    readyDraft();
+    await renderScreen(<TransferReviewScreen />);
+    await openSheet();
+    await enterPin('135792');
+    await confirm();
+
+    await waitFor(() => expect(Router.router.replace).toHaveBeenCalledWith({ pathname: '/verify/[id]', params: { id: held.id } }));
+    expect(Router.router.replace).not.toHaveBeenCalledWith({ pathname: '/transfers/[id]', params: { id: held.id } });
+  });
+
   // EC-1
   it('sends nothing when the recovery copy cannot be stored', async () => {
     const api = server();

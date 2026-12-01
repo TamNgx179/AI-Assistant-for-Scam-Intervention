@@ -156,7 +156,7 @@ describe('assistant entries', () => {
     await renderScreen(<ChatListScreen />);
     expect(await screen.findByText('Tin nhắn')).toBeTruthy();
     await waitFor(() => expect(api.calls('GET', '/v1/features')).toHaveLength(1));
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Trợ lý AI, hỏi đáp về lừa đảo' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Trợ lý AI, đã ghim, hỏi đáp về lừa đảo' })).toBeNull());
   });
   it('is pinned at the top of the Tin nhắn tab and floats on Home', async () => {
     server()
@@ -165,8 +165,13 @@ describe('assistant entries', () => {
       .on('GET', '/v1/me/chat-scan', { status: 200, body: { enabled: true, noticeSeen: true } })
       .on('GET', '/v1/me', { status: 200, body: me() });
     const list = await renderScreen(<ChatListScreen />);
-    await fireEvent.press(await screen.findByRole('button', { name: 'Trợ lý AI, hỏi đáp về lừa đảo' }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Trợ lý AI, đã ghim, hỏi đáp về lừa đảo' }));
     expect(Router.router.push).toHaveBeenCalledWith('/assistant');
+    // P20 fix: a pin icon instead of the "Ghim" text badge
+    expect(screen.queryByText('Ghim')).toBeNull();
+    // P20 fix: "Nhắn tin mới" opens the people search in chat mode, not the transfer flow
+    await fireEvent.press(screen.getByRole('button', { name: 'Nhắn tin mới' }));
+    expect(Router.router.push).toHaveBeenLastCalledWith({ pathname: '/find', params: { purpose: 'chat' } });
     list.unmount();
 
     await renderScreen(<HomeScreen />);

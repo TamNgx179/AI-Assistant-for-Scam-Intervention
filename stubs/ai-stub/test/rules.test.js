@@ -88,3 +88,13 @@ test('assistantChat: keywords pick a topic answer with at most 3 short suggestio
     for (const suggestion of answer.suggestions) assert.ok(suggestion.length <= 80);
   }
 });
+
+test('converse: a SESSION_RISK hold (call) gets the call follow-up question, other reasons the usual one', () => {
+  assert.deepEqual(rules.converse({ answer: 'Tôi quen', history: [], holdReason: 'SESSION_RISK' }),
+    { nextQuestion: rules.CALL_FOLLOW_UP, reasonCodes: ['CALL_CONTEXT'] });
+  assert.deepEqual(rules.converse({ answer: 'Tôi quen', history: [], holdReason: 'RULES' }),
+    { nextQuestion: rules.QUESTIONS[1], reasonCodes: [] });
+  // A coaching answer still closes first, whatever the reason.
+  assert.equal(rules.converse({ answer: 'mã OTP', history: [], holdReason: 'SESSION_RISK' }).close.recommendation,
+    'RECOMMENDATION_CANCEL_SUGGESTED');
+});

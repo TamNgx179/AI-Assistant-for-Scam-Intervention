@@ -602,7 +602,9 @@ Prometheus giữ dữ liệu 3 ngày và tối đa 1 GB; alert rule nằm trong 
 - **Không lộ sự tồn tại:** 404 cho tài nguyên không thuộc người gọi.
 - **Feature flag:** chỉ ADMIN đổi được; mọi lần đổi có người, thời điểm và lý do trong `feature_flag_change`.
 
-## Triển khai và chi phí ($20 AWS, thiết kế đích P20)
+## Triển khai và chi phí ($20 AWS, P20)
+
+Đã hiện thực ở P20: `deploy/compose.prod.yaml`, `deploy/Caddyfile`, script trong `deploy/scripts/`, hướng dẫn [deploy.md](deploy.md). PostgreSQL production dùng `postgres:16-alpine` (image PostGIS chỉ có amd64, schema không dùng PostGIS).
 
 **Môi trường:**
 - một EC2 t4g.small (2 vCPU, 2 GB, arm64) ở ap-southeast-1, Docker Compose;
@@ -611,16 +613,16 @@ Prometheus giữ dữ liệu 3 ngày và tối đa 1 GB; alert rule nằm trong 
 
 | Container | `mem_limit` |
 | --- | --- |
-| platform-api (`-Xmx256m -XX:+UseSerialGC`) | 384 MB |
-| platform-worker (`-Xmx192m -XX:+UseSerialGC`) | 288 MB |
+| platform-api (`-Xmx256m -XX:+UseSerialGC`, metaspace ≤ 192 MB) | 448 MB (đo được ~335 MB) |
+| platform-worker (`-Xmx160m -XX:+UseSerialGC`, metaspace ≤ 160 MB) | 352 MB (đo được ~290 MB) |
 | postgres (`shared_buffers=128MB`) | 256 MB |
 | rabbitmq (`vm_memory_high_watermark.absolute=180MB`) | 256 MB |
 | redis | 96 MB |
-| caddy | 48 MB |
+| caddy | 64 MB (đo trên EC2 33–38 MB) |
 | ai-service (stub hoặc bản thật của đội AI) | 160 MB, xác nhận lại với đội AI |
 | prometheus (retention 3 ngày) | 160 MB |
 | redis_exporter + postgres_exporter | 64 MB |
-| **Tổng** | khoảng 1,7 GB + OS |
+| **Tổng** | khoảng 1,8 GB giới hạn + OS (P20 chưa chạy Prometheus / exporter: ~1,6 GB) |
 
 Grafana: trên t4g.small chạy ở máy dev, nối Prometheus qua SSH tunnel. Nếu cần nâng lên t4g.medium (4 GB) thì bật Grafana trên server sau Caddy ở `/grafana` có đăng nhập.
 

@@ -128,6 +128,10 @@ class GrpcAiRiskAdapterTest {
         assertThat(port.converse(query)).isEqualTo(new AiResult.Ok<>(new ConverseReply.NextQuestion("Q2", List.of("R"))));
         assertThat(service.lastConverse.get().getHistory(0).getAnswer()).isEqualTo("A1");
         assertThat(service.lastConverse.get().getTurnSeq()).isEqualTo(2);
+        // P21 AC-6: no hold reason known → the field stays empty
+        assertThat(service.lastConverse.get().getHoldReason()).isEmpty();
+        port.converse(new ConverseQuery("t-1", 2, List.of(), "A2", "SESSION_RISK"));
+        assertThat(service.lastConverse.get().getHoldReason()).isEqualTo("SESSION_RISK");
 
         service.converse = request -> ConverseResponse.newBuilder()
                 .setClose(Close.newBuilder().setRecommendation(

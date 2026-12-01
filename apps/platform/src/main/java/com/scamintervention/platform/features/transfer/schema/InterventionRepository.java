@@ -47,6 +47,16 @@ public class InterventionRepository {
                 new PastTurn(rs.getInt("seq"), rs.getString("question"), rs.getString("answer")), id, beforeSeq);
     }
 
+    /**
+     * P21: turns that have an answer, oldest first, up to {@code throughSeq}. Unlike {@link #history}
+     * it includes a turn whose answer is being processed, so the response to an answer already shows it.
+     */
+    public List<PastTurn> answered(UUID id, int throughSeq) {
+        return jdbc.query("select seq,question,answer from dialogue_turn where transfer_id = ? "
+                + "and seq <= ? and answer is not null order by seq", (rs, n) ->
+                new PastTurn(rs.getInt("seq"), rs.getString("question"), rs.getString("answer")), id, throughSeq);
+    }
+
     public boolean claim(UUID id, int seq, String answer, UUID claim, Instant now, Instant reclaimBefore) {
         return jdbc.update("update dialogue_turn set answer = coalesce(answer, ?), claim_id = ?, claimed_at = ? "
                 + "where transfer_id = ? and seq = ? and completed_at is null "

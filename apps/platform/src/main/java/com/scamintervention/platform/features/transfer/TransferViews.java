@@ -169,8 +169,13 @@ class TransferViews {
                 && (eligible || reviews.approved(transfer.getId(), transfer.getVersion(), Instant.now()));
         var question = "OPEN".equals(state.status())
                 ? new InterventionResponse.Turn(turn.seq(), turn.question()) : null;
+        // The open turn is the current question (turn); every answered turn before it is history.
+        int through = "OPEN".equals(state.status()) ? state.seq() - 1 : state.seq();
+        var turns = interventions.answered(transfer.getId(), through).stream()
+                .map(past -> new InterventionResponse.Answered(past.turnSeq(), past.question(), past.answer()))
+                .toList();
         return new InterventionResponse(state.status(), state.mode(),
-                question, state.recommendation(), canRelease, releasableAt);
+                question, state.recommendation(), canRelease, releasableAt, turns);
     }
 
     private static boolean visibleTo(TransferEntity transfer, UUID viewer) {
