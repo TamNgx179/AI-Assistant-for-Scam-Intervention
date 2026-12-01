@@ -19,6 +19,7 @@ Chỉ Caddy mở cổng ra ngoài. PostgreSQL, Redis, RabbitMQ, cổng api/worke
 | `deploy/scripts/ship.sh` | Build JAR + web ở máy dev, đóng gói, chép lên server, khởi động lại, kiểm tra nhanh |
 | `deploy/scripts/smoke.sh` | Kiểm tra nhanh sau mỗi lần deploy |
 | `deploy/scripts/rollback.sh` | Quay về JAR trước đó |
+| `deploy/scripts/apply-bundle.sh` | Chạy trên server: chép gói vào `~/secure-shark`, giữ JAR cũ, khởi động lại (dùng chung cho `ship.sh` và CI/CD) |
 
 ## 1. Việc làm trên AWS Console (người có tài khoản AWS tự làm)
 
@@ -84,6 +85,8 @@ Không bao giờ commit `.env.prod`, file `.pem` hay file service account, và k
 
 ## 3. Deploy lần đầu và các lần sau
 
+Từ P21, merge vào `main` sẽ tự deploy qua GitHub Actions (cài đặt một lần: [docs/ci-cd.md](ci-cd.md)). `ship.sh` vẫn dùng được để deploy tay từ máy có quyền SSH.
+
 ```bash
 bash deploy/scripts/ship.sh "$HOST" -i "$KEY"
 ```
@@ -91,7 +94,7 @@ bash deploy/scripts/ship.sh "$HOST" -i "$KEY"
 Script sẽ:
 1. build `platform.jar` (Gradle) và web review (Vite) ở máy dev;
 2. đóng gói vào `deploy/build/bundle` (chỉ compose, Caddyfile, Dockerfile, cấu hình RabbitMQ, JAR, mã stub, web đã build) — không có `.env` hay khoá;
-3. giữ JAR đang chạy thành `platform.prev.jar`, chép gói lên `~/secure-shark`;
+3. chép gói lên `~/secure-shark-incoming` rồi chạy `apply-bundle.sh` trên server: giữ JAR đang chạy thành `platform.prev.jar`, chép gói vào `~/secure-shark`;
 4. `docker compose up -d --build --wait` (thứ tự: PostgreSQL, Redis, RabbitMQ, ai → api (chạy migration) → worker, Caddy);
 5. chạy `smoke.sh https://<SITE_HOST>`.
 

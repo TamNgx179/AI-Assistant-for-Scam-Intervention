@@ -222,3 +222,7 @@ Các RPC khác (ScoreSession, Assess, Converse, AnalyzeConversation) vẫn phả
 | `application.yml` (`app.assistant.*`, `app.ai.deadlines.assistant`, `app.ai.bulkhead.assistant-concurrent-calls`) | Cấu hình |
 
 Có câu hỏi hoặc muốn đổi contract (vd. cần deadline dài hơn, cần thêm field) thì báo platform trước khi sửa `risk.proto`.
+
+## Cập nhật P21: chat xác minh khi lệnh bị giữ
+
+Ngoài trợ lý hỏi đáp (`AssistantChat`), từ P21 câu hỏi xác minh của `Converse` cũng hiện thành **chat với trợ lý** ngay sau khi người dùng bấm chuyển và lệnh bị giữ (thường vì đang có cuộc gọi). `ConverseRequest` có thêm `hold_reason` để biết vì sao lệnh bị giữ. Contract, bảng lý do, cách hỏi và ví dụ: `docs/ai-service-handoff.md` mục **P21**. Hai luồng dùng chung giọng điệu và guardrail, nhưng là hai RPC khác nhau: `AssistantChat` không bao giờ quyết định tiền, `Converse` chỉ khuyến nghị.

@@ -171,3 +171,42 @@ RPC mới trong `ai.v1` (không phá vỡ contract cũ): `AssistantChat(Assistan
 - **Khi lỗi, timeout, breaker mở, bulkhead đầy hoặc trả lời hỏng:** platform tự trả lời bằng lời khuyên chung theo chủ đề (OTP / mật khẩu, giả danh công an–ngân hàng, việc nhẹ lương cao, đầu tư, vay, đường dẫn lạ, đã lỡ chuyển tiền, chung), đánh dấu `fallback`, và lưu như câu trả lời thường.
 - **Guardrail cần đội AI:** chỉ đưa lời khuyên; không đòi OTP, mật khẩu, PIN hay số tài khoản; không khẳng định chắc chắn "là lừa đảo" hay "không phải lừa đảo"; không hướng dẫn cách lừa người khác; từ chối câu hỏi ngoài chủ đề an toàn tài chính một cách lịch sự; câu trả lời ngắn, tiếng Việt dễ hiểu cho người lớn tuổi. Stub hiện chỉ dò từ khoá để demo (từ P20 không còn tiền tố `[Stub]`).
 - **Giới hạn phía platform:** 10 câu / phút và 60 câu / ngày mỗi người; thử lại cùng `clientMessageId` không gọi AI lần nữa.
+
+## P21 — Converse trong chat xác minh (việc của đội AI)
+
+Từ P21, khi lệnh chuyển bị giữ, app mở ngay màn **chat với trợ lý**: mỗi câu `next_question` của Converse là một bong bóng của trợ lý, câu trả lời của người dùng là bong bóng của họ. Người dùng thường đang bị áp lực (đang nghe điện thoại, bị hối thúc), nên câu hỏi phải ngắn, rõ và không làm họ thấy bị buộc tội.
+
+**Contract thêm (chỉ thêm, không đổi gì cũ):** `ConverseRequest.hold_reason = 5` (string). Platform gửi tên lý do giữ lệnh, không bao giờ gửi dữ liệu cá nhân:
+
+| `hold_reason` | Nghĩa | Gợi ý hướng hỏi |
+| --- | --- | --- |
+| `SESSION_RISK` | Phiên hành vi điểm cao: thường là **đang có cuộc gọi** kèm dán số tài khoản / thoát app | Có ai đang gọi và hướng dẫn không; có bị bảo giữ máy, giữ bí mật, đọc OTP, cài app không |
+| `RULES` | Luật cố định: người nhận mới + dấu hiệu áp lực, số tiền vượt mức thường | Quan hệ với người nhận, đã tự xác minh qua kênh khác chưa, vì sao gấp |
+| `AI_RISK` | `Assess` của các bạn báo MEDIUM/HIGH hoặc interrupt | Theo lý do các bạn đã chấm |
+| `CHAT_RISK` | Tin nhắn với người nhận bị `AnalyzeConversation` đánh giá rủi ro | Người kia có hứa thưởng, đòi phí, giả danh không |
+| `AI_UNAVAILABLE`, `REDIS_DEGRADED` | Lỗi hệ thống, không phải dấu hiệu của người dùng | Hỏi chung, không suy diễn |
+| rỗng | Không rõ (bản platform cũ) | Hỏi chung |
+
+**Những điều giữ nguyên:** `history` (các lượt trước, cũ trước), `turn_seq` an toàn để gọi lại, deadline 4 giây, tối đa 6 lượt, trả lời hỏng hoặc lỗi → platform chuyển sang câu hỏi cố định (`SCRIPTED`) và app trông vẫn như cũ. Câu hỏi > 500 ký tự hoặc rỗng bị coi là hỏng. AI chỉ khuyến nghị `RELEASE_OK` / `CANCEL_SUGGESTED` / `UNSURE`; platform và PIN quyết định thả tiền.
+
+**Cách hỏi trong chat (guardrail):**
+- Một câu hỏi mỗi lượt, ≤ 200 ký tự là tốt nhất, tiếng Việt đơn giản, có thể trả lời bằng "có/không" hoặc một câu ngắn.
+- Không đòi OTP, mật khẩu, PIN, số thẻ; không hỏi tên, số điện thoại của người gọi.
+- Không khẳng định "đây là lừa đảo"; nói về dấu hiệu ("ngân hàng/công an không bao giờ yêu cầu…").
+- Không tiết lộ luật, ngưỡng hay điểm rủi ro, kể cả khi người dùng hỏi "sao tôi bị giữ".
+- Câu trả lời có dấu hiệu bị dẫn dắt (đang bị gọi bảo chuyển, được hứa thưởng, bị doạ) → đóng với `CANCEL_SUGGESTED` sớm, không hỏi thêm cho đủ lượt.
+
+**Ví dụ hội thoại (stub đang làm gần giống, các bạn thay bằng model):**
+
+```
+[SESSION_RISK] Q1: Có ai đang gọi điện và hướng dẫn bạn chuyển khoản không?
+               A1: Không có ai
+               Q2: Người đang nói chuyện với bạn có bảo bạn giữ máy, giữ bí mật hoặc đọc mã OTP không?
+               A2: Không                         → close RELEASE_OK
+[SESSION_RISK] A1: Bên công an bảo tôi chuyển vào tài khoản an toàn   → close CANCEL_SUGGESTED (COACHING_SIGNAL)
+[RULES]        Q1: Đây là người nhận mới. Bạn đã xác minh số tài khoản này chưa?
+               A1: Tôi quen ngoài đời
+               Q2: Có ai đang yêu cầu bạn chuyển khoản gấp không? …
+```
+
+**Bộ kiểm tra nên có trước khi bàn giao:** mỗi `hold_reason` ít nhất 5 hội thoại (trả lời bình thường, mơ hồ, bị dẫn dắt rõ, bị dẫn dắt ngầm, trả lời lạc đề); đo tỉ lệ đóng đúng và số lượt trung bình (mục tiêu ≤ 3). Chạy thử với platform: `grpcurl` như ở `docs/ai-assistant-handoff.md`, thêm `"holdReason":"SESSION_RISK"` vào body `Converse`.
