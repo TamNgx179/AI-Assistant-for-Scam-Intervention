@@ -20,6 +20,8 @@ Chỉ Caddy mở cổng ra ngoài. PostgreSQL, Redis, RabbitMQ, cổng api/worke
 | `deploy/scripts/smoke.sh` | Kiểm tra nhanh sau mỗi lần deploy |
 | `deploy/scripts/rollback.sh` | Quay về JAR trước đó |
 | `deploy/scripts/apply-bundle.sh` | Chạy trên server: chép gói vào `~/secure-shark`, giữ JAR cũ, khởi động lại (dùng chung cho `ship.sh` và CI/CD) |
+| `deploy/scripts/publish-apk.sh` | Chạy trên server (job CD `publish-apk`, P23): đăng APK Android vào `~/secure-shark/downloads`, giữ 3 bản, thay `latest.json` sau cùng. Xem [docs/mobile-release.md](mobile-release.md) |
+| `deploy/app/index.html` | Trang tải app Android ở `/app/` (đi theo bundle vào `~/secure-shark/app-page`) |
 
 ## 1. Việc làm trên AWS Console (người có tài khoản AWS tự làm)
 

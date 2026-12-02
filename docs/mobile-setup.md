@@ -53,7 +53,7 @@ Thư viện có Expo config plugin để ghi URL scheme iOS và đường dẫn 
 ### 2.3 Android
 
 1. Google Cloud Console → **APIs & Services → Credentials**: client **Android** (package `com.frauddetection.app` + SHA-1 debug ở trên) và client **Web** đã tạo.
-2. Khi có keystore release hoặc bật Play App Signing, thêm SHA-1 của keystore đó vào client Android (hoặc tạo thêm client Android). Không có SHA-1 đúng thì Google trả lỗi `DEVELOPER_ERROR`.
+2. Khi có keystore release (P23, [docs/mobile-release.md](mobile-release.md) mục 4.3: log job `android` in sẵn SHA-1) hoặc bật Play App Signing, thêm SHA-1 của keystore đó vào client Android (hoặc tạo thêm client Android). Không có SHA-1 đúng thì Google trả lỗi `DEVELOPER_ERROR`.
    SHA-1 debug ở mục 1 là của keystore mẫu mà `npx expo prebuild` sinh ra (`apps/mobile/android/app/debug.keystore`, giống nhau trên mọi máy), **không phải** `~/.android/debug.keystore`. Kiểm: `keytool -list -v -keystore android/app/debug.keystore -alias androiddebugkey -storepass android`; với EAS: `eas credentials`.
 3. Trong code, `webClientId` là **Web client ID**, không phải Android client ID.
 

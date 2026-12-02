@@ -9,6 +9,7 @@ Detects unusual checkout behavior that may signal scam pressure and triggers an 
 - [Ghi chú cho đội AI-service](docs/ai-service-handoff.md)
 - [Cài thông báo đẩy và đăng nhập Google cho app (Android / iOS)](docs/mobile-setup.md)
 - [Triển khai lên AWS EC2](docs/deploy.md) và [CI/CD với GitHub Actions](docs/ci-cd.md)
+- [Phát hành app Android: APK tải ở /app, báo bản mới](docs/mobile-release.md)
 - [Bàn giao iOS (cuộc gọi, chat xác minh)](docs/ios-handoff.md)
 - [Load test trên EC2 (kết quả AC-22)](docs/load-test.md)
 
@@ -184,6 +185,8 @@ npm test
 ```
 
 Android build trên Windows / macOS / Linux; iOS build trên Mac (`npx expo run:ios`). Chi tiết, kể cả Firebase và Google Sign-In: `docs/mobile-setup.md`.
+
+Bản Android phát hành: mỗi lần merge có thay đổi `apps/mobile/**`, CD build APK ký release và đăng ở `https://<SITE_HOST>/app/` (trang tải, QR, `latest.json`); app tự báo khi có bản mới. Xem `docs/mobile-release.md`.
 
 ## Chạy web review
 
