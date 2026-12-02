@@ -49,7 +49,7 @@ export function PinSheet({ visible, onClose, onSubmit, busy = false, error, subt
       statusBarTranslucent
       onRequestClose={onClose}
       // Focus once the window is on screen; autoFocus during the slide-in does not open the keyboard.
-      onShow={() => setTimeout(() => boxes.current?.focus(), 50)}
+      onShow={() => void setTimeout(() => boxes.current?.focus(), 50)}
     >
       {/* A Modal window is not resized by the keyboard on Android either, so pad on both platforms. */}
       <KeyboardAvoidingView style={styles.backdrop} behavior="padding">

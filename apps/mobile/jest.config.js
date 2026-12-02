@@ -3,6 +3,8 @@ module.exports = {
   preset: 'jest-expo',
   testTimeout: 15000,
   setupFiles: ['<rootDir>/jest.setup.ts'],
+  // Reanimated 4.7+ / Worklets: load their web-only initializers under Jest (the native ones need JSI).
+  resolver: 'react-native-reanimated/jest/resolver',
   testMatch: ['<rootDir>/src/**/__tests__/**/*.test.ts?(x)'],
   moduleNameMapper: {
     '^@/(.*)$': '<rootDir>/src/$1',

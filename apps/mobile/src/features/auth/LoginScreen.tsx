@@ -3,7 +3,7 @@ import { Link } from 'expo-router';
 import { Lock, Mail } from 'lucide-react-native';
 import { useRef } from 'react';
 import { Controller, useForm } from 'react-hook-form';
-import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, TextInput, View, type TextInputInstance } from 'react-native';
 
 import { useFeatures } from '@/features/flags/useFeatures';
 import { fd, startSession } from '@/session/session';
@@ -24,7 +24,7 @@ export function LoginScreen() {
   const { busy, error, setError, run, google } = useAuthAction();
   const withGoogle = useFeatures().isOn('GOOGLE_SIGN_IN');
   const notice = useSession((state) => state.notice);
-  const passwordRef = useRef<TextInput>(null);
+  const passwordRef = useRef<TextInputInstance>(null);
   const {
     control,
     handleSubmit,
@@ -90,7 +90,7 @@ export function LoginScreen() {
             autoComplete="current-password"
             textContentType="password"
             returnKeyType="go"
-            onSubmitEditing={submit}
+            onSubmitEditing={() => void submit()}
             value={field.value}
             onChangeText={field.onChange}
             onBlur={field.onBlur}

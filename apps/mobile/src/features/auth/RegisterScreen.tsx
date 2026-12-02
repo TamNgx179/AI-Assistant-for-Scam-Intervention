@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { Lock, LockKeyhole, Mail } from 'lucide-react-native';
 import { useRef } from 'react';
 import { Controller, useForm } from 'react-hook-form';
-import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, TextInput, View, type TextInputInstance } from 'react-native';
 import type { z } from 'zod';
 
 import { messageForCode } from '@/api/messages';
@@ -30,9 +30,9 @@ export function RegisterScreen() {
   const features = useFeatures();
   const open = features.isOn('REGISTRATION');
   const refs = {
-    email: useRef<TextInput>(null),
-    password: useRef<TextInput>(null),
-    confirm: useRef<TextInput>(null),
+    email: useRef<TextInputInstance>(null),
+    password: useRef<TextInputInstance>(null),
+    confirm: useRef<TextInputInstance>(null),
   };
   const {
     control,
@@ -140,7 +140,7 @@ export function RegisterScreen() {
                 autoComplete="new-password"
                 textContentType="newPassword"
                 returnKeyType="go"
-                onSubmitEditing={submit}
+                onSubmitEditing={() => void submit()}
                 value={field.value}
                 onChangeText={field.onChange}
                 onBlur={field.onBlur}

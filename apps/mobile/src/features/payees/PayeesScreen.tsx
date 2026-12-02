@@ -97,7 +97,7 @@ export function PayeesScreen() {
               <Text variant="label" color={colors.muted} style={{ marginBottom: 4 }}>
                 {data.length}/50 người nhận đã lưu
               </Text>
-            ) : null
+            ) : undefined
           }
           ListEmptyComponent={
             <EmptyState

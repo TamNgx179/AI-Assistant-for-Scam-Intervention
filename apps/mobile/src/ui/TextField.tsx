@@ -1,6 +1,6 @@
 import { Eye, EyeOff, type LucideIcon } from 'lucide-react-native';
 import { forwardRef, useEffect, useId, useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
+import { Pressable, StyleSheet, TextInput, View, type TextInputProps, type TextInputInstance } from 'react-native';
 
 import { useFormKeyboard } from './formKeyboard';
 import { Text } from './Text';
@@ -22,7 +22,7 @@ export interface TextFieldProps extends Omit<TextInputProps, 'style'> {
  * Labelled input, 56 dp tall, with a leading icon, an optional password toggle or trailing status
  * icon, and an error / success line read by screen readers.
  */
-export const TextField = forwardRef<TextInput, TextFieldProps>(function TextField(
+export const TextField = forwardRef<TextInputInstance, TextFieldProps>(function TextField(
   { label, icon: Icon, error, hint, success, password, trailing, editable = true, onFocus, onBlur, ...props },
   ref,
 ) {

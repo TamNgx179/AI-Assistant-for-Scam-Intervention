@@ -26,6 +26,9 @@ export interface ScreenProps {
  */
 export const KEYBOARD_BEHAVIOR = 'padding' as const;
 
+/** Back without history (opened from a notification or a reloaded deep link) goes home instead of doing nothing. */
+const goBack = () => (router.canGoBack() ? router.back() : router.replace('/'));
+
 /** Standard page: safe area, optional back header, scrollable body that stays clear of the keyboard. */
 export function Screen({ title, back, children, scroll = true, refreshing, onRefresh, footer }: ScreenProps) {
   const insets = useSafeAreaInsets();
@@ -34,7 +37,7 @@ export function Screen({ title, back, children, scroll = true, refreshing, onRef
       {(title || back) && (
         <View style={styles.header}>
           {back ? (
-            <Pressable accessibilityRole="button" accessibilityLabel="Quay lại" onPress={() => router.back()} style={styles.back}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Quay lại" onPress={goBack} style={styles.back}>
               <ChevronLeft size={26} color={colors.ink} />
             </Pressable>
           ) : (

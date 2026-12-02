@@ -167,7 +167,7 @@ export function ChatListScreen() {
           }}
           ListEmptyComponent={query.isPending ? (
             <Text center color={colors.muted}>Đang tải tin nhắn…</Text>
-          ) : query.isError ? null : (
+          ) : query.isError ? undefined : (
             <EmptyState
               icon={MessageCircle}
               title="Chưa có cuộc trò chuyện"

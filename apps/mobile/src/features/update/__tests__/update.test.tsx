@@ -122,7 +122,7 @@ describe('AppUpdate', () => {
 
   it('shows "Có bản mới" for a newer build; Cập nhật opens the APK link and Để sau hides it', async () => {
     globalThis.fetch = respond(release());
-    const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+    const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
     await render(<AppUpdate />);
 
     expect(await screen.findByText('Có bản mới 1.0.1 (bản 6)')).toBeTruthy();
