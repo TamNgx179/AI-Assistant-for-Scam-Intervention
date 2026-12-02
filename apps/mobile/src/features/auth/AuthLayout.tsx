@@ -11,8 +11,7 @@ import {
   ScrollView,
   StyleSheet,
   View,
-  useWindowDimensions,
-} from 'react-native';
+  useWindowDimensions, type ScrollViewInstance } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -54,7 +53,7 @@ export function AuthLayout({ title, subtitle, back, onBack, compact = false, chi
   const heroHeight = compact ? Math.max(140, Math.min(240, height * 0.24)) : Math.max(230, Math.min(320, height * 0.36));
 
   const [keyboardOpen, setKeyboardOpen] = useState(Keyboard.isVisible());
-  const scroll = useRef<ScrollView>(null);
+  const scroll = useRef<ScrollViewInstance>(null);
   const viewport = useRef(0);
   const sheetTop = useRef(0);
   const bodyTop = useRef(0);

@@ -63,6 +63,11 @@ export default function RootLayout() {
               <Stack.Protected guard={status === 'signedIn'}>
                 <Stack.Screen name="(app)" />
               </Stack.Protected>
+              {/* Reached from Register (signed out) and Profile (signed in). Guarded, so while a
+                  username or PIN is still missing the router opens that step and not this page. */}
+              <Stack.Protected guard={status === 'signedOut' || status === 'signedIn'}>
+                <Stack.Screen name="policy" />
+              </Stack.Protected>
             </Stack>
           )}
           <TransferNotifications />

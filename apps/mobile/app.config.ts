@@ -8,6 +8,11 @@ import type { ConfigContext, ExpoConfig } from 'expo/config';
 const androidGoogleServices = process.env.GOOGLE_SERVICES_FILE;
 const iosGoogleServices = process.env.GOOGLE_SERVICE_INFO_PLIST;
 const apiUrl = process.env.EXPO_PUBLIC_API_URL ?? '';
+const appleTeamId = process.env.IOS_APPLE_TEAM_ID;
+const apnsEnvironment = process.env.IOS_APNS_ENVIRONMENT ?? 'development';
+if (apnsEnvironment !== 'development' && apnsEnvironment !== 'production') {
+  throw new Error('IOS_APNS_ENVIRONMENT must be development or production.');
+}
 // Reversed iOS OAuth client id (public identifier), used when no plist is supplied.
 const iosUrlScheme = process.env.GOOGLE_IOS_URL_SCHEME
   ?? 'com.googleusercontent.apps.30459317863-odd5535a9e91uivudvfvfmu69hsaubrv';
@@ -24,13 +29,14 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   backgroundColor: '#F4F7FF',
   ios: {
     bundleIdentifier: 'com.frauddetection.app',
+    ...(appleTeamId ? { appleTeamId } : {}),
     supportsTablet: false,
     ...(iosGoogleServices ? { googleServicesFile: iosGoogleServices } : {}),
     infoPlist: {
       NSCameraUsageDescription: 'Secure Shark dùng camera để quét mã QR nhận tiền.',
       UIBackgroundModes: ['remote-notification'],
     },
-    entitlements: { 'aps-environment': 'development' },
+    entitlements: { 'aps-environment': apnsEnvironment },
   },
   android: {
     package: 'com.frauddetection.app',

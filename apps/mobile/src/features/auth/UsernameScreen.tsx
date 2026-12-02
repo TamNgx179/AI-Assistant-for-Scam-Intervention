@@ -48,7 +48,7 @@ export function UsernameScreen() {
           <UsernameField
             check={check}
             returnKeyType="done"
-            onSubmitEditing={submit}
+            onSubmitEditing={() => void submit()}
             value={field.value}
             onChangeText={field.onChange}
             onBlur={field.onBlur}

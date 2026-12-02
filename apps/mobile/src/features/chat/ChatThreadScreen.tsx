@@ -295,7 +295,7 @@ export function ChatThreadScreen() {
         onEndReached={() => void thread.loadOlder()}
         onEndReachedThreshold={0.3}
         keyboardShouldPersistTaps="handled"
-        ListEmptyComponent={thread.loading ? null : (
+        ListEmptyComponent={thread.loading ? undefined : (
           <View style={styles.empty}>
             <Text center color={colors.muted}>{thread.error || 'Gửi lời chào để bắt đầu trò chuyện.'}</Text>
           </View>

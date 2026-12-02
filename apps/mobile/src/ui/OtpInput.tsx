@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useId, useState } from 'react';
-import { StyleSheet, TextInput, View } from 'react-native';
+import { StyleSheet, TextInput, View, type TextInputInstance } from 'react-native';
 
 import { useFormKeyboard } from './formKeyboard';
 import { Text } from './Text';
@@ -22,7 +22,7 @@ export interface OtpInputProps {
  * boxes, so typing, deleting, pasting the whole code and the OS one-time-code autofill all work like
  * a normal field, and screen readers see one labelled input instead of six.
  */
-export const OtpInput = forwardRef<TextInput, OtpInputProps>(function OtpInput(
+export const OtpInput = forwardRef<TextInputInstance, OtpInputProps>(function OtpInput(
   { value, onChange, onComplete, length = 6, error, editable = true, autoFocus, label = 'Mã OTP' },
   ref,
 ) {

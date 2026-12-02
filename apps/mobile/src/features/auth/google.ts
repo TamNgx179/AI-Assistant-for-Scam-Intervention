@@ -1,5 +1,6 @@
 import { ApiError } from '@/api/errors';
 import type { TokenResponse } from '@/api/types';
+import { Platform } from 'react-native';
 import { config } from '@/config';
 import { fd } from '@/session/session';
 
@@ -33,7 +34,7 @@ export async function signInWithGoogle(): Promise<TokenResponse> {
       offlineAccess: false,
       autoSelectOnSignIn: false,
     });
-    await GoogleOneTapSignIn.checkPlayServices();
+    if (Platform.OS === 'android') await GoogleOneTapSignIn.checkPlayServices();
     const result = await GoogleOneTapSignIn.presentExplicitSignIn();
     if (result.type === 'cancelled') throw new GoogleCancelled();
     if (result.type !== 'success' || !result.data?.idToken) throw new ApiError(401, 'GOOGLE_TOKEN_INVALID');
@@ -46,7 +47,12 @@ export async function signInWithGoogle(): Promise<TokenResponse> {
     // Never show or log the provider's raw message.
     throw new ApiError(503, 'GOOGLE_UNAVAILABLE');
   } finally {
-    running = false;
-    await GoogleOneTapSignIn.signOut().catch(() => undefined);
+    try {
+      await GoogleOneTapSignIn.signOut();
+    } catch {
+      // A provider cleanup failure must not replace the platform's login result.
+    } finally {
+      running = false;
+    }
   }
 }

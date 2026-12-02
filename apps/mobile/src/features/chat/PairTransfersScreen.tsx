@@ -59,7 +59,7 @@ export function PairTransfersScreen() {
         )}
         ListFooterComponent={query.hasNextPage ? (
           <Button title="Tải thêm" kind="secondary" loading={query.isFetchingNextPage} onPress={() => void query.fetchNextPage()} />
-        ) : null}
+        ) : undefined}
       />
     </Screen>
   );

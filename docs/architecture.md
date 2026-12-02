@@ -105,7 +105,7 @@ Không dựng thêm API gateway, service registry, user service hay notification
 | Job định kỳ (P15) | `@Scheduled` + ShedLock (JDBC) | Chạy một nơi dù có nhiều worker |
 | Quan sát | Micrometer, Actuator, Prometheus, Grafana | Metric không gắn userId |
 | Test | JUnit 5, Testcontainers (PostgreSQL, Redis, RabbitMQ thật), ArchUnit; k6 cho load test (P21) | Test ghi dữ liệu chạy DB thật |
-| Mobile | Expo SDK 57, React Native 0.86, expo-router, TanStack Query, zod + react-hook-form, `@react-native-firebase/messaging`, Google Sign-In native | Android build ở máy dev; iOS build trên Mac |
+| Mobile | Expo SDK 58, React Native 0.88, expo-router, TanStack Query, zod + react-hook-form, `@react-native-firebase/messaging`, Google Sign-In native | Android build ở máy dev; iOS build trên Mac |
 | Web console | Vite, React 19, react-router 8, TanStack Query, lucide-react | Build tĩnh, cùng origin với API |
 
 ## Cấu trúc project
