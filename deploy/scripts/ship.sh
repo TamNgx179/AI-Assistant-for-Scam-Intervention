@@ -7,7 +7,8 @@
 #   deploy/scripts/ship.sh ubuntu@13.250.1.2 -i KEY --skip-build   # reuse the last JAR / web build
 #
 # The bundle holds only: compose file, Caddyfile, Dockerfiles, RabbitMQ config, the Boot JAR, the
-# ai-stub source and proto, and the review-web build. Never .env files, keys or the source tree.
+# ai-stub source and proto, the review-web build and the Android download page (P23). Never .env
+# files, keys, APKs or the source tree.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -46,7 +47,7 @@ fi
 
 step "Assembling $BUNDLE"
 rm -rf "$BUNDLE"
-mkdir -p "$BUNDLE"/{docker,rabbitmq,platform,ai-stub/proto/ai/v1,site}
+mkdir -p "$BUNDLE"/{docker,rabbitmq,platform,ai-stub/proto/ai/v1,site,app-page}
 cp "$ROOT/deploy/compose.prod.yaml" "$BUNDLE/compose.yaml"
 cp "$ROOT/deploy/Caddyfile" "$BUNDLE/Caddyfile"
 cp "$ROOT/deploy/env.prod.example" "$BUNDLE/env.prod.example"
@@ -57,6 +58,7 @@ cp "$ROOT/stubs/ai-stub/package.json" "$ROOT/stubs/ai-stub/package-lock.json" "$
 cp -r "$ROOT/stubs/ai-stub/src" "$BUNDLE/ai-stub/src"
 cp "$ROOT/proto/ai/v1/risk.proto" "$BUNDLE/ai-stub/proto/ai/v1/risk.proto"
 cp -r "$ROOT/apps/review-web/dist/." "$BUNDLE/site/"
+cp "$ROOT/deploy/app/index.html" "$BUNDLE/app-page/index.html"
 cp "$ROOT/deploy/scripts/smoke.sh" "$BUNDLE/smoke.sh"
 cp "$ROOT/deploy/scripts/apply-bundle.sh" "$BUNDLE/apply-bundle.sh"
 # Shell files must keep LF endings on Linux even when checked out with CRLF on Windows.

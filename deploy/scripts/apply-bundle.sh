@@ -26,6 +26,9 @@ rm -rf "$DEST/ai-stub/src"
 # site/ is emptied, not removed: Caddy bind-mounts the directory, and a removed and re-created
 # directory would leave the running container serving the deleted one (404 on every page).
 mkdir -p "$DEST/site"
+# downloads/ holds the published APKs (publish-apk.sh, P23). It is never emptied, and must exist
+# (owned by this user) before compose starts, or Docker would create it as root.
+mkdir -p "$DEST/downloads" "$DEST/app-page"
 find "$DEST/site" -mindepth 1 -delete
 tar -C "$SRC" -cf - . | tar -C "$DEST" -xf -
 

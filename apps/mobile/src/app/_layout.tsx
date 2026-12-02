@@ -16,6 +16,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { OfflineScreen } from '@/features/session/OfflineScreen';
+import { AppUpdate } from '@/features/update/AppUpdate';
 import { queryClient } from '@/session/queryClient';
 import { bootstrap } from '@/session/session';
 import { useSession } from '@/session/store';
@@ -66,6 +67,7 @@ export default function RootLayout() {
             </Stack>
           )}
           <TransferNotifications />
+          <AppUpdate />
           <ToastHost />
         </QueryClientProvider>
       </SafeAreaProvider>
