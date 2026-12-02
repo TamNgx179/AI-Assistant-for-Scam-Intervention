@@ -18,7 +18,19 @@ test -f "$DEST/.env.prod" || { echo ".env.prod missing in $DEST: copy env.prod.e
 
 echo "==> Keeping the running JAR as platform.prev.jar"
 mkdir -p "$DEST/platform" "$DEST/secrets"
-chmod 700 "$DEST/secrets"
+# P23c: the api and worker containers run as uid 999 ("app" in platform.Dockerfile), not as this
+# user. 711 lets them reach a file by name without listing the folder; 700 made the Firebase service
+# account unreadable and the worker restart in a loop (docs/deploy.md).
+chmod 711 "$DEST/secrets"
+APP_UID=999
+for secret in "$DEST"/secrets/*; do
+  [ -f "$secret" ] || continue
+  owner="$(stat -c %u "$secret")"; mode="$(stat -c %a "$secret")"
+  if [ "$owner" != "$APP_UID" ] && [ "${mode: -1}" -lt 4 ]; then
+    echo "WARNING: $(basename "$secret") is not readable by the containers (uid $APP_UID). Run:" >&2
+    echo "  sudo chown $APP_UID:$APP_UID '$secret' && sudo chmod 400 '$secret'" >&2
+  fi
+done
 if [ -f "$DEST/platform/platform.jar" ]; then cp "$DEST/platform/platform.jar" "$DEST/platform/platform.prev.jar"; fi
 
 echo "==> Copying the bundle into $DEST"
@@ -26,6 +38,9 @@ rm -rf "$DEST/ai-stub/src"
 # site/ is emptied, not removed: Caddy bind-mounts the directory, and a removed and re-created
 # directory would leave the running container serving the deleted one (404 on every page).
 mkdir -p "$DEST/site"
+# downloads/ holds the published APKs (publish-apk.sh, P23). It is never emptied, and must exist
+# (owned by this user) before compose starts, or Docker would create it as root.
+mkdir -p "$DEST/downloads" "$DEST/app-page"
 find "$DEST/site" -mindepth 1 -delete
 tar -C "$SRC" -cf - . | tar -C "$DEST" -xf -
 

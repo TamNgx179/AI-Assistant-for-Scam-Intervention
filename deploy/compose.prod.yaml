@@ -174,12 +174,15 @@ services:
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ./site:/srv:ro
+      # Android download page (bundle) and published APKs (CD publish step), P23.
+      - ./app-page:/srv-app-page:ro
+      - ./downloads:/srv-downloads:ro
       - caddy-data:/data
       - caddy-config:/config
     depends_on:
       api: { condition: service_healthy }
-    # 38 MB measured on EC2 right after issuing the Let's Encrypt certificate.
-    mem_limit: 64m
+    # 38 MB idle on EC2; OOM-killed at 64 MB holding ~250 TLS connections in the P22 load test.
+    mem_limit: 128m
     restart: unless-stopped
 
 volumes:

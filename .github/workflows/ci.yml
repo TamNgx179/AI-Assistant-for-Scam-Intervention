@@ -1,16 +1,12 @@
-# CI/CD (P21, docs/ci-cd.md).
+# CI (P22, docs/ci-cd.md): tests only, never touches the server.
 #
-# CI: every push to main or feat/** and every pull request to main runs all suites. Any failure
-# makes the run red; merge only on green.
-# CD: after CI passes on a push to main, a GitHub-hosted job builds the deploy bundle, the
-# self-hosted runner on the EC2 host (label secure-shark-prod, deploy/scripts/install-runner.sh)
-# applies it with apply-bundle.sh, and a GitHub-hosted job smoke-tests the public URL. No AWS
-# credentials, no SSH key in GitHub, no inbound port: the runner only calls out to GitHub.
-name: CI/CD
+# Runs on every push to a feat/** branch and every pull request to main. Any failing job makes the
+# run red: merge a PR only when it is green, because CD (cd.yml) deploys main without re-testing.
+name: CI
 
 on:
   push:
-    branches: [main, 'feat/**']
+    branches: ['feat/**']
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -18,10 +14,10 @@ on:
 permissions:
   contents: read
 
-# A newer push to the same branch replaces an older CI run; main is never cancelled mid-deploy.
+# A newer push to the same branch or PR replaces an older run.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  cancel-in-progress: true
 
 jobs:
   backend:
@@ -109,81 +105,3 @@ jobs:
           npm run typecheck
           npm test
           npm run build
-
-  bundle:
-    name: Build the deploy bundle
-    needs: [backend, stub, mobile, review-web]
-    # Only a push to main deploys; pull requests and feature branches never reach the server.
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: '21'
-      - uses: gradle/actions/setup-gradle@v6
-        with:
-          cache-provider: basic
-      - uses: actions/setup-node@v7
-        with:
-          node-version: '22'
-          cache: npm
-          cache-dependency-path: apps/review-web/package-lock.json
-      - name: Build
-        run: |
-          (cd apps/review-web && npm ci)
-          bash deploy/scripts/ship.sh --bundle-only
-          test "$(cat deploy/build/bundle/BUNDLE_ID)" = "$GITHUB_SHA"
-      - uses: actions/upload-artifact@v7
-        with:
-          name: deploy-bundle
-          path: deploy/build/bundle
-          retention-days: 3
-          if-no-files-found: error
-          include-hidden-files: true
-
-  deploy:
-    name: Deploy on EC2 (self-hosted runner)
-    needs: bundle
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    # Only the runner registered on the EC2 host carries this label.
-    runs-on: [self-hosted, linux, ARM64, secure-shark-prod]
-    timeout-minutes: 20
-    # One deploy at a time; a newer merge waits instead of running alongside.
-    concurrency:
-      group: deploy-production
-      cancel-in-progress: false
-    steps:
-      - name: Fresh folder for the bundle
-        run: rm -rf "$RUNNER_TEMP/bundle" && mkdir -p "$RUNNER_TEMP/bundle"
-      - uses: actions/download-artifact@v8
-        with:
-          name: deploy-bundle
-          path: ${{ runner.temp }}/bundle
-      - name: Apply the bundle (deploy/scripts/apply-bundle.sh)
-        run: bash "$RUNNER_TEMP/bundle/apply-bundle.sh" "$RUNNER_TEMP/bundle"
-      - name: Server runs this commit
-        run: |
-          served="$(tr -d '[:space:]' < "$HOME/secure-shark/BUNDLE_ID")"
-          echo "served $served, expected $GITHUB_SHA"
-          [ "$served" = "$GITHUB_SHA" ]
-      - name: Clean up
-        if: always()
-        run: rm -rf "$RUNNER_TEMP/bundle"
-
-  smoke:
-    name: Smoke test the public site
-    needs: deploy
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-      - name: Smoke
-        env:
-          SITE_HOST: ${{ vars.SITE_HOST }}
-        run: |
-          [ -n "$SITE_HOST" ] || { echo "::error::repository variable SITE_HOST is missing (docs/ci-cd.md)"; exit 1; }
-          bash deploy/scripts/smoke.sh "https://$SITE_HOST"

@@ -146,8 +146,8 @@ describe('PIN confirmation', () => {
     expect(useTransferDraft.getState().intent).toBeNull();
   });
 
-  // P21 AC-1: a held transfer opens the verification chat, not the receipt
-  it('opens the verification chat when the transfer is held', async () => {
+  // P23c AC-5: a held transfer opens its receipt; the verification chat is never opened automatically
+  it('opens the receipt, not the verification chat, when the transfer is held', async () => {
     (Router.router.replace as jest.Mock).mockClear();
     const api = server();
     api.on('POST', '/v1/transfers', { status: 201, body: { ...held, status: 'HELD',
@@ -159,8 +159,9 @@ describe('PIN confirmation', () => {
     await enterPin('135792');
     await confirm();
 
-    await waitFor(() => expect(Router.router.replace).toHaveBeenCalledWith({ pathname: '/verify/[id]', params: { id: held.id } }));
-    expect(Router.router.replace).not.toHaveBeenCalledWith({ pathname: '/transfers/[id]', params: { id: held.id } });
+    await waitFor(() => expect(Router.router.replace).toHaveBeenCalledWith({ pathname: '/transfers/[id]', params: { id: held.id } }));
+    expect(Router.router.replace).not.toHaveBeenCalledWith(expect.objectContaining({ pathname: '/verify/[id]' }));
+    expect(Router.router.push).not.toHaveBeenCalledWith(expect.objectContaining({ pathname: '/verify/[id]' }));
   });
 
   // EC-1

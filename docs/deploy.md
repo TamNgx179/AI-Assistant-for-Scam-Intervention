@@ -20,6 +20,8 @@ Chỉ Caddy mở cổng ra ngoài. PostgreSQL, Redis, RabbitMQ, cổng api/worke
 | `deploy/scripts/smoke.sh` | Kiểm tra nhanh sau mỗi lần deploy |
 | `deploy/scripts/rollback.sh` | Quay về JAR trước đó |
 | `deploy/scripts/apply-bundle.sh` | Chạy trên server: chép gói vào `~/secure-shark`, giữ JAR cũ, khởi động lại (dùng chung cho `ship.sh` và CI/CD) |
+| `deploy/scripts/publish-apk.sh` | Chạy trên server (job CD `publish-apk`, P23): đăng APK Android vào `~/secure-shark/downloads`, giữ 3 bản, thay `latest.json` sau cùng. Xem [docs/mobile-release.md](mobile-release.md) |
+| `deploy/app/index.html` | Trang tải app Android ở `/app/` (đi theo bundle vào `~/secure-shark/app-page`) |
 
 ## 1. Việc làm trên AWS Console (người có tài khoản AWS tự làm)
 
@@ -76,12 +78,29 @@ exit
 | `GOOGLE_WEB_CLIENT_ID`, `GOOGLE_ALLOWED_CLIENT_IDS` | Google Cloud Console (xem `docs/mobile-setup.md`); bắt buộc với api | Không |
 | `MAIL_PROVIDER` (`log` hoặc `brevo`), `MAIL_FROM`, `BREVO_API_KEY` | Brevo dashboard nếu gửi mail thật | Key có |
 | `PUSH_PROVIDER` (`log` hoặc `fcm`), `FIREBASE_PROJECT_ID` | Firebase Console | Không |
-| File service account Firebase | Firebase Console → Service accounts; chép lên `~/secure-shark/secrets/firebase-service-account.json`, `chmod 600` | Có |
+| File service account Firebase | Firebase Console → Service accounts; chép lên `~/secure-shark/secrets/firebase-service-account.json`, rồi `sudo chown 999:999` và `sudo chmod 400` file đó (xem "Bật thông báo đẩy thật") | Có |
 | `AI_SERVICE_TARGET` | Để trống = dùng stub; khi đội AI bàn giao: `static://<host>:<port>` | Không |
 
 Chép file Firebase (nếu dùng `fcm`): `scp -i "$KEY" <đường-dẫn-file-json> "$HOST":secure-shark/secrets/firebase-service-account.json`.
 
 Không bao giờ commit `.env.prod`, file `.pem` hay file service account, và không dán giá trị bí mật vào chat hay tài liệu.
+
+### Bật thông báo đẩy thật (FCM)
+
+Mặc định `PUSH_PROVIDER=log`: worker chỉ **ghi log** thông báo (`LogPushSender : push_logged …`), không gửi tới điện thoại. Muốn gửi thật:
+
+1. `.env.prod`: `PUSH_PROVIDER=fcm`, `FIREBASE_PROJECT_ID=<id dự án Firebase>`.
+2. Chép file service account lên `~/secure-shark/secrets/firebase-service-account.json` (lệnh `scp` ở trên).
+3. Cho container đọc được file. Container chạy bằng uid 999 (user `app` trong `deploy/docker/platform.Dockerfile`), không phải `ubuntu`:
+   ```bash
+   cd ~/secure-shark
+   chmod 711 secrets
+   sudo chown 999:999 secrets/firebase-service-account.json
+   sudo chmod 400 secrets/firebase-service-account.json
+   docker compose -f compose.yaml --env-file .env.prod up -d api worker
+   ```
+   `apply-bundle.sh` giữ thư mục ở `711` mỗi lần deploy, và in cảnh báo nếu có file trong `secrets/` mà container không đọc được.
+4. Kiểm: `docker compose -f compose.yaml --env-file .env.prod logs --since 10m worker | grep -E 'push_done|FcmPushSender|Missing required'`. Nếu thấy `Missing required settings: FIREBASE_SERVICE_ACCOUNT_FILE (… no readable file at that path)` thì worker không đọc được file: làm lại bước 3.
 
 ## 3. Deploy lần đầu và các lần sau
 
@@ -157,6 +176,6 @@ Máy dev (Docker Desktop) và EC2 t4g.small thật (30/11/2026, ngay sau deploy 
 | rabbitmq | 256 MB | ~80–150 MB | ~70–75 MB |
 | redis | 96 MB | ~3 MB | ~5–7 MB |
 | ai (stub) | 160 MB | ~18 MB | ~21–29 MB |
-| caddy | 64 MB | ~15 MB | 33–38 MB (cao nhất lúc xin chứng chỉ) |
+| caddy | 128 MB | ~15 MB | 33–38 MB lúc rảnh; 83 MB khi tải 400 người (64 MB cũ bị OOM-kill, xem docs/load-test.md) |
 
 Tổng giới hạn khoảng 1,6 GB; thực dùng trên EC2 khoảng 0,9 GB, swap gần như không dùng. worker và api chạy gần giới hạn: nếu `docker stats` thấy thường xuyên trên 95% hoặc `dmesg` có OOM, nâng `mem_limit` của container đó (máy còn khoảng 500 MB) hoặc chuyển t4g.medium. Prometheus / Grafana để P22.

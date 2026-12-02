@@ -6,7 +6,6 @@ import {
   Image,
   Keyboard,
   KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -16,6 +15,7 @@ import Animated, { FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { FormKeyboardContext, KeyboardOpenContext, type FormKeyboard } from '@/ui/formKeyboard';
+import { KEYBOARD_BEHAVIOR } from '@/ui/Screen';
 import { Text } from '@/ui/Text';
 import { colors, heroGradient, minTouch, radius } from '@/ui/theme';
 
@@ -131,7 +131,7 @@ export function AuthLayout({ title, subtitle, back, onBack, compact = false, chi
   return (
     <FormKeyboardContext.Provider value={form}>
       <KeyboardOpenContext.Provider value={keyboardOpen}>
-        <KeyboardAvoidingView style={styles.page} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+        <KeyboardAvoidingView style={styles.page} behavior={KEYBOARD_BEHAVIOR}>
           <ScrollView
             ref={scroll}
             style={{ flex: 1 }}

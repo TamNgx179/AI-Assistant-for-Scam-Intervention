@@ -85,6 +85,19 @@ describe('find recipient', () => {
     expect(await screen.findByLabelText('Username hoặc số tài khoản')).toBeTruthy();
   });
 
+  // P23c AC-4 / EC-4: one tap opens the person even while the list is being replaced by more typing.
+  it('opens the person with one tap while the user keeps typing', async () => {
+    const server = fakeServer().install();
+    server.on('GET', '/v1/accounts/search', { status: 200, body: [lan] });
+    await renderScreen(<FindRecipientScreen />);
+    await typeQuery('lan');
+    const row = await screen.findByRole('button', { name: '@lan.anh, số tài khoản 9876543210' });
+    // The next keystroke starts a new debounce; the visible row must still take the tap.
+    await fireEvent.changeText(screen.getByLabelText('Username hoặc số tài khoản'), 'lan.');
+    await fireEvent.press(row);
+    expect(await screen.findByText('STK 9876 ••• 210')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Chuyển tiền' })).toBeTruthy();
+  });
   // P5 EC-8
   it('reports a recipient already in the payee list', async () => {
     const server = fakeServer().install();

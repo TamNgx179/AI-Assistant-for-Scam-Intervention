@@ -1,24 +1,31 @@
-# CI/CD với GitHub Actions (Part 21)
+# CI/CD với GitHub Actions (Part 21–23)
 
-File: [`.github/workflows/ci.yml`](../.github/workflows/ci.yml). Một workflow tên **CI/CD**.
+Hai workflow riêng, hiện thành hai mục **CI** và **CD** trong tab Actions:
 
 ```
-push lên main / feat/**, hoặc PR vào main            (máy của GitHub)
+CI  (.github/workflows/ci.yml)    push lên feat/**, hoặc PR vào main          (máy của GitHub)
   ├─ backend     ./gradlew test (Testcontainers) + contract test với stub thật
   ├─ stub        node --test
   ├─ mobile      tsc --noEmit + jest
   └─ review-web  tsc + vitest + vite build
-        │ cả 4 xanh, và là push lên main
-        ▼
-  bundle   (máy GitHub)  build JAR + web, đóng gói deploy/build/bundle → artifact "deploy-bundle"
-        ▼
-  deploy   (runner trên chính EC2)  tải artifact → apply-bundle.sh → kiểm BUNDLE_ID = commit vừa merge
-        ▼
-  smoke    (máy GitHub)  smoke.sh https://<SITE_HOST> từ bên ngoài
-```
 
-- **CI** chạy cho mọi push lên `main`, `feat/**` và mọi PR vào `main`. Một job đỏ thì cả run đỏ: không merge khi đỏ.
-- **CD** chỉ chạy khi có commit vào `main` (merge PR) và CI xanh. PR và nhánh `feat/**` không bao giờ chạm tới server.
+CD  (.github/workflows/cd.yml)    commit vào main (merge PR), hoặc bấm Run workflow
+  bundle   (máy GitHub)  build JAR + web, đóng gói deploy/build/bundle → artifact "deploy-bundle"
+     ▼
+  deploy   (runner trên chính EC2)  tải artifact → apply-bundle.sh → kiểm BUNDLE_ID = commit vừa merge
+     ▼
+  smoke    (máy GitHub)  smoke.sh https://<SITE_HOST> từ bên ngoài
+
+  changes → android → publish-apk  (P23, chỉ khi apps/mobile đổi; chạy song song với bundle/deploy)
+  android      (máy GitHub)  build APK ký release → artifact "android-apk"
+  publish-apk  (runner EC2)  publish-apk.sh → ~/secure-shark/downloads → https://<SITE_HOST>/app/
+  smoke chờ cả deploy và publish-apk; APK lỗi không chặn deploy backend nhưng làm run đỏ
+```
+Chi tiết phần Android, khoá ký và các secret: [docs/mobile-release.md](mobile-release.md).
+
+- **CI** chỉ chạy test, không bao giờ chạm tới server. Một job đỏ thì cả run đỏ.
+- **CD** **không chạy lại test** (quyết định của nhóm từ P22): commit vào `main` chỉ đến từ PR đã có CI xanh, nên merge xong là deploy luôn (khoảng 5 phút thay vì 16).
+- **Quy tắc bắt buộc: chỉ bấm Merge khi PR có dấu tích xanh của CI, và không push thẳng lên `main`.** Repo private trên gói GitHub Free không bật được branch protection, nên GitHub sẽ không chặn: merge một PR đỏ hoặc push thẳng lên `main` sẽ đưa code chưa test lên server ngay.
 - Deploy dùng **GitHub self-hosted runner** cài trên EC2. Runner tự gọi ra GitHub qua HTTPS (443) để nhận việc: **không mở cổng nào, không có khoá SSH hay khoá AWS nào trong GitHub**, không cần quyền IAM (tài khoản AWS hackathon không có quyền này).
 - Build vẫn chạy trên máy của GitHub; server chỉ nhận gói và chạy `deploy/scripts/apply-bundle.sh` (giống hệt deploy tay bằng `ship.sh`).
 - Mỗi lần chỉ một deploy (`concurrency: deploy-production`); merge dồn thì lần sau chờ lần trước.
@@ -45,16 +52,17 @@ Repo → **Settings → Secrets and variables → Actions → tab Variables** �
 | --- | --- |
 | `SITE_HOST` | `18-136-182-249.sslip.io` |
 
-Chỉ cần một biến này (job smoke dùng). Không có Secret nào.
+`SITE_HOST` cho job smoke và địa chỉ server trong APK. Từ P23 có thêm variable `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` và 5 secret cho việc build APK (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`, `GOOGLE_SERVICES_JSON_BASE64`): xem [docs/mobile-release.md](mobile-release.md) mục 4.2. Thiếu chúng thì chỉ job `android` đỏ, deploy backend vẫn chạy.
 
-**Chặn merge khi CI đỏ:** repo private trên gói GitHub Free nên chưa bật được branch protection cho `main` (cần GitHub Pro hoặc repo public). Cả nhóm thống nhất chỉ bấm Merge khi PR có dấu tích xanh của **CI/CD**.
+**Chặn merge khi CI đỏ:** repo private trên gói GitHub Free nên chưa bật được branch protection cho `main` (cần GitHub Pro hoặc repo public). Vì CD không chạy lại test, cả nhóm **chỉ bấm Merge khi PR có dấu tích xanh của CI** (xem quy tắc ở đầu trang).
 
-**Phút chạy:** gói Free cho repo private có 2.000 phút/tháng. Một lần CI khoảng 10–12 phút (backend nhiều nhất), bundle + smoke thêm khoảng 5 phút. Job deploy chạy trên runner của mình nên **không tính phút**. Push liên tục lên cùng nhánh tự huỷ run cũ (trừ `main`).
+**Phút chạy:** gói Free cho repo private có 2.000 phút/tháng. Một lần CI khoảng 10–12 phút (backend nhiều nhất); CD (bundle + smoke) khoảng 2–3 phút; merge có thay đổi `apps/mobile/**` thêm khoảng 15–25 phút cho job `android`. Job deploy chạy trên runner của mình nên **không tính phút**. Push liên tục lên cùng nhánh tự huỷ run CI cũ.
 
 ## 3. Mỗi ngày làm việc
 - Làm trên nhánh `feat/...`, push: CI chạy (tab **Actions** hoặc dấu tích cạnh commit).
 - Mở PR vào `main`: CI chạy lại trên PR. Xanh → merge (merge commit).
-- Sau khi merge: **Build the deploy bundle → Deploy on EC2 → Smoke test**. Thành công khi bước "Server runs this commit" khớp SHA vừa merge và smoke qua hết. Mở `https://18-136-182-249.sslip.io`.
+- Sau khi merge: workflow **CD** chạy **Build the deploy bundle → Deploy on EC2 → Smoke test** (không chạy lại test). Thành công khi bước "Server runs this commit" khớp SHA vừa merge và smoke qua hết. Mở `https://18-136-182-249.sslip.io`.
+- Deploy lại bản `main` hiện tại (ví dụ sau khi khởi động lại server): Actions → **CD** → **Run workflow** trên nhánh `main`.
 - Deploy tay vẫn dùng được: `bash deploy/scripts/ship.sh ubuntu@18.136.182.249 -i ~/.ssh/secure-shark.pem`.
 
 ## 4. Quản lý runner
@@ -83,7 +91,7 @@ Runner dùng thêm khoảng 100–200 MB RAM (đo được ghi ở `docs/deploy.
 | smoke | Dòng FAIL | Như `docs/deploy.md` mục 4; quay lại bản trước: `bash deploy/scripts/rollback.sh ubuntu@18.136.182.249 -i ~/.ssh/secure-shark.pem`, hoặc Revert commit trên GitHub để deploy lại bản cũ |
 | smoke "SITE_HOST is missing" | Biến chưa tạo | Mục 2 |
 
-Chạy lại: tab Actions → run đỏ → **Re-run failed jobs**. Chạy tay CI: Actions → CI/CD → **Run workflow** (deploy chỉ chạy với push lên `main`).
+Chạy lại: tab Actions → run đỏ → **Re-run failed jobs**. Chạy tay: Actions → **CI** hoặc **CD** → **Run workflow** (CD chỉ deploy khi chọn nhánh `main`).
 
 ## 6. Giới hạn đã biết
 - Ai push được lên `main` thì chạy được lệnh trên server thông qua workflow: chỉ thêm người tin cậy làm collaborator, và chỉ merge sau review.

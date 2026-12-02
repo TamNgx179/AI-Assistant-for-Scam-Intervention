@@ -38,12 +38,18 @@ beforeEach(() => {
 
 describe('held transfer', () => {
   // P21 AC-5: the form is gone; the chat with the assistant continues the verification
-  it('offers to continue the verification in the chat instead of a form', async () => {
+  // P23c AC-5 / D-4 (b): the receipt explains the hold; the chat opens only from the button.
+  it('explains the hold and opens the verification chat only from its button', async () => {
     (Router.router.push as jest.Mock).mockClear();
     fakeServer().install().on('GET', PATH, { status: 200, body: held() });
     await renderScreen(<TransferDetailScreen />);
 
-    expect(await screen.findByText('Tiền chưa bị trừ. Trợ lý sẽ hỏi vài câu để kiểm tra an toàn trước khi chuyển.')).toBeTruthy();
+    expect(await screen.findByText('Đang tạm giữ để kiểm tra')).toBeTruthy();
+    expect(screen.getByText('Tiền chưa bị trừ khỏi ví')).toBeTruthy();
+    expect(screen.getByText(/Secure Shark tạm giữ lệnh này để kiểm tra an toàn\. .*Nếu không làm gì, lệnh tự huỷ lúc/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Huỷ lệnh' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Về ví' })).toBeTruthy();
+    expect(Router.router.push).not.toHaveBeenCalledWith(expect.objectContaining({ pathname: '/verify/[id]' }));
     expect(screen.queryByLabelText('Câu trả lời của bạn')).toBeNull();
     expect(screen.queryByText('Ai yêu cầu bạn chuyển khoản này?')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Xác nhận lại bằng PIN' })).toBeNull();
@@ -61,7 +67,7 @@ describe('held transfer', () => {
     api.on('GET', PATH, { status: 200, body: held() }).on('POST', PATH + '/cancel', { status: 200, body: held({ status: 'CANCELLED', version: 4 }) });
     await renderScreen(<TransferDetailScreen />);
 
-    await fireEvent.press(await screen.findByRole('button', { name: 'Huỷ lệnh chuyển' }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Huỷ lệnh' }));
 
     expect(await screen.findByText('Lệnh đã kết thúc, không thể xác nhận chuyển tiền từ lệnh này.')).toBeTruthy();
     expect(api.calls('POST', PATH + '/cancel')[0].body).toEqual({ expectedVersion: 3 });
@@ -74,7 +80,8 @@ describe('held transfer', () => {
       .on('GET', PATH, { status: 200, body: held({ hold: { reason: 'BEHAVIOUR_RISK', mode: 'AI', firstQuestion: 'q', expiresAt: '2026-01-01T00:00:00Z' } }) });
     await renderScreen(<TransferDetailScreen />);
 
-    expect(await screen.findByText('Hạn xác minh đã qua. Hệ thống đang cập nhật trạng thái; lệnh không thể chuyển tiếp.')).toBeTruthy();
+    expect(await screen.findByText('Lệnh đã hết thời gian tạm giữ nên không thể chuyển tiếp. Hệ thống đang cập nhật trạng thái.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Về ví' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Tiếp tục xác minh với trợ lý' })).toBeNull();
   });
 });
@@ -110,7 +117,7 @@ describe('receipt', () => {
 
     expect(await screen.findByText('5.000.000 ₫')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Tải lại' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Huỷ lệnh chuyển' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Huỷ lệnh' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Chuyển thêm' })).toBeNull();
   });
 });

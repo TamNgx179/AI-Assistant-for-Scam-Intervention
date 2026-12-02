@@ -27,6 +27,31 @@ check "GET / (review web)" 200 "$(status "$BASE/")"
 case "$("${CURL[@]}" "$BASE/" 2>/dev/null)" in *'id="root"'*) check "review web html" yes yes ;; *) check "review web html" yes no ;; esac
 check "GET /transfers (SPA fallback)" 200 "$(status "$BASE/transfers")"
 check "GET /actuator/health" 404 "$(status "$BASE/actuator/health")"
+# Android download (P23). SMOKE_REQUIRE_APK=1 (set by CD after a publish) makes a missing
+# release a failure; otherwise "no release yet" is allowed.
+check "GET /app redirects to /app/" 308 "$(status "$BASE/app")"
+check "GET /app/ (download page)" 200 "$(status "$BASE/app/")"
+case "$("${CURL[@]}" "$BASE/app/" 2>/dev/null)" in *'Tải cho Android'*) check "download page html" yes yes ;; *) check "download page html" yes no ;; esac
+check "GET /app/missing.apk" 404 "$(status "$BASE/app/secure-shark-0.0.0-0.apk")"
+check "GET /app/current.env (private)" 404 "$(status "$BASE/app/current.env")"
+latest_status="$(status "$BASE/app/latest.json")"
+if [ "$latest_status" = 200 ]; then
+  latest="$("${CURL[@]}" "$BASE/app/latest.json" 2>/dev/null)"
+  cache="$("${CURL[@]}" -o /dev/null -D - "$BASE/app/latest.json" 2>/dev/null | tr -d '\r' | sed -n 's/^[Cc]ache-[Cc]ontrol: *//p' | head -n1)"
+  check "latest.json Cache-Control" no-cache "$cache"
+  apk_url="$(printf '%s' "$latest" | sed -n 's/.*"apkUrl": *"\([^"]*\)".*/\1/p' | head -n1)"
+  want_sha="$(printf '%s' "$latest" | sed -n 's/.*"sha256": *"\([0-9a-f]*\)".*/\1/p' | head -n1)"
+  case "$apk_url" in "$BASE"/app/secure-shark-*.apk) check "latest.json apkUrl on this host" yes yes ;; *) check "latest.json apkUrl on this host" yes "no ($apk_url)" ;; esac
+  apk_file="$(mktemp)"
+  apk_type="$("${CURL[@]}" --max-time 120 -o "$apk_file" -w '%{content_type}' "$apk_url" 2>/dev/null)"
+  check "APK Content-Type" application/vnd.android.package-archive "$apk_type"
+  check "APK SHA-256 matches latest.json" "$want_sha" "$(sha256sum "$apk_file" | cut -d' ' -f1)"
+  rm -f "$apk_file"
+elif [ "${SMOKE_REQUIRE_APK:-0}" = 1 ]; then
+  check "GET /app/latest.json" 200 "$latest_status"
+else
+  printf 'skip  %-34s %s\n' "GET /app/latest.json" "no release published yet ($latest_status)"
+fi
 check "GET /v1/me without token" 401 "$(status "$BASE/v1/me")"
 
 if [ "${2:-}" != "--insecure" ]; then

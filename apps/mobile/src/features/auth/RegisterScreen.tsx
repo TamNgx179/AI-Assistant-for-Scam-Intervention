@@ -15,8 +15,7 @@ import { Text } from '@/ui/Text';
 import { TextField } from '@/ui/TextField';
 import { colors, minTouch } from '@/ui/theme';
 
-import { AuthLayout, Divider, PrimaryAction, WhenKeyboardClosed } from './AuthLayout';
-import { GoogleButton } from './GoogleButton';
+import { AuthLayout, PrimaryAction, WhenKeyboardClosed } from './AuthLayout';
 import { applyServerErrors } from './serverErrors';
 import { useAuthAction } from './useAuthAction';
 import { UsernameField, useUsernameCheck } from './UsernameField';
@@ -27,10 +26,9 @@ type Output = z.output<typeof registerSchema>;
 const FIELDS = ['username', 'email', 'password'] as const;
 
 export function RegisterScreen() {
-  const { busy, error, setError, run, google } = useAuthAction();
+  const { busy, error, setError, run } = useAuthAction();
   const features = useFeatures();
   const open = features.isOn('REGISTRATION');
-  const withGoogle = features.isOn('GOOGLE_SIGN_IN');
   const refs = {
     email: useRef<TextInputInstance>(null),
     password: useRef<TextInputInstance>(null),
@@ -65,7 +63,9 @@ export function RegisterScreen() {
   });
 
   return (
-    <AuthLayout title="Tạo tài khoản" subtitle="Mở ví Secure Shark trong một phút." back>
+    // P23c: the same compact hero as the login screen, so the whole form fits one phone screen.
+    // Google sign-in lives on the login screen only; it also creates the account when there is none.
+    <AuthLayout title="Tạo tài khoản" subtitle="Mở ví Secure Shark trong một phút." back compact>
       {error && <Notice tone="danger" message={error} />}
       {open ? (
         <>
@@ -149,7 +149,7 @@ export function RegisterScreen() {
             )}
           />
           <PrimaryAction>
-            <Button title="Tạo tài khoản" onPress={submit} loading={busy === 'form'} disabled={busy === 'google'} style={{ marginTop: 4 }} />
+            <Button title="Tạo tài khoản" onPress={submit} loading={busy === 'form'} style={{ marginTop: 4 }} />
           </PrimaryAction>
         </>
       ) : (
@@ -168,12 +168,6 @@ export function RegisterScreen() {
                 </Text>
               </Pressable>
             </View>
-          </>
-        ) : null}
-        {open && withGoogle ? (
-          <>
-            <Divider label="Hoặc tiếp tục với" />
-            <GoogleButton onPress={google} loading={busy === 'google'} disabled={busy === 'form'} />
           </>
         ) : null}
         <View style={styles.switchRow}>

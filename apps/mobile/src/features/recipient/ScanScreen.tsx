@@ -2,8 +2,8 @@ import { CameraView, scanFromURLAsync, useCameraPermissions, type BarcodeScannin
 import * as Haptics from 'expo-haptics';
 import * as ImagePicker from 'expo-image-picker';
 import { router, useFocusEffect } from 'expo-router';
-import { Camera, CameraOff, ImageUp, Keyboard, QrCode, type LucideIcon } from 'lucide-react-native';
-import { useCallback, useRef, useState } from 'react';
+import { CameraOff, ImageUp, Keyboard, QrCode, type LucideIcon } from 'lucide-react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -18,9 +18,11 @@ const FRAME = 250;
 const CORNER = 36;
 
 /** Round dark button with a label under it, like the actions under MoMo's scanner. */
-function Action({ Icon, label, onPress, busy = false }: { Icon: LucideIcon; label: string; onPress: () => void; busy?: boolean }) {
+function Action({ Icon, label, onPress, busy = false, style }: {
+  Icon: LucideIcon; label: string; onPress: () => void; busy?: boolean; style?: object;
+}) {
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ busy }} disabled={busy} onPress={onPress} style={styles.action}>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ busy }} disabled={busy} onPress={onPress} style={[styles.action, style]}>
       <View style={styles.actionIcon}>
         <Icon size={24} color={colors.white} />
       </View>
@@ -36,6 +38,11 @@ function Action({ Icon, label, onPress, busy = false }: { Icon: LucideIcon; labe
  * "Tải ảnh QR" (the only action, as requested) reads a QR from a picture in the photo library, such
  * as a screenshot someone sent. When an admin switches QR
  * scanning off, the camera never opens and the screen points to typing instead.
+ *
+ * P23c (owner's request): no separate "allow the camera" page. The scanner view is always shown; the
+ * system permission dialog is asked for directly, and only a permanent refusal adds a small
+ * "Mở Cài đặt" line inside the dark view. The frame sits in the middle of the screen and the upload
+ * button in the bottom-right corner, just above the tab bar.
  */
 export function ScanScreen() {
   const insets = useSafeAreaInsets();
@@ -65,6 +72,15 @@ export function ScanScreen() {
   };
 
   const onScanned = ({ data }: BarcodeScanningResult) => found(data);
+
+  // Ask once with the system dialog while the tab is on screen; no in-app permission page.
+  const asked = useRef(false);
+  useEffect(() => {
+    if (!scanOn || !active || !permission || permission.granted || !permission.canAskAgain || asked.current) return;
+    asked.current = true;
+    void requestPermission().catch(() => undefined);
+  }, [scanOn, active, permission, requestPermission]);
+  const blocked = !!permission && !permission.granted && !permission.canAskAgain;
 
   const fromImage = async () => {
     if (reading) return;
@@ -96,30 +112,9 @@ export function ScanScreen() {
     );
   }
 
-  if (!permission) return <View style={styles.dark} />;
-
-  if (!permission.granted) {
-    return (
-      <View style={[styles.page, { paddingTop: insets.top + 40 }]}>
-        <EmptyState
-          icon={Camera}
-          title="Cho phép dùng camera"
-          message="Secure Shark cần camera để quét mã QR nhận tiền. Bạn vẫn có thể tải ảnh QR lên hoặc tìm người nhận bằng username."
-          action={
-            permission.canAskAgain
-              ? { title: 'Cho phép camera', onPress: () => void requestPermission() }
-              : { title: 'Mở Cài đặt', onPress: () => void Linking.openSettings() }
-          }
-        />
-        <Button title="Tải ảnh QR" kind="secondary" loading={reading} icon={<ImageUp size={18} color={colors.ink} />} onPress={() => void fromImage()} style={{ marginBottom: 12 }} />
-        <Button title="Nhập username / số tài khoản" kind="secondary" icon={<Keyboard size={18} color={colors.ink} />} onPress={() => router.push('/find')} />
-      </View>
-    );
-  }
-
   return (
     <View style={styles.dark}>
-      {active && (
+      {active && permission?.granted && (
         <CameraView
           style={StyleSheet.absoluteFill}
           facing="back"
@@ -129,24 +124,32 @@ export function ScanScreen() {
       )}
       {/* Dark scrim keeps the instructions readable over a bright camera picture. */}
       <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.scrim]} />
-      <View style={[styles.overlay, { paddingTop: insets.top + 16, paddingBottom: 16 }]} pointerEvents="box-none">
+      <View style={[styles.overlay, { paddingTop: insets.top + 16 }]} pointerEvents="box-none">
         <Text variant="title" color={colors.white} center accessibilityRole="header">
           Quét mã QR
         </Text>
         <Text color="rgba(255,255,255,0.85)" center style={{ marginTop: 6 }}>
           Đưa mã QR nhận tiền vào khung để chuyển tiền
         </Text>
-        <View style={styles.frame} accessibilityLabel="Khung quét">
-          <View style={[styles.corner, styles.tl]} />
-          <View style={[styles.corner, styles.tr]} />
-          <View style={[styles.corner, styles.bl]} />
-          <View style={[styles.corner, styles.br]} />
-          <QrCode size={40} color="rgba(255,255,255,0.3)" />
-        </View>
-        <View style={styles.actions}>
-          <Action Icon={ImageUp} label="Tải ảnh QR" busy={reading} onPress={() => void fromImage()} />
+        {/* The frame is centred in the space left below the instructions. */}
+        <View style={styles.middle} pointerEvents="box-none">
+          <View style={styles.frame} accessibilityLabel="Khung quét">
+            <View style={[styles.corner, styles.tl]} />
+            <View style={[styles.corner, styles.tr]} />
+            <View style={[styles.corner, styles.bl]} />
+            <View style={[styles.corner, styles.br]} />
+            <QrCode size={40} color="rgba(255,255,255,0.3)" />
+          </View>
+          {blocked && (
+            <Pressable accessibilityRole="button" onPress={() => void Linking.openSettings()} style={styles.settings} hitSlop={8}>
+              <Text variant="label" color={colors.white} center>
+                Chưa có quyền camera. Mở Cài đặt để quét, hoặc tải ảnh QR lên.
+              </Text>
+            </Pressable>
+          )}
         </View>
       </View>
+      <Action Icon={ImageUp} label="Tải ảnh QR" busy={reading} onPress={() => void fromImage()} style={styles.upload} />
     </View>
   );
 }
@@ -156,13 +159,16 @@ const styles = StyleSheet.create({
   dark: { flex: 1, backgroundColor: '#050B1F' },
   scrim: { backgroundColor: 'rgba(5,11,31,0.35)' },
   overlay: { flex: 1, alignItems: 'center' },
-  frame: { width: FRAME, height: FRAME, marginTop: 24, marginBottom: 24, alignItems: 'center', justifyContent: 'center' },
+  middle: { flex: 1, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', paddingBottom: 56 },
+  frame: { width: FRAME, height: FRAME, alignItems: 'center', justifyContent: 'center' },
+  settings: { marginTop: 20, paddingHorizontal: 32, minHeight: minTouch, justifyContent: 'center' },
+  // Bottom-right, just above the tab bar (the tab bar is laid out below this screen).
+  upload: { position: 'absolute', right: 16, bottom: 12 },
   corner: { position: 'absolute', width: CORNER, height: CORNER, borderColor: colors.white },
   tl: { top: 0, left: 0, borderTopWidth: 4, borderLeftWidth: 4, borderTopLeftRadius: 18 },
   tr: { top: 0, right: 0, borderTopWidth: 4, borderRightWidth: 4, borderTopRightRadius: 18 },
   bl: { bottom: 0, left: 0, borderBottomWidth: 4, borderLeftWidth: 4, borderBottomLeftRadius: 18 },
   br: { bottom: 0, right: 0, borderBottomWidth: 4, borderRightWidth: 4, borderBottomRightRadius: 18 },
-  actions: { flexDirection: 'row', justifyContent: 'space-evenly', alignSelf: 'stretch', paddingHorizontal: 12, marginBottom: 20 },
   action: { width: 96, alignItems: 'center', gap: 8, minHeight: minTouch },
   actionIcon: {
     width: 56,

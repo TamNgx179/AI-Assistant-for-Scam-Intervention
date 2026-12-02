@@ -210,3 +210,18 @@ Từ P21, khi lệnh chuyển bị giữ, app mở ngay màn **chat với trợ 
 ```
 
 **Bộ kiểm tra nên có trước khi bàn giao:** mỗi `hold_reason` ít nhất 5 hội thoại (trả lời bình thường, mơ hồ, bị dẫn dắt rõ, bị dẫn dắt ngầm, trả lời lạc đề); đo tỉ lệ đóng đúng và số lượt trung bình (mục tiêu ≤ 3). Chạy thử với platform: `grpcurl` như ở `docs/ai-assistant-handoff.md`, thêm `"holdReason":"SESSION_RISK"` vào body `Converse`.
+
+## P23c — Luồng chuyển tiền không còn tự mở chat xác minh (02/12/2026)
+
+Quyết định của chủ dự án: chat xác minh với trợ lý do đội AI làm, nên app **không tự mở** chat khi lệnh bị giữ.
+
+- Sau khi bấm chuyển, mọi lệnh (kể cả `HELD`) đi tới màn chi tiết `/transfers/[id]`: `apps/mobile/src/features/transfer/useSendTransfer.ts`, dòng gọi `router.replace({ pathname: '/transfers/[id]', … })` (khoảng dòng 86).
+- Màn chi tiết lệnh `HELD` (`apps/mobile/src/features/transfer/TransferDetailScreen.tsx`, khối "LỆNH ĐANG TẠM GIỮ") ghi rõ lệnh đang tạm giữ, tiền chưa bị trừ, giờ tự huỷ. Nút bấm tay **"Tiếp tục xác minh với trợ lý"** (khoảng dòng 111) mở `/verify/[id]` để demo vẫn thả được lệnh bị giữ.
+- Thông báo đẩy về lệnh mở `/transfers/[id]` (`apps/mobile/src/ui/TransferNotifications.tsx`), không mở `/verify`.
+- Màn `/verify/[id]` (`apps/mobile/src/features/verify/VerifyChatScreen.tsx`), RPC `Converse` trong `proto/ai/v1/risk.proto` và stub giữ nguyên.
+
+**Khi đội AI nối xong**, chỉ cần đổi một trong hai chỗ:
+1. Mở chat ngay sau khi tạo lệnh bị giữ: trong `useSendTransfer.ts`, thay lệnh `router.replace` ở trên bằng `/verify/[id]` khi `result.status === 'HELD' && result.direction === 'OUT'` (đây là hành vi của P21, xem lịch sử git).
+2. Hoặc giữ màn chi tiết và chỉ đổi nội dung khối "LỆNH ĐANG TẠM GIỮ".
+
+Test đang khẳng định hành vi hiện tại: `apps/mobile/src/features/transfer/__tests__/flow.test.tsx` ("opens the receipt, not the verification chat, when the transfer is held") và `detail.test.tsx` ("explains the hold and opens the verification chat only from its button").
