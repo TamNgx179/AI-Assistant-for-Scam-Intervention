@@ -2,7 +2,7 @@ import { useQuery,useQueryClient } from '@tanstack/react-query';
 import { router,useLocalSearchParams,useFocusEffect } from 'expo-router';
 import { useCallback,useEffect,useRef,useState } from 'react';
 import * as Clipboard from 'expo-clipboard';
-import { Bot, CircleCheck, CircleX, Clock3, Copy, Hourglass, Repeat, RotateCw, Wallet } from 'lucide-react-native';
+import { Bot, CircleCheck, CircleX, Clock3, Copy, Hourglass, Repeat, RotateCw, ShieldCheck, Wallet } from 'lucide-react-native';
 import { Alert,AppState,Pressable,StyleSheet,View } from 'react-native';
 import type { ReactNode } from 'react';
 import { fd } from '@/session/session';
@@ -19,6 +19,9 @@ import { toast } from '@/ui/Toast';
 import { colors } from '@/ui/theme';
 import { formatMoney,groupAccount } from '@/ui/format';
 import { transferLabels,dateText } from './transferUi';
+/** P23c: the receipt title of a held transfer says what is happening, not "verifying". */
+export const HELD_TITLE='Đang tạm giữ để kiểm tra';
+const timeText=(time:string)=>new Date(time).toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'});
 import { validTransferId } from '@/push/transferLink';
 export function TransferDetailScreen(){
  const {id}=useLocalSearchParams<{id?:string}>(),owner=useSession(s=>s.me?.id);
@@ -62,7 +65,7 @@ export function TransferDetailScreen(){
    {/* MoMo-style receipt: status, amount and time first, then labelled rows. */}
    <Card raised={1} style={styles.hero}>
     <StatusIcon status={data.status}/>
-    <Text variant="heading" center accessibilityRole="header">{data.direction==='IN'&&data.status==='RELEASED'?'Nhận tiền thành công':transferLabels[data.status]}</Text>
+    <Text variant="heading" center accessibilityRole="header">{data.direction==='IN'&&data.status==='RELEASED'?'Nhận tiền thành công':data.status==='HELD'?HELD_TITLE:transferLabels[data.status]}</Text>
     <Text variant="money" center color={data.status==='RELEASED'?colors.ink:colors.muted}>
      {data.status==='RELEASED'?(data.direction==='IN'?'+':'−'):''}{formatMoney(data.amountMinor)}
     </Text>
@@ -92,12 +95,19 @@ export function TransferDetailScreen(){
    </Card>
    {error&&<Notice tone="danger" message={error} style={{marginTop:16}}/>}
    {data.status==='HELD'&&data.direction==='OUT'&&<>
-    <Text variant="label" color={colors.muted} style={styles.section}>XÁC MINH GIAO DỊCH</Text>
+    <Text variant="label" color={colors.muted} style={styles.section}>LỆNH ĐANG TẠM GIỮ</Text>
     <Card raised={1} style={styles.verify}>
-     <Notice message="Tiền chưa bị trừ. Trợ lý sẽ hỏi vài câu để kiểm tra an toàn trước khi chuyển." style={{marginBottom:0}}/>
-     {data.hold&&<Row label="Hạn xác minh" value={dateText(data.hold.expiresAt)} last/>}
-     {expired?<Notice message="Hạn xác minh đã qua. Hệ thống đang cập nhật trạng thái; lệnh không thể chuyển tiếp." style={{marginBottom:0}}/>:
-      <Button title="Tiếp tục xác minh với trợ lý" icon={<Bot size={18} color={colors.white}/>} disabled={busy}
+     <View style={styles.heldHead}>
+      <ShieldCheck size={22} color={colors.primary}/>
+      <Text variant="bodyStrong" style={{flex:1}}>Tiền chưa bị trừ khỏi ví</Text>
+     </View>
+     <Text color={colors.muted}>{expired
+      ?'Lệnh đã hết thời gian tạm giữ nên không thể chuyển tiếp. Hệ thống đang cập nhật trạng thái.'
+      :'Secure Shark tạm giữ lệnh này để kiểm tra an toàn. Bạn có thể tiếp tục xác minh để chuyển tiền, hoặc huỷ lệnh.'+
+       (data.hold?' Nếu không làm gì, lệnh tự huỷ lúc '+timeText(data.hold.expiresAt)+'.':'')}</Text>
+     {data.hold&&<Row label="Giữ đến" value={dateText(data.hold.expiresAt)} last/>}
+     {/* P23c D-4 (b): opened by hand only, never automatically; the AI team owns this chat. */}
+     {!expired&&<Button title="Tiếp tục xác minh với trợ lý" icon={<Bot size={18} color={colors.white}/>} disabled={busy}
        onPress={()=>router.push({pathname:'/verify/[id]',params:{id:data.id}})}/>}
      <View style={styles.footerRow}>
       <Button title="Tải lại" kind="secondary" icon={<RotateCw size={18} color={colors.ink}/>} style={{flex:1}} disabled={busy||query.isFetching} onPress={()=>void query.refetch()}/>
@@ -142,5 +152,6 @@ const styles=StyleSheet.create({
  person:{flexDirection:'row',alignItems:'center',gap:8,maxWidth:'100%'},
  copy:{flexDirection:'row',alignItems:'center',gap:6,minHeight:36,maxWidth:'100%'},
  verify:{gap:14},
+ heldHead:{flexDirection:'row',alignItems:'center',gap:10},
  footerRow:{flexDirection:'row',gap:12},
 });

@@ -1,11 +1,14 @@
 import type { ReactNode } from 'react';
-import { ActivityIndicator, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { PressScale } from './Pressable';
 import { Text } from './Text';
 import { colors, elevation, minTouch, radius } from './theme';
 
 type Kind = 'primary' | 'secondary' | 'ghost' | 'danger';
+
+/** U+200A: a line-end space for Android's line breaker, so it may hang past the label's width. */
+const HAIR_SPACE = '\u200A';
 
 export interface ButtonProps {
   title: string;
@@ -52,8 +55,12 @@ export function Button({ title, onPress, kind = 'primary', loading, disabled, ic
           {icon}
           {/* One line, shrinkable: Android sometimes measured the label a little narrower than it
               draws, moved the last word to a second line and the button clipped it ("Về ví" → "Về"). */}
+          {/* P23c: still clipped after a re-layout of a mounted screen. RN lays the text out at
+              min(desiredWidth, floor(width)), so a label re-measured at its own rounded width can lose
+              a pixel and wrap "ví" onto a hidden second line. A trailing hair space adds ~3 px to the
+              measured width; Android lets a line-end space hang past the edge, so the words never wrap. */}
           <Text variant="bodyStrong" color={tone.fg} numberOfLines={1} textBreakStrategy="simple" style={styles.label}>
-            {title}
+            {Platform.OS === 'android' ? `${title}${HAIR_SPACE}` : title}
           </Text>
         </View>
       )}

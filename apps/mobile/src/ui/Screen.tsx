@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { ChevronLeft } from 'lucide-react-native';
 import type { ReactNode } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { KeyboardAvoidingView, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Text } from './Text';
@@ -17,11 +17,20 @@ export interface ScreenProps {
   footer?: ReactNode;
 }
 
+/**
+ * Keyboard avoidance for every page (P23c). React Native 0.86 runs edge-to-edge
+ * (WindowCompat.setDecorFitsSystemWindows(false)), so Android no longer shrinks the window for the
+ * keyboard (adjustResize has no effect) and this view is the only mechanism. "padding" only adds
+ * bottom padding while the keyboard is up. "height" stored the first measured height and could
+ * keep the page short after the keyboard closed, leaving an empty band and moving rows under the finger.
+ */
+export const KEYBOARD_BEHAVIOR = 'padding' as const;
+
 /** Standard page: safe area, optional back header, scrollable body that stays clear of the keyboard. */
 export function Screen({ title, back, children, scroll = true, refreshing, onRefresh, footer }: ScreenProps) {
   const insets = useSafeAreaInsets();
   return (
-    <KeyboardAvoidingView style={[styles.page, { paddingTop: insets.top }]} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+    <KeyboardAvoidingView style={[styles.page, { paddingTop: insets.top }]} behavior={KEYBOARD_BEHAVIOR}>
       {(title || back) && (
         <View style={styles.header}>
           {back ? (

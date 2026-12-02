@@ -3,7 +3,6 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { ChevronRight, ScanLine, Search, UserSearch } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import Animated from 'react-native-reanimated';
 
 import { ApiError } from '@/api/errors';
 import { messageFor } from '@/api/messages';
@@ -15,7 +14,6 @@ import { usePayees } from '@/features/wallet/queries';
 import { Avatar } from '@/ui/Avatar';
 import { Button } from '@/ui/Button';
 import { groupAccount } from '@/ui/format';
-import { enter } from '@/ui/motion';
 import { Screen } from '@/ui/Screen';
 import { EmptyState, Notice } from '@/ui/States';
 import { Text } from '@/ui/Text';
@@ -34,10 +32,14 @@ const isComplete = (value: string) => /^\d{10}$/.test(value) || /^[a-z][a-z0-9._
 /** What the server will search for: no spaces, no leading @. */
 const searchTerm = (value: string) => value.trim().replace(/^@/, '').trim();
 
-function ResultRow({ result, index, onPress }: { result: SearchResult; index: number; onPress: () => void }) {
+/**
+ * One search result. P23c: no entering animation. The list is replaced on every debounced keystroke,
+ * and an animating row could sit away from where it is drawn when the finger lands on it.
+ */
+function ResultRow({ result, onPress }: { result: SearchResult; onPress: () => void }) {
   const name = result.username ? `@${result.username}` : 'Chưa đặt username';
   return (
-    <Animated.View entering={enter(Math.min(index, 6))}>
+    <View>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${name}, số tài khoản ${result.accountNumber}`}
@@ -56,7 +58,7 @@ function ResultRow({ result, index, onPress }: { result: SearchResult; index: nu
         </View>
         <ChevronRight size={20} color={colors.subtle} />
       </Pressable>
-    </Animated.View>
+    </View>
   );
 }
 
@@ -272,8 +274,8 @@ export function FindRecipientScreen() {
         <Notice tone="danger" message={messageFor(results.error)} />
       ) : results.data && results.data.length > 0 ? (
         <View style={{ gap: 10 }} accessibilityRole="list" accessibilityLabel="Kết quả tìm kiếm">
-          {results.data.map((result, index) => (
-            <ResultRow key={result.accountNumber} result={result} index={index} onPress={() => choose(result)} />
+          {results.data.map((result) => (
+            <ResultRow key={result.accountNumber} result={result} onPress={() => choose(result)} />
           ))}
         </View>
       ) : results.data && !typing && !results.isFetching ? (
