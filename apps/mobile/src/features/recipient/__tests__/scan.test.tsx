@@ -9,9 +9,11 @@ import { renderScreen } from '@/test/render';
 
 import { ScanScreen } from '../ScanScreen';
 
+const mockPermission = { current: { granted: true, canAskAgain: true } as { granted: boolean; canAskAgain: boolean } | null };
+const mockRequest = jest.fn(async () => ({ granted: true }));
 jest.mock('expo-camera', () => ({
   CameraView: () => null,
-  useCameraPermissions: () => [{ granted: true, canAskAgain: true }, jest.fn()],
+  useCameraPermissions: () => [mockPermission.current, mockRequest],
   scanFromURLAsync: jest.fn(async () => []),
 }));
 
@@ -20,6 +22,8 @@ const pick = ImagePicker.launchImageLibraryAsync as jest.Mock;
 const payload = 'frauddetection://pay?account=9876543210';
 
 beforeEach(() => {
+  mockPermission.current = { granted: true, canAskAgain: true };
+  mockRequest.mockClear();
   (Router.router.push as jest.Mock).mockClear();
   scan.mockReset().mockResolvedValue([]);
   pick.mockReset().mockResolvedValue({ canceled: true, assets: null });
@@ -52,5 +56,23 @@ describe('scanner', () => {
     expect(screen.queryByRole('button', { name: 'Đèn pin' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Mã QR của tôi' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Nhập username / số tài khoản' })).toBeNull();
+  });
+  // P23c: no in-app permission page; the system dialog is asked for and the scanner view stays.
+  it('asks for the camera with the system dialog and keeps the scanner view', async () => {
+    mockPermission.current = { granted: false, canAskAgain: true };
+    await renderScreen(<ScanScreen />);
+    expect(await screen.findByText('Quét mã QR')).toBeTruthy();
+    await waitFor(() => expect(mockRequest).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText('Cho phép dùng camera')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Cho phép camera' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Tải ảnh QR' })).toBeTruthy();
+    expect(screen.getByLabelText('Khung quét')).toBeTruthy();
+  });
+  it('points to Settings inside the scanner when the camera was refused for good', async () => {
+    mockPermission.current = { granted: false, canAskAgain: false };
+    await renderScreen(<ScanScreen />);
+    expect(await screen.findByText('Chưa có quyền camera. Mở Cài đặt để quét, hoặc tải ảnh QR lên.')).toBeTruthy();
+    expect(mockRequest).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Tải ảnh QR' })).toBeTruthy();
   });
 });

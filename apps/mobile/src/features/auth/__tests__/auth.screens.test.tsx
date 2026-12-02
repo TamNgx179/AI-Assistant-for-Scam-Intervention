@@ -129,10 +129,43 @@ describe('login', () => {
     expect(server.calls('POST', '/v1/auth/google')[0].body).toEqual({ challengeId: 'c-2', idToken: 'google-id-token' });
     expect(GoogleOneTapSignIn.signOut).toHaveBeenCalled();
   });
+  // P23c AC-2: client-side Google failures have their own codes, same words for the user, no backend call.
+  it.each([
+    ['a non-success result', { type: 'noSavedCredentialFound', data: null }],
+    ['a success without an ID token', { type: 'success', data: { idToken: null } }],
+  ])('treats %s as GOOGLE_NO_ID_TOKEN', async (_name, result) => {
+    const server = fakeServer().install();
+    server.on('POST', '/v1/auth/google/start', { status: 200, body: { challengeId: 'c-3', nonce: 'n-3', expiresAt: '2026-11-24T10:00:00Z' } });
+    (GoogleOneTapSignIn.presentExplicitSignIn as jest.Mock).mockResolvedValueOnce(result);
+    const { signInWithGoogle } = require('../google') as typeof import('../google');
+    await expect(signInWithGoogle()).rejects.toMatchObject({ code: 'GOOGLE_NO_ID_TOKEN' });
+    expect(server.calls('POST', '/v1/auth/google')).toHaveLength(0);
+  });
+  it('treats native status 10 as GOOGLE_DEVELOPER_ERROR and shows the usual message', async () => {
+    const server = fakeServer().install();
+    server.on('POST', '/v1/auth/google/start', { status: 200, body: { challengeId: 'c-4', nonce: 'n-4', expiresAt: '2026-11-24T10:00:00Z' } });
+    (GoogleOneTapSignIn.presentExplicitSignIn as jest.Mock).mockRejectedValueOnce(Object.assign(new Error('DEVELOPER_ERROR: raw provider text'), { code: '10' }));
+    await renderScreen(<LoginScreen />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Tiếp tục với Google' }));
+    expect(await screen.findByText('Không xác minh được tài khoản Google. Thử lại.')).toBeTruthy();
+    expect(screen.queryByText(/raw provider text/)).toBeNull();
+    expect(server.calls('POST', '/v1/auth/google')).toHaveLength(0);
+    const { messageForCode } = require('@/api/messages') as typeof import('@/api/messages');
+    expect(messageForCode('GOOGLE_DEVELOPER_ERROR')).toBe(messageForCode('GOOGLE_TOKEN_INVALID'));
+    expect(messageForCode('GOOGLE_NO_ID_TOKEN')).toBe(messageForCode('GOOGLE_TOKEN_INVALID'));
+  });
 });
 
 // R-1 / P9 rule 9
 describe('register', () => {
+  // P23c AC-3: Google sign-in lives on the login screen only.
+  it('has no Google button and no "Hoặc tiếp tục với" divider', async () => {
+    fakeServer().install();
+    await renderScreen(<RegisterScreen />);
+    expect(screen.getByRole('button', { name: 'Tạo tài khoản' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Tiếp tục với Google' })).toBeNull();
+    expect(screen.queryByText('Hoặc tiếp tục với')).toBeNull();
+  });
   it('asks for username first, then email, password and its confirmation, with no display name', async () => {
     fakeServer().install();
     await renderScreen(<RegisterScreen />);

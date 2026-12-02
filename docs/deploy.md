@@ -78,12 +78,29 @@ exit
 | `GOOGLE_WEB_CLIENT_ID`, `GOOGLE_ALLOWED_CLIENT_IDS` | Google Cloud Console (xem `docs/mobile-setup.md`); bắt buộc với api | Không |
 | `MAIL_PROVIDER` (`log` hoặc `brevo`), `MAIL_FROM`, `BREVO_API_KEY` | Brevo dashboard nếu gửi mail thật | Key có |
 | `PUSH_PROVIDER` (`log` hoặc `fcm`), `FIREBASE_PROJECT_ID` | Firebase Console | Không |
-| File service account Firebase | Firebase Console → Service accounts; chép lên `~/secure-shark/secrets/firebase-service-account.json`, `chmod 600` | Có |
+| File service account Firebase | Firebase Console → Service accounts; chép lên `~/secure-shark/secrets/firebase-service-account.json`, rồi `sudo chown 999:999` và `sudo chmod 400` file đó (xem "Bật thông báo đẩy thật") | Có |
 | `AI_SERVICE_TARGET` | Để trống = dùng stub; khi đội AI bàn giao: `static://<host>:<port>` | Không |
 
 Chép file Firebase (nếu dùng `fcm`): `scp -i "$KEY" <đường-dẫn-file-json> "$HOST":secure-shark/secrets/firebase-service-account.json`.
 
 Không bao giờ commit `.env.prod`, file `.pem` hay file service account, và không dán giá trị bí mật vào chat hay tài liệu.
+
+### Bật thông báo đẩy thật (FCM)
+
+Mặc định `PUSH_PROVIDER=log`: worker chỉ **ghi log** thông báo (`LogPushSender : push_logged …`), không gửi tới điện thoại. Muốn gửi thật:
+
+1. `.env.prod`: `PUSH_PROVIDER=fcm`, `FIREBASE_PROJECT_ID=<id dự án Firebase>`.
+2. Chép file service account lên `~/secure-shark/secrets/firebase-service-account.json` (lệnh `scp` ở trên).
+3. Cho container đọc được file. Container chạy bằng uid 999 (user `app` trong `deploy/docker/platform.Dockerfile`), không phải `ubuntu`:
+   ```bash
+   cd ~/secure-shark
+   chmod 711 secrets
+   sudo chown 999:999 secrets/firebase-service-account.json
+   sudo chmod 400 secrets/firebase-service-account.json
+   docker compose -f compose.yaml --env-file .env.prod up -d api worker
+   ```
+   `apply-bundle.sh` giữ thư mục ở `711` mỗi lần deploy, và in cảnh báo nếu có file trong `secrets/` mà container không đọc được.
+4. Kiểm: `docker compose -f compose.yaml --env-file .env.prod logs --since 10m worker | grep -E 'push_done|FcmPushSender|Missing required'`. Nếu thấy `Missing required settings: FIREBASE_SERVICE_ACCOUNT_FILE (… no readable file at that path)` thì worker không đọc được file: làm lại bước 3.
 
 ## 3. Deploy lần đầu và các lần sau
 
