@@ -126,6 +126,17 @@ jobs:
       # versionCode: only ever grows (D-2 in docs/mobile-release.md).
       APP_BUILD_NUMBER: ${{ github.run_number }}
     steps:
+      # The release build (native code for three ABIs + Gradle caches) filled the runner disk
+      # (run 46800276692). Remove preinstalled toolsets this job does not use; never the Android SDK.
+      - name: Free disk space
+        run: |
+          df -h /
+          for dir in /usr/share/dotnet /opt/hostedtoolcache/CodeQL /usr/local/.ghcup /opt/ghc; do
+            if [ -d "$dir" ]; then echo "removing $dir"; sudo rm -rf "$dir"; fi
+          done
+          docker image prune -af > /dev/null || true
+          test -d "$ANDROID_HOME" || { echo "::error::Android SDK missing at $ANDROID_HOME"; exit 1; }
+          df -h /
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
         with:
@@ -185,6 +196,9 @@ jobs:
           # delete it anyway so a reused machine cannot ship a stale URL (docs/mobile-release.md 7).
           rm -rf "${TMPDIR:-/tmp}"/metro-*
           ./gradlew assembleRelease --no-daemon --console=plain -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64
+      - name: Disk space after the build
+        if: always()
+        run: df -h /
       - name: Check the APK (API URL in the bundle, release signature)
         working-directory: apps/mobile/android/app/build/outputs/apk/release
         run: |
