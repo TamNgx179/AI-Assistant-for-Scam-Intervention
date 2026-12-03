@@ -3,7 +3,7 @@
 # Runs from the bundle that deploy/scripts/ship.sh assembles (the layout below is the bundle's,
 # not the repo's):
 #   compose.yaml (this file)  Caddyfile  .env.prod (written on the server, never committed)
-#   docker/  rabbitmq/  platform/platform.jar  ai-stub/  site/ (review web)  secrets/
+#   docker/  rabbitmq/  platform/platform.jar  risk-service/  site/ (review web)  secrets/
 #
 #   docker compose -f compose.yaml --env-file .env.prod up -d --build
 #
@@ -25,6 +25,8 @@ x-platform-env: &platform-env
   PLATFORM_MANAGEMENT_PORT: "8081"
   PLATFORM_WORKER_PORT: "8091"
   AI_SERVICE_TARGET: ${AI_SERVICE_TARGET:-static://ai:50051}
+  # P29: the DeepSeek key belongs to the ai container only; blank it here even when .env.prod has it.
+  DEEPSEEK_API_KEY: ""
   FIREBASE_SERVICE_ACCOUNT_FILE: /run/secrets/app/firebase-service-account.json
 
 services:
@@ -93,13 +95,17 @@ services:
     mem_limit: 256m
     restart: unless-stopped
 
-  # Stand-in for ai-service until the AI team delivers it; point AI_SERVICE_TARGET at the real
-  # service and remove this one then (docs/ai-service-handoff.md).
+  # risk-service (P29, apps/risk-service): fixed rules, written presets and DeepSeek for the precheck
+  # assistant. The AI team can replace it by pointing AI_SERVICE_TARGET elsewhere
+  # (docs/ai-service-handoff.md). Without DEEPSEEK_API_KEY typed questions get written fallbacks.
   ai:
     build:
       context: .
-      dockerfile: docker/ai-stub.Dockerfile
-    image: secure-shark/ai-stub:local
+      dockerfile: docker/risk-service.Dockerfile
+    image: secure-shark/risk-service:local
+    environment:
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-flash}
     healthcheck:
       test: ["CMD", "node", "-e", "require('net').connect(50051,'127.0.0.1').on('connect',()=>process.exit(0)).on('error',()=>process.exit(1))"]
       interval: 10s

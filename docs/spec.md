@@ -217,7 +217,8 @@ Xây phần platform giúp tạm giữ lệnh chuyển tiền có dấu hiệu b
     - flag `SIGNAL_SCREEN_CAPTURE` tắt thì bỏ qua trường này.
 63. **Luật giữ thêm (P28a), chỉ đẩy lệnh sang làn đỏ:**
     - `CALL_ACTIVE_NEW_RECIPIENT`: `callActive=true` và người nhận mới (luật 52). Flag `SIGNAL_CALL` tắt thì bỏ qua;
-    - `DRAINS_BALANCE`: số tiền từ `app.transfer.drains-balance-ratio` (0,8) lần số dư trước khi chuyển trở lên, với mọi người nhận.
+    - `DRAINS_BALANCE`: số tiền từ 0,8 lần số dư trước khi chuyển trở lên, với mọi người nhận.
+    - **P29:** hai luật này không còn là luật cứng. Chúng thành tín hiệu của điểm rủi ro (luật 71–72): `CALL_ACTIVE` + `CALL_NEW_RECIPIENT` và `DRAINS_BALANCE`.
 64. **Kiểm trước PIN** (`POST /v1/transfers/precheck`, USER):
     - nhận `recipient`, `amountMinor`, `signals`, `sessionId`; không cần PIN; không ghi gì, không gọi AI; rate limit 30/phút/user;
     - lỗi giống lệnh tạo (số tiền ngoài khoảng, người nhận không có, tự chuyển cho mình, số dư không đủ, phiên không thuộc user);
@@ -242,7 +243,40 @@ Xây phần platform giúp tạm giữ lệnh chuyển tiền có dấu hiệu b
     - Android 14 trở xuống không biết được, nên các màn số dư, mã QR, xác nhận chuyển, PIN và OTP đặt `FLAG_SECURE` khi đang mở.
 69. **Gợi ý khi đang gọi (Mức 2):** màn nhập số tiền hiện một dòng "Bạn đang trong cuộc gọi…", tối đa 1 lần mỗi phiên app. Ngoài ra chỉ cộng điểm, không hiện gì.
 70. **Sự kiện phiên mới:** `screen_captured_on`, `screen_captured_off`, `sensitive_screen_in_call` (mở PIN khi đang gọi). `screen_captured_on` và `sensitive_screen_in_call` là tín hiệu mạnh (luật 36). Mỗi tín hiệu có flag: `SIGNAL_CALL`, `SIGNAL_SCREEN_CAPTURE`, `PAUSE_CHECK`.
-
+    - **P29:** `sensitive_screen_in_call` nay nghĩa là mở số dư, mở mã QR nhận tiền hoặc sao chép số tài khoản trong lúc đang gọi; mở PIN không còn đặt tín hiệu này. ai-service không còn coi `screen_captured_on` hay `sensitive_screen_in_call` một mình là HIGH; hai tín hiệu này đi vào điểm rủi ro.
+71. **Điểm rủi ro (P29, `RiskScorecard`):** `logit = b0 + Σ wᵢxᵢ`, `p = 1/(1+e^−logit)`, `b0 = −3,0` (`app.risk-score.*`). Tín hiệu không biết (`null`) tính 0. Tín hiệu tương quan chung một nhóm, tổng của nhóm bị chặn ở trần:
+    - nhóm cuộc gọi (trần 2,0): `CALL_ACTIVE` 1,2; `CALL_NEW_RECIPIENT` 0,7 (đang gọi và người nhận mới); `SENSITIVE_IN_CALL` 0,4;
+    - nhóm điều khiển (trần 2,5): `SCREEN_SHARED` 1,5 (đã chia sẻ màn hình trước đó trong phiên app); điều khiển từ xa 2,0 (chưa thu, luôn 0);
+    - nhóm thao tác vụng (trần 1,0): `APP_SWITCHING` 0,6 (chuyển nền ≥ 3); `AMOUNT_EDITS` 0,4 (sửa số tiền ≥ 3); `HESITATION` 0,4 (≥ 60 s ở màn xác nhận hoặc quay lại ≥ 2 lần); `ACCOUNT_PASTED` 0,3;
+    - độc lập: `NEW_RECIPIENT` 0,8; `DRAINS_BALANCE` 1,3 (≥ 80 % số dư) hoặc `LARGE_SHARE` 0,6 (50–80 %); `RAPID_NEW_PAYEES` 0,9 (người nhận mới thứ hai trở lên trong 30 phút); ban đêm 0,3 (chưa thu, luôn 0).
+    Flag `SIGNAL_CALL` tắt thì bỏ nhóm cuộc gọi; `SIGNAL_SCREEN_CAPTURE` tắt thì bỏ `SCREEN_SHARED`.
+72. **Tín hiệu app gửi thêm** (trong `signals`, đều tuỳ chọn): `amountEdits`, `confirmDwellMs`, `backtracks`, `screenSharedEarlier`, `sensitiveInCall`. Server tự tính người nhận mới, tỉ lệ số dư và lệnh dồn dập; giá trị app gửi về điểm hay mức đều bị bỏ qua.
+73. **Mức:** `p < 0,30` là NONE; `0,30 ≤ p < 0,70` là WARN; `p ≥ 0,70` là HIGH. Ví dụ: người quen ≈ 0,05; người nhận mới bình thường ≈ 0,10 (NONE); đang gọi và người nhận mới ≈ 0,43 (WARN); thêm ≥ 80 % số dư ≈ 0,73 (HIGH). `topReasons` gồm tối đa 2 mã người dùng nhận ra được, trọng số giảm dần (`CALL_NEW_RECIPIENT` không bao giờ hiện). Không bao giờ trả trọng số hay ngưỡng.
+74. **Precheck (luật 64) trả thêm** `level`, `score` (2 chữ số), `topReasons` và, với WARN hoặc HIGH, `precheckId`. WARN hoặc HIGH ghi một dòng `transfer_precheck` (V18: chủ, người nhận, số tiền, mức, điểm, mã tín hiệu, hết hạn sau 15 phút; không PII) và đặt `pause=true` cho app cũ. NONE không ghi gì.
+75. **Quyết định lúc tạo lệnh (option A):**
+    1. 409 khi đang chia sẻ màn hình (luật 62);
+    2. PIN;
+    3. luật cứng như cũ: `RiskRules` đỏ (`NEW_RECIPIENT_WITH_PRESSURE`, `AMOUNT_ABOVE_BASELINE`, `REPEATED_CONFIRM`, `PAUSE_<answer>`), điểm phiên, chat, Redis lỗi;
+    4. điểm được tính lại từ request này; HIGH → HELD `RISK_SCORE_HIGH`, không gọi `Assess`;
+    5. WARN mà không có chat hợp lệ (luật 76) → HELD `RISK_SCORE_WARN`;
+    6. còn lại đi làn như trước: xanh RELEASED, xám gọi `Assess`; AI lỗi hay timeout vẫn HELD (luật 5–6).
+    Log `transfer_scored` ghi mức, điểm và mã tín hiệu, không PII.
+76. **Kiểm tra hợp lệ (bổ sung P29):** `precheckId` của chính người gọi, cùng người nhận và số tiền, còn hạn, và cuộc kiểm tra với trợ lý **đã trả lời đủ câu hỏi mà không có cờ đỏ** (`verdict` = `OK` hoặc `UNSURE`). Cờ đỏ (`RED_FLAG`) → HELD `RISK_SCORE_WARN`, log ghi thêm `ASSISTANT_RED_FLAG`. Dùng một lần: lệnh tạo đầu tiên mang `precheckId` đánh dấu nó đã dùng, dù khớp hay không. `precheckId` của người khác không bị đánh dấu và tính như chưa kiểm tra.
+77. **Trợ lý hỏi trước PIN** (`POST /v1/transfers/precheck/{id}/assistant`, USER): trợ lý là người hỏi.
+    - Không có body: câu chào kèm lý do bằng lời thường và câu hỏi 1 (hoặc câu đang chờ trả lời). Không tính lượt.
+    - `{"choice": "YES" | "NO" | "UNSURE"}` (nút) hoặc `{"message": "..."}` (≤ 500 ký tự, tự gõ) trả lời câu đang chờ. Câu tự gõ được AI đọc thành `YES`/`NO`/`UNSURE`; không rõ hoặc AI lỗi thì là `UNSURE`.
+    - Mỗi lần 1 câu, tối đa 3 câu, không hỏi lại câu đã hỏi. Câu hỏi lấy từ kho cố định `apps/risk-service/src/check-questions.vi.json`, ưu tiên tín hiệu nặng nhất; mỗi câu có câu trả lời là cờ đỏ.
+    - Kết luận do server tính và lưu (`transfer_precheck.verdict`): có câu trả lời là cờ đỏ → `RED_FLAG`; không có cờ đỏ nhưng có `UNSURE` → `UNSURE`; còn lại → `OK`. App không tự khai.
+    - Precheck hết hạn, đã dùng hay của người khác → 404 `PRECHECK_NOT_FOUND`. Tối đa `app.risk-score.chat-per-hour` (20) câu trả lời mỗi user mỗi giờ, quá thì 429. AI nhận mã lý do, các câu đã hỏi và câu trả lời đã che; không nhận tên, số tài khoản, email hay số tiền. ai-service lỗi thì platform tự hỏi 3 câu chung của mình (`source=PLATFORM`), cuộc kiểm tra luôn kết thúc được.
+78. **App:**
+    - Màn cảnh báo: thẻ hổ phách "Khoan đã, kiểm tra nhanh 30 giây", tối đa 2 lý do dạng dòng có icon, thẻ người nhận (che STK) và số tiền, "Chưa có tiền nào được chuyển.", nút "Kiểm tra cùng trợ lý" và chữ "Huỷ lệnh". Không có "Vẫn chuyển".
+    - Màn trợ lý hỏi: header có avatar, "Câu n/3" và thanh tiến độ, nút đóng (hỏi "Huỷ kiểm tra và huỷ lệnh?"); thẻ giao dịch ghim ở đầu; 3 nút lớn "Có", "Không", "Tôi không chắc" và "Trả lời khác…" để gõ.
+    - Thẻ kết luận trong luồng chat: đỏ (cờ đỏ: "Huỷ lệnh" là nút chính, "Vẫn chuyển" là link nhỏ khoá 15 giây, lệnh sẽ bị tạm giữ), vàng (chưa chắc: "Vẫn chuyển" khoá 15 giây và "Huỷ lệnh"), xanh (ổn: "Tiếp tục chuyển" khoá 5 giây). Mức HIGH luôn ghi "Lệnh sẽ được tạm giữ để kiểm tra." Rung nhẹ khi hiện thẻ.
+    - Nút back Android ở hai màn này hỏi rồi mới huỷ lệnh. "Huỷ lệnh" hiện "Không có tiền nào được chuyển". Không có gì khác tự mở màn này.
+79. **Câu trả lời của trợ lý (risk-service):**
+    - Trợ lý thông thường (màn "Trợ lý AI"): chip câu hỏi có sẵn trả lời bằng văn bản soạn sẵn (`apps/risk-service/src/presets.vi.json`, không LLM; hai câu bất kỳ có Jaccard trigram < 0,4); chip đã hỏi không gợi ý lại. Câu tự gõ do DeepSeek trả lời (`deepseek-flash`, tắt thinking, temperature 0,3, tối đa 220 token, 8 s mỗi lần, thử lại 1 lần khi timeout hoặc 5xx, tổng 11 s). Hậu kiểm: hỏi OTP/PIN/mật khẩu/số tài khoản, nói "chắc chắn", có đường dẫn hay số điện thoại → câu dự phòng; bỏ markdown; tối đa 3 câu và 400 ký tự; trùng ý câu trước (Jaccard ≥ 0,6) → hỏi lại 1 lần, rồi câu dự phòng khác. Không có key hoặc lỗi → câu trả lời theo chủ đề (P19).
+    - Kiểm tra trước PIN: câu hỏi chỉ từ kho cố định, không bao giờ do LLM nghĩ ra. DeepSeek chỉ viết câu nối (1 câu, ≤ 25 từ, không phải câu hỏi, không trùng câu trước; lỗi thì bỏ) và đọc câu tự gõ (JSON, temperature 0). Câu trả lời ngắn rõ ràng ("có", "ừ…", "không", "chưa", "không chắc") được đọc bằng luật, không cần model. Không có `DEEPSEEK_API_KEY` → vẫn hỏi đủ 3 câu, không có câu nối.
+    - LLM không bao giờ quyết định giữ lệnh.
 ## Edge cases
 
 ### Idempotency và đua request
@@ -457,3 +491,9 @@ Nguồn: handoff `kiro-p28-scam-signals-2026-12-02.md`, Android 15 `addScreenRec
 - **Mức 2 (âm thầm):** cuộc gọi, chuyển nền, dán số tài khoản, người nhận mới và số tiền đi vào `RiskRules` và `ScoreSession`. Chỉ có một dòng gợi ý khi đang gọi.
 - **Mức 3 (lúc bấm chuyển):** màn "Khoan đã" khi platform sẽ giữ lệnh. Platform quyết định giữ lệnh; AI chỉ hỏi và giải thích. App không tự mở chat AI.
 - **Ngoài P28a (để P28b):** tín hiệu trợ năng hoặc điều khiển từ xa, do dự, sửa số tiền, chụp màn hình; luật nhiều lệnh tăng dần; baseline theo người dùng; miễn hỏi lại 24 giờ; hiện tín hiệu trên web review.
+
+## P29 — Điểm rủi ro tổng hợp và trợ lý DeepSeek trước PIN
+Luật 71–79. Task `.harness/tasks/p29-risk-score-assistant` (spec, matrix). Option A (`A-score-then-lanes-softer-assess`): luật cứng trước, rồi điểm, rồi làn như cũ.
+- **Thay đổi hành vi:** lệnh tới người nhận mới không có dấu hiệu nào khác (p ≈ 0,10) nay được thả: `Assess` của risk-service trả LOW cho trường hợp này, vì điểm rủi ro đã tính người nhận mới. Người nhận mới kèm số tài khoản dán hoặc số tiền gấp hơn 3 lần thường ngày vẫn bị giữ. Đang gọi + người nhận mới (P28a: luôn giữ) nay là WARN: trả lời đủ câu hỏi của trợ lý mà không có cờ đỏ thì đi tiếp làn xám.
+- **Bổ sung (trợ lý hỏi):** trong luồng cảnh báo trợ lý là người hỏi, theo kho câu cố định; chip câu hỏi có sẵn chuyển sang màn "Trợ lý AI" thông thường. Service Node đổi tên thành `apps/risk-service`.
+- **Backlog:** tín hiệu ban đêm và điều khiển từ xa (trọng số đã có, tín hiệu luôn 0); hiệu chỉnh trọng số bằng dữ liệu thật; hiện điểm trên web review.

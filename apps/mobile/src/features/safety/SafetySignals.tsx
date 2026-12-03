@@ -28,6 +28,12 @@ export interface SafetySignals {
   /** The in-call hint on the amount screen was already shown in this app session (rule 69). */
   callHintShown: boolean;
   markCallHint: () => void;
+  /** P29: the screen was shared at some point in this app session (it may have stopped since). */
+  sharedEarlier?: boolean;
+  /** P29: the balance, the receive QR or the account number was opened during a call in this app session. */
+  sensitiveInCall?: boolean;
+  /** P29: call when a sensitive screen opens; it only counts while a call is active. */
+  markSensitive?: () => void;
 }
 
 const idle: SafetySignals = { call: 'unknown', capture: 'unknown', sharing: false, callHintShown: false, markCallHint: () => undefined };
@@ -38,10 +44,13 @@ export const SafetySignalsContext = createContext<SafetySignals>(idle);
 export const useSafetySignals = () => useContext(SafetySignalsContext);
 
 /** What the confirm request carries: null when unknown, which never counts as a risk (rule 61). */
-export function signalValues(state: Pick<SafetySignals, 'call' | 'capture'>) {
+export function signalValues(state: Pick<SafetySignals, 'call' | 'capture' | 'sharedEarlier' | 'sensitiveInCall'>) {
   return {
     callActive: state.call === 'unknown' ? null : state.call === 'active',
     screenCaptured: state.capture === 'unknown' ? null : state.capture === 'on',
+    // P29 (rule 72): unknown stays null unless the event was actually seen.
+    screenSharedEarlier: state.sharedEarlier ? true : state.capture === 'unknown' ? null : false,
+    sensitiveInCall: state.sensitiveInCall ? true : state.call === 'unknown' ? null : false,
   };
 }
 
@@ -59,6 +68,10 @@ export function SafetySignalsProvider({ children }: { children: ReactNode }) {
   const [call, setCall] = useState<CallState>('unknown');
   const [capture, setCapture] = useState<CaptureState>('unknown');
   const [callHintShown, setCallHintShown] = useState(false);
+  const [sharedEarlier, setSharedEarlier] = useState(false);
+  const [sensitiveInCall, setSensitiveInCall] = useState(false);
+  const callNow = useRef<CallState>('unknown');
+  callNow.current = call;
 
   useEffect(() => {
     const native = callObserver();
@@ -131,14 +144,23 @@ export function SafetySignalsProvider({ children }: { children: ReactNode }) {
     const previous = lastCapture.current;
     lastCapture.current = capture;
     if (!owner) return;
+    if (capture === 'on') setSharedEarlier(true);
     if (capture === 'on' && previous !== 'on') currentFlow(owner)?.add('screen_captured_on');
     if (capture === 'off' && previous === 'on') currentFlow(owner)?.add('screen_captured_off');
   }, [capture, owner]);
 
   const markCallHint = useCallback(() => setCallHintShown(true), []);
+  const markSensitive = useCallback(() => {
+    if (callNow.current === 'active') setSensitiveInCall(true);
+  }, []);
+  // A new account starts clean.
+  useEffect(() => {
+    setSharedEarlier(false);
+    setSensitiveInCall(false);
+  }, [owner]);
   const value = useMemo<SafetySignals>(
-    () => ({ call, capture, sharing: capture === 'on', callHintShown, markCallHint }),
-    [call, capture, callHintShown, markCallHint],
+    () => ({ call, capture, sharing: capture === 'on', callHintShown, markCallHint, sharedEarlier, sensitiveInCall, markSensitive }),
+    [call, capture, callHintShown, markCallHint, sharedEarlier, sensitiveInCall, markSensitive],
   );
   return <SafetySignalsContext.Provider value={value}>{children}</SafetySignalsContext.Provider>;
 }

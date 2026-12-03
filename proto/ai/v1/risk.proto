@@ -198,6 +198,21 @@ message AssistantChatRequest {
   repeated AssistantTurn history = 3;
   // BCP 47 language of the app, "vi".
   string locale = 4;
+  // P29: reason codes of the transfer precheck this chat belongs to (for example CALL_ACTIVE,
+  // NEW_RECIPIENT, DRAINS_BALANCE); empty for the general assistant. Codes only, never values.
+  repeated string context_codes = 5;
+  // P29: opaque id of that precheck; empty for the general assistant.
+  string precheck_ref = 6;
+  // P29: true when the chat opens; message is empty and the answer is the greeting.
+  bool opening = 7;
+  // P29 addendum: the assistant asks the user check questions (transfer precheck). The answer is
+  // then a short bridge (may be empty) and the next question comes in question_* below.
+  bool check_mode = 8;
+  // P29 addendum: ids of the check questions already asked, oldest first (never asked again).
+  repeated string asked_ids = 9;
+  // P29 addendum: the user's button answer to the last question: "YES", "NO" or "UNSURE"; empty when
+  // the user typed (message) or the chat opens.
+  string choice = 10;
 }
 
 message AssistantChatResponse {
@@ -206,4 +221,14 @@ message AssistantChatResponse {
   string answer = 1;
   // At most 3 follow-up questions the user can tap, each at most 80 characters.
   repeated string suggestions = 2;
+  // P29: where the answer came from: "PRESET", "LLM" or "FALLBACK"; empty when not said.
+  string source = 3;
+  // P29 addendum (check_mode): the next check question from the fixed bank; empty when no more.
+  string question_id = 4;
+  string question = 5;
+  // P29 addendum: the answer to that question that is a red flag: "YES" or "NO".
+  string question_red_flag = 6;
+  // P29 addendum: the typed answer to the last question classified as "YES", "NO" or "UNSURE";
+  // empty when the user pressed a button.
+  string classified = 7;
 }

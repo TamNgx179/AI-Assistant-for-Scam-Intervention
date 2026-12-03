@@ -22,7 +22,9 @@ import org.springframework.test.context.TestPropertySource;
 
 /**
  * P28a over real HTTP on PostgreSQL and Redis (docs/spec.md rules 61–65): the precheck before the
- * PIN, the refusal while the screen is shared, the call rule and the hold after a pause.
+ * PIN, the refusal while the screen is shared and the hold after a pause.
+ * P29 (rules 71-77): the call and "drains the balance" holds are score signals now; the precheck
+ * also answers the score level and, for WARN / HIGH, a precheck id (TransferRiskScoreIT goes further).
  */
 @ApiIntegrationTest
 @Import(ScriptedAiConfig.class)
@@ -63,12 +65,15 @@ class TransferPrecheckIT {
         assertThat(check.statusCode()).as(check.body()).isEqualTo(200);
         assertThat(JsonPath.<Boolean>read(check.body(), "$.pause")).isFalse();
         assertThat(JsonPath.<List<String>>read(check.body(), "$.reasons")).isEmpty();
+        assertThat(JsonPath.<String>read(check.body(), "$.level")).isEqualTo("NONE");
+        assertThat(JsonPath.<Object>read(check.body(), "$.precheckId")).isNull();
+        assertThat(prechecks(sender)).isZero();
         assertThat(status(transfer(sender, recipient.accountNumber(), CALM, null))).isEqualTo("RELEASED");
     }
 
-    // ---- AC-3: a call with a new recipient pauses, and nothing is written ----
+    // ---- AC-3 (P28a) and P29 AC-2: a call with a new recipient warns; only the precheck is written ----
     @Test
-    void aCallWithANewRecipientPausesWithTheCallQuestionAndWritesNothing() {
+    void aCallWithANewRecipientWarnsWithTheCallQuestionAndWritesOnlyThePrecheck() {
         User sender = newUser();
         User recipient = newUser();
         int before = transfers(sender);
@@ -77,13 +82,19 @@ class TransferPrecheckIT {
         assertThat(JsonPath.<Boolean>read(check.body(), "$.pause")).isTrue();
         assertThat(JsonPath.<List<String>>read(check.body(), "$.reasons")).containsExactly("CALL_ACTIVE", "NEW_RECIPIENT");
         assertThat(JsonPath.<String>read(check.body(), "$.question.id")).isEqualTo("CALL_GUIDANCE");
-        assertThat(check.body()).doesNotContain("CALL_ACTIVE_NEW_RECIPIENT", "drains", "0.8");
+        assertThat(JsonPath.<String>read(check.body(), "$.level")).isEqualTo("WARN");
+        assertThat(JsonPath.<Double>read(check.body(), "$.score")).isEqualTo(0.43);
+        assertThat(JsonPath.<List<String>>read(check.body(), "$.topReasons")).containsExactly("CALL_ACTIVE", "NEW_RECIPIENT");
+        assertThat(JsonPath.<String>read(check.body(), "$.precheckId")).isNotBlank();
+        assertThat(check.body()).doesNotContain("CALL_ACTIVE_NEW_RECIPIENT", "CALL_NEW_RECIPIENT", "drains", "1.2", "weight");
         assertThat(transfers(sender)).isEqualTo(before);
+        assertThat(prechecks(sender)).isEqualTo(1);
         assertThat(balance(sender)).isEqualTo(50_000_000);
-        // The same transfer created without a pause is held by the rule.
+        // The same transfer created without the assistant chat is held by the score.
         HttpResponse<String> created = transfer(sender, recipient.accountNumber(), IN_CALL, null);
         assertThat(status(created)).isEqualTo("HELD");
-        assertThat(JsonPath.<String>read(created.body(), "$.lane")).isEqualTo("RED");
+        assertThat(JsonPath.<String>read(created.body(), "$.lane")).isEqualTo("GREY");
+        assertThat(JsonPath.<String>read(created.body(), "$.hold.reason")).isEqualTo("RISK_SCORE_WARN");
     }
 
     // ---- AC-1: refused while the screen is shared, on both endpoints, before anything is written ----
@@ -113,15 +124,20 @@ class TransferPrecheckIT {
         assertProblem(transfer(sender, recipient.accountNumber(), CALM, "MAYBE"), 400, "VALIDATION_FAILED");
     }
 
-    // ---- DRAINS_BALANCE through the API: 80 % of the balance pauses and holds ----
+    // ---- DRAINS_BALANCE is a score signal (P29): alone with a new recipient it is NONE, with a call HIGH ----
     @Test
-    void sendingMostOfTheBalancePauses() {
+    void sendingMostOfTheBalanceCountsInTheScore() {
         User sender = newUser();
         User recipient = newUser();
-        HttpResponse<String> check = precheck(sender, recipient.accountNumber(), 40_000_000, CALM);
-        assertThat(JsonPath.<Boolean>read(check.body(), "$.pause")).as(check.body()).isTrue();
-        assertThat(JsonPath.<List<String>>read(check.body(), "$.reasons")).containsExactly("NEW_RECIPIENT", "DRAINS_BALANCE");
-        assertThat(JsonPath.<String>read(check.body(), "$.question.id")).isEqualTo("LARGE_TRANSFER");
+        HttpResponse<String> alone = precheck(sender, recipient.accountNumber(), 40_000_000, CALM);
+        assertThat(JsonPath.<Boolean>read(alone.body(), "$.pause")).as(alone.body()).isFalse();
+        assertThat(JsonPath.<String>read(alone.body(), "$.level")).isEqualTo("NONE");
+        HttpResponse<String> inCall = precheck(sender, recipient.accountNumber(), 40_000_000, IN_CALL);
+        assertThat(JsonPath.<Boolean>read(inCall.body(), "$.pause")).as(inCall.body()).isTrue();
+        assertThat(JsonPath.<String>read(inCall.body(), "$.level")).isEqualTo("HIGH");
+        assertThat(JsonPath.<List<String>>read(inCall.body(), "$.topReasons")).containsExactly("DRAINS_BALANCE", "CALL_ACTIVE");
+        assertThat(JsonPath.<List<String>>read(inCall.body(), "$.reasons")).containsExactly("CALL_ACTIVE", "NEW_RECIPIENT");
+        assertThat(JsonPath.<String>read(inCall.body(), "$.question.id")).isEqualTo("CALL_GUIDANCE");
     }
 
     // ---- EC-6: each flag switches its own part off ----
@@ -172,6 +188,10 @@ class TransferPrecheckIT {
     static String status(HttpResponse<String> response) {
         assertThat(response.statusCode()).as(response.body()).isIn(200, 201);
         return JsonPath.read(response.body(), "$.status");
+    }
+
+    int prechecks(User user) {
+        return jdbc.queryForObject("select count(*) from transfer_precheck where user_id = ?::uuid", Integer.class, user.id());
     }
 
     int transfers(User user) {

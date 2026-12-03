@@ -186,6 +186,8 @@ public class ScriptedAiConfig {
         public enum AssistantMode { OK, SLOW, ERROR, BLANK, TOO_LONG, TOO_MANY_SUGGESTIONS }
 
         public static final String ASSISTANT_ANSWER = "Đây là câu trả lời thử của trợ lý.";
+        public static final String CHECK_GREETING = "Mình hỏi nhanh 3 câu nhé.";
+        public static final String CHECK_BRIDGE = "Cảm ơn bạn.";
         public volatile AssistantMode assistantMode = AssistantMode.OK;
         public volatile long assistantDelayMillis = 9000;
         public final AtomicInteger assistantCalls = new AtomicInteger();
@@ -199,6 +201,20 @@ public class ScriptedAiConfig {
             assistantRequests.add(request);
             var response = com.scamintervention.platform.features.ai.grpc.v1.AssistantChatResponse.newBuilder()
                     .setAnswer(ASSISTANT_ANSWER).addSuggestions("Hỏi tiếp 1").addSuggestions("Hỏi tiếp 2");
+            if (request.getCheckMode()) {
+                // P29 addendum: questions Q1..Q3, a "yes" is the red flag; a typed answer is read by keyword.
+                int asked = request.getAskedIdsCount();
+                String typed = request.getMessage().toLowerCase(java.util.Locale.ROOT);
+                response = com.scamintervention.platform.features.ai.grpc.v1.AssistantChatResponse.newBuilder()
+                        .setAnswer(asked == 0 ? CHECK_GREETING : CHECK_BRIDGE).setSource(asked == 0 ? "PRESET" : "LLM");
+                if (asked < 3) {
+                    response.setQuestionId("Q" + (asked + 1)).setQuestion("Câu hỏi số " + (asked + 1) + "?").setQuestionRedFlag("YES");
+                }
+                if (asked > 0 && request.getChoice().isEmpty()) {
+                    response.setClassified(typed.startsWith("có") || typed.startsWith("ừ") ? "YES"
+                            : typed.startsWith("không") ? "NO" : "UNSURE");
+                }
+            }
             switch (assistantMode) {
                 case OK -> { }
                 case SLOW -> {

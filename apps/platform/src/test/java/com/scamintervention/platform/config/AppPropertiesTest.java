@@ -27,7 +27,16 @@ class AppPropertiesTest {
             assertThat(ai.deadlines().scoreSession()).isEqualTo(Duration.ofMillis(300));
             assertThat(ai.deadlines().assess()).isEqualTo(Duration.ofMillis(800));
             assertThat(ai.deadlines().converse()).isEqualTo(Duration.ofSeconds(4));
-            assertThat(ai.deadlines().assistant()).isEqualTo(Duration.ofSeconds(8));
+            // P29: ai-service may ask DeepSeek (8 s, one retry, 11 s in all).
+            assertThat(ai.deadlines().assistant()).isEqualTo(Duration.ofSeconds(12));
+            AppProperties.RiskScore risk = context.getBean(AppProperties.class).riskScore();
+            assertThat(risk.intercept()).isEqualTo(-3.0);
+            assertThat(risk.warnAt()).isEqualTo(0.30);
+            assertThat(risk.highAt()).isEqualTo(0.70);
+            assertThat(risk.precheckTtl()).isEqualTo(Duration.ofMinutes(15));
+            assertThat(risk.caps().call()).isEqualTo(2.0);
+            assertThat(risk.weights().drainsBalance()).isEqualTo(1.3);
+            assertThat(risk.triggers().rapidWindow()).isEqualTo(Duration.ofMinutes(30));
             assertThat(ai.circuitBreaker().slidingWindowSize()).isEqualTo(20);
             assertThat(ai.circuitBreaker().failureRateThreshold()).isEqualTo(50);
             assertThat(ai.circuitBreaker().slowCallRateThreshold()).isEqualTo(80);

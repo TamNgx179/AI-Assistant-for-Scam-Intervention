@@ -4,7 +4,7 @@ import { router } from 'expo-router';
 import { File, Paths } from 'expo-file-system';
 import * as MediaLibrary from 'expo-media-library';
 import { Copy, Download, X } from 'lucide-react-native';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
 import Animated, { ZoomIn } from 'react-native-reanimated';
@@ -30,8 +30,12 @@ interface QrRef {
 export function MyQrScreen() {
   const insets = useSafeAreaInsets();
   const { data: me } = useMe();
-  const { sharing } = useSafetySignals();
+  const { sharing, markSensitive } = useSafetySignals();
   useSecureWindow();
+  // P29 rule 72: opening the receive QR during a call is a score signal.
+  useEffect(() => {
+    markSensitive?.();
+  }, [markSensitive]);
   const { width, height } = useWindowDimensions();
   // Fits a 360×640 dp phone with the share button on screen.
   const qrSize = Math.round(Math.min(210, width - 150, height * 0.25));

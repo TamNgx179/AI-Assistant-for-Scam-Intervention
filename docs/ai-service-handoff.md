@@ -250,3 +250,35 @@ Ví dụ một lô:
 - `ConfirmSignals` trong `Assess` **chưa** có `call_active` hay `screen_captured`. Platform tự áp luật `CALL_ACTIVE_NEW_RECIPIENT` và chặn lệnh khi đang chia sẻ màn hình (409), nên lệnh như vậy không tới `Assess`. Nếu đội AI cần hai trường này trong `Assess`, báo để thêm vào `risk.proto` (thêm trường, tương thích ngược).
 - Stub (`stubs/ai-stub/src/rules.js`): `screen_captured_on` trả HIGH, `interrupt` và câu hỏi về chia sẻ màn hình; `call_active` kèm `sensitive_screen_in_call` trả HIGH, `interrupt` và câu hỏi về cuộc gọi.
 - **Chỗ nối hội thoại:** màn "Khoan đã" có nút "Nói chuyện với trợ lý". Bấm nút thì lệnh được tạo, platform giữ lệnh, rồi app mở `/verify/[id]`. Đây là luồng `Converse` hiện có (P21). App không tự mở chat ở bất kỳ chỗ nào khác (P23c).
+
+## P29 — `apps/risk-service` và trợ lý trước PIN (03/12/2026)
+
+Từ P29 repo có một service Node chạy được: [`apps/risk-service/`](../apps/risk-service/) (Node 22, chỉ 3 thư viện gRPC như stub, `fetch` có sẵn). Server chạy bản này thay cho `stubs/ai-stub` (compose service `ai`, image `deploy/docker/risk-service.Dockerfile`). Stub vẫn giữ để chạy `AiStubContractTest`. Thư mục `apps/ai-service/` để cho service của đội AI.
+
+**Thay bằng service khác thế nào:** chạy service ở một địa chỉ gRPC và đặt `AI_SERVICE_TARGET=static://<host>:<port>` trong `.env.prod`, rồi `up -d api worker`. Contract vẫn là `proto/ai/v1/risk.proto`; mọi trường mới chỉ thêm, tương thích ngược. Sửa thẳng bản trong repo: đổi `apps/risk-service/src/*`, chạy `npm test` trong `apps/risk-service` (CI có job `risk-service`).
+
+**Những gì bản này làm:**
+
+| RPC | Hành vi | File |
+| --- | --- | --- |
+| `ScoreSession`, `Converse`, `AnalyzeConversation` | Luật cố định như stub (`AnalyzeConversation` để dự phòng) | `src/rules.js` |
+| `ScoreSession` | Bỏ hai luật P28a: `screen_captured_on` một mình và `call_active` + `sensitive_screen_in_call` không còn là HIGH (điểm rủi ro của platform tính hai tín hiệu này) | `src/rules.js` |
+| `Assess` | Người nhận mới **một mình** trả LOW (trước là MEDIUM). Người nhận mới kèm số tài khoản dán hoặc tỉ lệ > 3 vẫn HIGH | `src/rules.js` |
+| `AssistantChat` thường (màn "Trợ lý AI") | Chip: văn bản soạn sẵn, không LLM, chip đã hỏi không gợi ý lại. Câu tự gõ: DeepSeek có hậu kiểm; không key hoặc lỗi thì câu trả lời theo chủ đề P19 | `src/assistant.js`, `src/presets.vi.json`, `src/deepseek.js` |
+| `AssistantChat` với `check_mode` (trước PIN) | Trợ lý hỏi: câu chào theo lý do, rồi tối đa 3 câu từ kho cố định, mỗi lần 1 câu, không lặp. Câu nối và đọc câu tự gõ do DeepSeek; lỗi thì bỏ câu nối, câu tự gõ thành `UNSURE` | `src/check.js`, `src/check-questions.vi.json` |
+
+**Trường proto mới (chỉ thêm):**
+- `AssistantChatRequest.context_codes = 5`: mã lý do của precheck (bảng mã: `docs/spec.md` luật 71). `precheck_ref = 6`: id mờ của precheck. `opening = 7`: mở đầu.
+- `AssistantChatRequest.check_mode = 8`: trợ lý hỏi. `asked_ids = 9`: các câu đã hỏi. `choice = 10`: câu trả lời bằng nút (`YES`, `NO`, `UNSURE`), rỗng khi người dùng tự gõ (`message`).
+- `AssistantChatResponse.source = 3`: `PRESET`, `LLM` hoặc `FALLBACK` (platform ghi `PLATFORM` khi tự trả lời). `question_id = 4`, `question = 5`, `question_red_flag = 6` (`YES`/`NO`): câu hỏi tiếp theo và câu trả lời là cờ đỏ. `classified = 7`: câu tự gõ được đọc thành `YES`/`NO`/`UNSURE`.
+- Kết luận (`RED_FLAG`, `UNSURE`, `OK`) do **platform** tính từ câu trả lời và cờ đỏ của từng câu, không do service hay LLM.
+
+**Dữ liệu gửi ra DeepSeek:** system prompt tiếng Việt (mã lý do đổi thành lời), câu hỏi trong kho và câu trả lời đã che (số ≥ 9 chữ số, email, đường dẫn), tối đa 10 tin trước. Không có tên, số tài khoản, email, số tiền hay số dư. Log chỉ có `status`, `latency_ms`, `tokens_in`, `tokens_out`.
+
+**Hậu kiểm câu trả lời của LLM:** hỏi OTP/PIN/mật khẩu/số tài khoản, nói "chắc chắn", có đường dẫn hoặc số điện thoại → câu dự phòng (câu nối thì bỏ); bỏ markdown; câu trả lời tối đa 3 câu, 400 ký tự; câu nối 1 câu, ≤ 25 từ, không phải câu hỏi; trùng ý câu trước (Jaccard trigram ≥ 0,6) → hỏi lại 1 lần (câu nối thì bỏ). Mỗi `user_ref` tối đa 20 lần gọi LLM mỗi giờ (platform cũng giới hạn 20).
+
+**Thời gian:** câu trả lời thường: 8 s mỗi lần, thử lại 1 lần khi timeout hoặc 5xx, tổng 11 s. Câu nối: 1 lần, 5 s. Platform chờ `AssistantChat` 12 s (`app.ai.deadlines.assistant`), app chờ 15 s.
+
+**Biến môi trường:** `DEEPSEEK_API_KEY` (bí mật, chỉ container `ai`), `DEEPSEEK_MODEL` (mặc định `deepseek-flash`), `AI_SERVICE_HOST`, `AI_SERVICE_PORT`, `AI_SERVICE_PROTO`. Chạy local: tạo `apps/risk-service/.env.local` (không commit) rồi `cd apps/risk-service && npm ci && npm start`. Không có key thì service vẫn chạy, log một cảnh báo.
+
+**AI không quyết định tiền:** `AssistantChat` chỉ trò chuyện và hỏi theo kho. Giữ hay thả lệnh là luật cứng, điểm rủi ro và kết luận kiểm tra của platform (`docs/spec.md` luật 75–77).

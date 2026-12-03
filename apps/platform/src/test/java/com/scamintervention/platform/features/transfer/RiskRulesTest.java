@@ -16,7 +16,7 @@ import org.junit.jupiter.api.Test;
 class RiskRulesTest {
 
     static final AppProperties.Transfer CONFIG = new AppProperties.Transfer(1_000, 50_000_000, Duration.ofMinutes(15), 10,
-            Duration.ofHours(24), 30, Duration.ofHours(1), 5_000, 2, 3, 3.0, 1.5, 0.8);
+            Duration.ofHours(24), 30, Duration.ofHours(1), 5_000, 2, 3, 3.0, 1.5);
     static final SignalsDto CALM = new SignalsDto(20_000L, false, 0, 1, null, null);
 
     @Test

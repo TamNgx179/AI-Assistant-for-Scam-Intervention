@@ -30,6 +30,9 @@ export async function pendingIntent(owner:string):Promise<TransferIntent|null>{
     const optionalFlag=(v:unknown)=>v===undefined||v===null||typeof v==='boolean';
     if(!optionalFlag(s.callActive)||!optionalFlag(s.screenCaptured)
       ||(item.pauseAnswer!==undefined&&!['YES','NO','SKIPPED'].includes(item.pauseAnswer)))throw new Error();
+    // P29 fields of a newer app: optional, but well formed when present.
+    if(!optionalFlag(s.screenSharedEarlier)||!optionalFlag(s.sensitiveInCall)
+      ||(item.precheckId!==undefined&&!/^[a-f0-9-]{36}$/i.test(item.precheckId)))throw new Error();
     return item;
   }catch{throw new ApiError(0,'RECOVERY_UNAVAILABLE');}
 }

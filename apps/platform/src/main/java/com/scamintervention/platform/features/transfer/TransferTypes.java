@@ -37,7 +37,11 @@ public final class TransferTypes {
         /** The session the app named scored this transfer's context as risky (docs/spec.md rule 36). */
         SESSION_RISK,
         /** The sender's chat with the recipient was analyzed as risky for the sender (P18). */
-        CHAT_RISK
+        CHAT_RISK,
+        /** P29: the risk score reached HIGH (docs/spec.md rule 75). */
+        RISK_SCORE_HIGH,
+        /** P29: the risk score reached WARN and no valid assistant chat came before the PIN (rule 75). */
+        RISK_SCORE_WARN
     }
 
     /** Who asks the verification questions (P14): the AI, or the platform's fixed questions. */

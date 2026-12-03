@@ -31,10 +31,10 @@ final class PauseQuestions {
     }
 
     static PrecheckResponse pause(RiskRules.Verdict verdict, boolean newRecipient, SignalsDto signals, boolean callSignal,
-            RiskRules.ChatEffect chat) {
+            RiskRules.ChatEffect chat, boolean drains) {
+        // P29: "drains the balance" is a RiskScorecard signal now; the caller says whether it fired.
         boolean inCall = callSignal && Boolean.TRUE.equals(signals.callActive());
         boolean pasted = newRecipient && Boolean.TRUE.equals(signals.accountPasted());
-        boolean drains = verdict.fired().contains("DRAINS_BALANCE");
         boolean large = verdict.fired().contains("AMOUNT_ABOVE_BASELINE");
         boolean chatRisk = chat != RiskRules.ChatEffect.NONE;
         List<String> reasons = new ArrayList<>();

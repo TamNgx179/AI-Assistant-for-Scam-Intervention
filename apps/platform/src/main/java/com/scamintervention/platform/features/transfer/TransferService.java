@@ -7,6 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
@@ -110,13 +111,17 @@ class TransferService {
     private final TransferPins pins;
     private final InterventionRepository interventions;
     private final FeatureFlags features;
+    private final Prechecks prechecks;
+    private final AppProperties.RiskScore risk;
 
     @Autowired
     TransferService(TransferRepository transfers, LedgerEntryRepository ledger, Wallets wallets, AccountDirectory accounts,
             AiRiskPort ai, TransferCaches caches, TransferEvents events, TransferViews views, RedisRateLimiter rateLimiter,
             SessionScores sessionScores, TransactionTemplate transaction, JsonMapper json, AppProperties properties, MeterRegistry meters,
             TransferPins pins,
-            InterventionRepository interventions, ChatRisks chatRisks, FeatureFlags features) {
+            InterventionRepository interventions, ChatRisks chatRisks, FeatureFlags features, Prechecks prechecks) {
+        this.prechecks = prechecks;
+        this.risk = properties.riskScore();
         this.transfers = transfers;
         this.ledger = ledger;
         this.wallets = wallets;
@@ -174,8 +179,10 @@ class TransferService {
 
     /**
      * P28a (docs/spec.md rule 64): would this transfer be held? Same recipient, balance, baseline,
-     * session and chat inputs as {@link #create}, but nothing is written, the AI is not asked and no
-     * PIN is needed. Pause when the lane is red, or a session or chat signal would hold a grey one.
+     * session and chat inputs as {@link #create}, but the AI is not asked and no PIN is needed. Pause
+     * when the lane is red, or a session or chat signal would hold a grey one.
+     * P29 (rules 71-77): also the risk score. A WARN or HIGH score pauses too and writes one
+     * {@code transfer_precheck} row, whose id the assistant chat and the transfer refer to; NONE writes nothing.
      */
     PrecheckDtos.PrecheckResponse precheck(UUID userId, PrecheckDtos.PrecheckRequest request) {
         refuseWhileShared(request.signals());
@@ -198,12 +205,50 @@ class TransferService {
         Double baseline = caches.baseline(userId).orElse(null);
         boolean callSignal = features.isEnabled(Feature.SIGNAL_CALL);
         RiskRules.ChatEffect chat = chatEffect(userId, recipient.id());
-        RiskRules.Verdict verdict = RiskRules.withChat(RiskRules.evaluate(newRecipient, amount, baseline, balance,
-                request.signals(), config, session, callSignal), chat);
-        boolean pause = verdict.lane() == Lane.RED || verdict.session() == RiskRules.SessionEffect.HOLD || verdict.chatHold();
-        log.info("transfer_precheck lane={} pause={} rules={}", verdict.lane(), pause, verdict.fired());
-        return pause ? PauseQuestions.pause(verdict, newRecipient, request.signals(), callSignal, chat)
-                : PrecheckDtos.PrecheckResponse.none();
+        RiskRules.Verdict verdict = RiskRules.withChat(RiskRules.evaluate(newRecipient, amount, baseline,
+                request.signals(), config, session), chat);
+        RiskScorecard.Result score = score(userId, recipient.id(), newRecipient, amount, balance, request.signals());
+        boolean hardPause = verdict.lane() == Lane.RED || verdict.session() == RiskRules.SessionEffect.HOLD || verdict.chatHold();
+        boolean scored = score.level() != RiskScorecard.Level.NONE;
+        log.info("transfer_precheck lane={} pause={} level={} score={} signals={} rules={}", verdict.lane(), hardPause || scored,
+                score.level(), rounded(score.score()), score.signals(), verdict.fired());
+        if (!hardPause && !scored) {
+            return PrecheckDtos.PrecheckResponse.none().withScore("NONE", rounded(score.score()), List.of(), null);
+        }
+        PrecheckDtos.PrecheckResponse pause = PauseQuestions.pause(verdict, newRecipient, request.signals(), callSignal, chat,
+                score.signals().contains("DRAINS_BALANCE"));
+        if (!scored) {
+            return pause.withScore("NONE", rounded(score.score()), List.of(), null);
+        }
+        UUID precheckId = prechecks.open(userId, recipient.id(), amount, score, clock.instant(), risk.precheckTtl());
+        return pause.withScore(score.level().name(), rounded(score.score()), score.topReasons(), precheckId);
+    }
+
+    /** P29 (docs/spec.md rules 71-73): the risk score from what the server knows and the app's signals. */
+    private RiskScorecard.Result score(UUID userId, UUID recipientId, boolean newRecipient, long amount, long balance,
+            SignalsDto signals) {
+        boolean rapid = newRecipient && transfers.newRecipientsSince(userId, recipientId,
+                clock.instant().minus(risk.triggers().rapidWindow())) >= 1;
+        return RiskScorecard.score(new RiskScorecard.Inputs(newRecipient, amount, balance, signals, rapid,
+                features.isEnabled(Feature.SIGNAL_CALL), features.isEnabled(Feature.SIGNAL_SCREEN_CAPTURE)), risk);
+    }
+
+    private static double rounded(double score) {
+        return Math.round(score * 100) / 100.0;
+    }
+
+    /**
+     * P29 (docs/spec.md rule 75, addendum): HIGH holds; WARN holds unless the assistant's check for this
+     * precheck finished without a red flag (a red flag holds as RISK_SCORE_WARN, logged ASSISTANT_RED_FLAG);
+     * NONE (null) leaves the decision to the lanes.
+     */
+    private static Decision scoreHold(RiskScorecard.Result score, Prechecks.Outcome check) {
+        return switch (score.level()) {
+            case HIGH -> Decision.held(null, HoldReason.RISK_SCORE_HIGH, HoldMode.SCRIPTED, SCRIPTED_FIRST_QUESTION);
+            case WARN -> check == Prechecks.Outcome.PASSED ? null
+                    : Decision.held(null, HoldReason.RISK_SCORE_WARN, HoldMode.SCRIPTED, SCRIPTED_FIRST_QUESTION);
+            case NONE -> null;
+        };
     }
 
     /** docs/spec.md rule 62 (P28a): 409 while the app reports a shared or recorded screen. */
@@ -240,20 +285,31 @@ class TransferService {
         Double baseline = caches.baseline(userId).orElse(null);
         SignalsDto signals = request.signals();
         RiskRules.Verdict verdict = RiskRules.withPause(RiskRules.withChat(
-                RiskRules.evaluate(newRecipient, amount, baseline, balance, signals, config, session,
-                        features.isEnabled(Feature.SIGNAL_CALL)), chatEffect(userId, recipient.id())), request.pauseAnswer());
+                RiskRules.evaluate(newRecipient, amount, baseline, signals, config, session),
+                chatEffect(userId, recipient.id())), request.pauseAnswer());
+        // P29 (docs/spec.md rule 75): the score is computed again here; what the app was told is not trusted.
+        RiskScorecard.Result score = score(userId, recipient.id(), newRecipient, amount, balance, signals);
         String signalsJson = json.writeValueAsString(signals);
         Timer.Sample timing = Timer.start(meters);
         TransferEntity draft = new TransferEntity(userId, recipient.id(), recipient.accountNumber(), amount, note,
                 verdict.lane(), signalsJson, key, hash, clock.instant());
+        Prechecks.Outcome check = request.precheckId() == null ? Prechecks.Outcome.NONE
+                : prechecks.consume(request.precheckId(), userId, recipient.id(), amount, draft.getId(), clock.instant());
+        Decision byScore = scoreHold(score, check);
+        log.info("transfer_scored id={} level={} score={} signals={} check={}", draft.getId(), score.level(),
+                rounded(score.score()), score.signals(), check);
+        Counter.builder("transfer_risk_score_total").tag("level", score.level().name())
+                .description("Risk score level of new transfers").register(meters).increment();
 
+        // Order (option A): hard rules, then the score, then the lanes as before.
         TransferEntity decided = switch (verdict.lane()) {
             case GREEN -> verdict.chatHold() ? decideNew(draft, chatHold())
-                    : decideNew(draft, Decision.released(null));
+                    : decideNew(draft, byScore != null ? byScore : Decision.released(null));
             case RED -> decideNew(draft, verdict.chatHold() ? chatHold() : verdict.session() == RiskRules.SessionEffect.RED
                     ? sessionHold(session) : Decision.held(null, HoldReason.RULES, HoldMode.SCRIPTED, SCRIPTED_FIRST_QUESTION));
             case GREY -> verdict.chatHold() ? decideNew(draft, chatHold()) : verdict.session() == RiskRules.SessionEffect.HOLD
                     ? decideNew(draft, sessionHold(session))
+                    : byScore != null && !redisDown ? decideNew(draft, byScore)
                     : assessAndDecide(draft, newRecipient, verdict.amountVsBaseline(), signals, redisDown);
         };
         if (decided.getStatus() == Status.RELEASED) {
@@ -263,8 +319,12 @@ class TransferService {
                 .description("Time to decide a new transfer").register(meters));
         Counter.builder("transfer_decisions_total").tag("lane", verdict.lane().name())
                 .tag("outcome", decided.getStatus().name()).register(meters).increment();
+        List<String> codes = new java.util.ArrayList<>(verdict.fired());
+        if (check == Prechecks.Outcome.RED_FLAG) {
+            codes.add("ASSISTANT_RED_FLAG");
+        }
         log.info("transfer_decided id={} lane={} status={} reason={} rules={}", decided.getId(), decided.getLane(),
-                decided.getStatus(), decided.getHoldReason(), verdict.fired());
+                decided.getStatus(), decided.getHoldReason(), codes);
         long newBalance = wallets.balanceOf(userId).orElse(balance);
         return new Created(views.of(decided, userId).withBalance(newBalance), true);
     }
@@ -461,7 +521,14 @@ class TransferService {
                 // P28a fields join the hash only when sent, so requests from older apps keep their hash.
                 + (s.callActive() == null ? "" : "\ncall=" + s.callActive())
                 + (s.screenCaptured() == null ? "" : "\nscreen=" + s.screenCaptured())
-                + (request.pauseAnswer() == null ? "" : "\npause=" + request.pauseAnswer());
+                + (request.pauseAnswer() == null ? "" : "\npause=" + request.pauseAnswer())
+                // P29 fields, likewise only when sent.
+                + (s.amountEdits() == null ? "" : "\nedits=" + s.amountEdits())
+                + (s.confirmDwellMs() == null ? "" : "\ndwell=" + s.confirmDwellMs())
+                + (s.backtracks() == null ? "" : "\nback=" + s.backtracks())
+                + (s.screenSharedEarlier() == null ? "" : "\nshared=" + s.screenSharedEarlier())
+                + (s.sensitiveInCall() == null ? "" : "\nsensitive=" + s.sensitiveInCall())
+                + (request.precheckId() == null ? "" : "\nprecheck=" + request.precheckId());
         try {
             return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
                     .digest(canonical.getBytes(StandardCharsets.UTF_8)));

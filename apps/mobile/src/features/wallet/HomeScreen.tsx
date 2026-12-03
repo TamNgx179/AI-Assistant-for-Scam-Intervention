@@ -50,12 +50,14 @@ export function HomeScreen() {
   const pending=useQuery({queryKey:['pending-transfer',me?.id],queryFn:()=>pendingIntent(me!.id),enabled:!!me,staleTime:0});
   const [showBalance, setShowBalance] = useState(false);
   // P28a rule 68: hidden while the screen is shared, whatever the eye toggle says.
-  const { sharing } = useSafetySignals();
+  // P29 rule 72: revealing the balance or copying the account number during a call is a score signal.
+  const { sharing, markSensitive } = useSafetySignals();
   useSecureWindow();
   const visible = showBalance && !sharing;
 
   const copyAccount = async () => {
     if (!me) return;
+    markSensitive?.();
     await Clipboard.setStringAsync(me.accountNumber);
     void Haptics.selectionAsync().catch(() => undefined);
     toast('Đã sao chép số tài khoản');
@@ -98,7 +100,10 @@ export function HomeScreen() {
                 accessibilityRole="button"
                 accessibilityLabel={showBalance ? 'Ẩn số dư' : 'Hiện số dư'}
                 disabled={sharing}
-                onPress={() => setShowBalance((value) => !value)}
+                onPress={() => {
+                if (!showBalance) markSensitive?.();
+                setShowBalance((value) => !value);
+              }}
                 style={styles.eye}
               >
                 {showBalance ? <EyeOff size={20} color={colors.white} /> : <Eye size={20} color={colors.white} />}

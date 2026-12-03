@@ -67,19 +67,19 @@ describe('assistant screen', () => {
 
     expect(await screen.findByText('Trợ lý an toàn Secure Shark')).toBeTruthy();
     expect(screen.getByText(/Đừng gửi mã OTP, mật khẩu hay mã PIN/)).toBeTruthy();
-    await fireEvent.press(screen.getByRole('button', { name: 'Bị đòi mã OTP thì làm gì?' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Công an, ngân hàng có bao giờ yêu cầu chuyển tiền qua điện thoại không?' }));
 
-    expect(await screen.findByText('Bị đòi mã OTP thì làm gì?')).toBeTruthy();
+    expect(await screen.findByText('Công an, ngân hàng có bao giờ yêu cầu chuyển tiền qua điện thoại không?')).toBeTruthy();
     expect(screen.getByLabelText('Trợ lý đang trả lời')).toBeTruthy();
     answer.release();
 
     expect(await screen.findByText('Đừng đọc mã OTP cho ai.')).toBeTruthy();
     expect(screen.queryByLabelText('Trợ lý đang trả lời')).toBeNull();
     const first = api.calls('POST', PATH)[0].body as { clientMessageId: string; text: string };
-    expect(first.text).toBe('Bị đòi mã OTP thì làm gì?');
+    expect(first.text).toBe('Công an, ngân hàng có bao giờ yêu cầu chuyển tiền qua điện thoại không?');
     expect(first.clientMessageId).toMatch(/^[0-9a-f-]{36}$/);
     // The starting questions are gone once there is history; the latest answer's suggestions remain.
-    expect(screen.queryByRole('button', { name: 'Các kiểu lừa đảo phổ biến' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Người gọi bảo giữ bí mật, không được cúp máy thì sao?' })).toBeNull();
 
     const followUp = deferredAnswer();
     api.on('POST', PATH, followUp.handler);
@@ -134,7 +134,7 @@ describe('assistant screen', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Tuỳ chọn' }));
     await waitFor(() => expect(api.calls('DELETE', PATH)).toHaveLength(1));
     await waitFor(() => expect(screen.queryByText('Câu cũ')).toBeNull());
-    expect(screen.getByRole('button', { name: 'Các kiểu lừa đảo phổ biến' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Người gọi bảo giữ bí mật, không được cúp máy thì sao?' })).toBeTruthy();
   });
 
   // AC-7: flag off

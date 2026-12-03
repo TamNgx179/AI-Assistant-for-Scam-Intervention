@@ -60,9 +60,15 @@ export function useSendTransfer(owner: string | undefined, collector: BehaviourC
           amountMinor: Number(draft.amount),
           note: draft.note,
           // P28a: the call / screen state at this moment (null when unknown).
-          signals: { ...(snapshot?.signals ?? draft.signals), ...signalValues(live.current) },
+          // P29: the score signals sent with the precheck, unchanged, so the chat time is not hesitation.
+          signals: {
+            ...(snapshot?.signals ?? draft.signals),
+            ...(draft.scoreSignals ?? { amountEdits: draft.amountEdits, backtracks: Math.max(0, draft.reviewVisits - 1) }),
+            ...signalValues(live.current),
+          },
           sessionId: snapshot?.sessionId ?? draft.sessionId,
           ...(draft.pauseAnswer ? { pauseAnswer: draft.pauseAnswer } : {}),
+          ...(draft.precheckId ? { precheckId: draft.precheckId } : {}),
         });
       }
       if (epoch !== sessionEpoch()) return false;

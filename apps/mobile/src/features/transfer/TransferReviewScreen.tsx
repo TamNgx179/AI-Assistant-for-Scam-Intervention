@@ -1,6 +1,6 @@
 import { router, useFocusEffect } from 'expo-router';
 import { ShieldCheck } from 'lucide-react-native';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { messageFor } from '@/api/messages';
@@ -51,14 +51,18 @@ export function TransferReviewScreen() {
   const safety = useSafetySignals();
   const { isOn } = useFeatures();
   const [checking, setChecking] = useState(false);
+  // P29: time on this screen before "Chuyển tiền" (confirmDwellMs), from the latest focus.
+  const focusedAt = useRef(Date.now());
   useSecureWindow();
   // P28a rule 68: sharing closes an open PIN sheet; confirmation stays locked until it stops.
   useEffect(() => {
     if (safety.sharing) setSheet(false);
   }, [safety.sharing]);
   // P28a: back from "Khoan đã" with "Vẫn chuyển" or "Nói chuyện với trợ lý": ask for the PIN.
+  // P29: back from the assistant chat with "Vẫn chuyển": ask for the PIN too.
   useFocusEffect(
     useCallback(() => {
+      focusedAt.current = Date.now();
       const state = useTransferDraft.getState();
       if (state.resumePin) {
         state.set({ resumePin: false });
@@ -102,15 +106,17 @@ export function TransferReviewScreen() {
     );
   }
 
-  const showPin = () => {
-    if (safety.call === 'active') collector?.add('sensitive_screen_in_call');
-    setSheet(true);
-  };
+  // P29: opening the PIN is no longer "sensitive_screen_in_call"; that signal now means the balance,
+  // the receive QR or the account number was opened during a call (SafetySignals.markSensitive).
+  const showPin = () => setSheet(true);
   const open = async () => {
     setError('');
     if (safety.sharing || checking) return;
-    // A pending intent is re-sent with its own key; a pause already answered is not asked again.
-    if (intent || draft.pauseAnswer || !isOn('PAUSE_CHECK') || !draft.recipient) {
+    // A pending intent is re-sent with its own key; a pause already answered is not asked again, and
+    // neither is a P29 chat already held for this very recipient and amount.
+    const chatted = !!draft.precheckId && draft.risk?.precheckId === draft.precheckId
+      && draft.risk.recipient === draft.recipient?.accountNumber && draft.risk.amountMinor === Number(draft.amount);
+    if (intent || draft.pauseAnswer || chatted || !isOn('PAUSE_CHECK') || !draft.recipient) {
       showPin();
       return;
     }
@@ -120,14 +126,38 @@ export function TransferReviewScreen() {
     try {
       await Promise.race([collector?.flush(), new Promise((resolve) => setTimeout(resolve, 1200))]);
       const snapshot = collector?.snapshot();
+      // P29 (rule 72): these are sent again unchanged with the transfer, so time spent in the chat
+      // does not count as hesitation.
+      const scoreSignals = {
+        amountEdits: draft.amountEdits,
+        backtracks: Math.max(0, draft.reviewVisits - 1),
+        confirmDwellMs: Math.min(3_600_000, Math.max(0, Date.now() - focusedAt.current)),
+      };
       const result = await fd.precheckTransfer({
         recipient: draft.recipient.accountNumber,
         amountMinor: Number(draft.amount),
-        signals: { ...(snapshot?.signals ?? draft.signals ?? { msFromOpenToConfirm: 0, accountPasted: false, backgroundCount: 0, confirmAttempts: 1 }), ...signalValues(safety) },
+        signals: {
+          ...(snapshot?.signals ?? draft.signals ?? { msFromOpenToConfirm: 0, accountPasted: false, backgroundCount: 0, confirmAttempts: 1 }),
+          ...scoreSignals,
+          ...signalValues(safety),
+        },
         sessionId: snapshot?.sessionId ?? draft.sessionId,
       });
       if (epoch !== sessionEpoch()) return;
-      if (result.pause) {
+      draft.set({ scoreSignals, precheckId: null });
+      if ((result.level === 'WARN' || result.level === 'HIGH') && result.precheckId) {
+        // P29: warning, then the assistant chat; "Vẫn chuyển" there brings the PIN back here.
+        draft.set({
+          risk: {
+            level: result.level,
+            topReasons: result.topReasons ?? result.reasons,
+            precheckId: result.precheckId,
+            recipient: draft.recipient.accountNumber,
+            amountMinor: Number(draft.amount),
+          },
+        });
+        router.push('/transfer/warning');
+      } else if (result.pause) {
         draft.set({ pause: { reasons: result.reasons, question: result.question } });
         router.push('/transfer/pause');
       } else {

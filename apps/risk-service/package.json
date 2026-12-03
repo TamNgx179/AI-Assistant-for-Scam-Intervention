@@ -1,0 +1,19 @@
+{
+  "name": "risk-service",
+  "version": "0.2.0",
+  "private": true,
+  "description": "risk-service of Secure Shark (P29): fixed rules for ScoreSession, Assess, Converse and a fallback AnalyzeConversation, written presets and DeepSeek for the assistant.",
+  "main": "src/server.js",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@grpc/grpc-js": "1.14.7",
+    "@grpc/proto-loader": "0.8.1",
+    "grpc-health-check": "2.1.0"
+  }
+}

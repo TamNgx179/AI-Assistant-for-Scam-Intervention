@@ -71,6 +71,23 @@ jobs:
           npm ci
           npm test
 
+  risk-service:
+    name: risk-service (node --test, no network, no key)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: apps/risk-service/package-lock.json
+      # DeepSeek is mocked in the tests; no secret is configured or needed here.
+      - working-directory: apps/risk-service
+        run: |
+          npm ci
+          npm test
+
   mobile:
     name: Mobile (tsc, jest)
     runs-on: ubuntu-24.04

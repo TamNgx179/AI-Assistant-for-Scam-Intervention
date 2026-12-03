@@ -15,6 +15,7 @@ const REASONS: Record<string, string> = {
   RULES: 'Dấu hiệu thao tác cần xác minh', AI_RISK: 'Kết quả đánh giá cần xác minh', AI_UNAVAILABLE: 'Dùng xác minh dự phòng',
   REDIS_DEGRADED: 'Dùng xác minh dự phòng', SESSION_RISK: 'Dấu hiệu rủi ro trong phiên',
   CHAT_RISK: 'Rủi ro từ tin nhắn với người nhận',
+  RISK_SCORE_HIGH: 'Điểm rủi ro cao trước khi xác nhận', RISK_SCORE_WARN: 'Điểm rủi ro cần trò chuyện với trợ lý',
 };
 export const reasonText = (value: string | null) => value ? REASONS[value] ?? 'Cần xác minh giao dịch' : 'Không có yêu cầu giữ lệnh';
 const RECOMMENDATIONS: Record<string, string> = {

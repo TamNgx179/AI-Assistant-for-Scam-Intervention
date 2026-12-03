@@ -31,7 +31,7 @@ Secure Shark là **ví điện tử nội bộ**: người dùng chuyển tiền
 | --- | --- | --- | --- |
 | **Platform** (Java, Spring Boot, một codebase) | `platform-api` | REST cho app và web console: tài khoản, ví, danh bạ, thiết bị, feature flag; sau này tín hiệu phiên, quyết định giữ / thả, outbox | Có (P2–P10) |
 | | `platform-worker` | Cùng file JAR, profile `worker`: gửi thông báo đẩy qua FCM; sau này read model, hết hạn hold, dọn dẹp | Có phần push (P6) |
-| **AI service** (người khác sở hữu) | `ai-service` | gRPC `ScoreSession`, `Assess`, `Converse`. Repo này giữ contract `.proto`, adapter phía platform và bản stub Node | Contract + stub (P3) |
+| **AI service** (người khác sở hữu) | `ai-service` | gRPC `ScoreSession`, `Assess`, `Converse`. Repo này giữ contract `.proto`, adapter phía platform, bản stub Node và từ P29 `apps/risk-service` chạy trên server (thay được qua `AI_SERVICE_TARGET`) | Contract + stub (P3), risk-service (P29) |
 
 Hạ tầng:
 - PostgreSQL + PostGIS 16 (nguồn chuẩn);
@@ -159,6 +159,7 @@ AI-Assistant-for-Scam-Intervention/
         arch/ModuleBoundaryTest.java     # ArchUnit
   proto/ai/v1/risk.proto                 # contract ScoreSession / Assess / Converse
   stubs/ai-stub/                         # stub gRPC Node cho dev và demo
+apps/risk-service/                     # P29: service chạy trên server cho ScoreSession, Assess, Converse, AssistantChat (luật cố định, kho câu hỏi, DeepSeek)
   deploy/
     compose.yaml                         # local: PostgreSQL, Redis, RabbitMQ, Prometheus, Grafana
     prometheus/ grafana/ rabbitmq/ scripts/

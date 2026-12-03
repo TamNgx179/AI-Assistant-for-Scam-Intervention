@@ -19,7 +19,46 @@ import org.springframework.validation.annotation.Validated;
 @Validated
 public record AppProperties(@Valid @NotNull Ai ai, @Valid @NotNull Auth auth, @Valid @NotNull Mail mail,
         @Valid @NotNull Push push, @Valid @NotNull Outbox outbox, @Valid @NotNull Transfer transfer,
-        @Valid @NotNull Session session, @Valid @NotNull Chat chat, @Valid @NotNull Assistant assistant) {
+        @Valid @NotNull Session session, @Valid @NotNull Chat chat, @Valid @NotNull Assistant assistant,
+        @Valid @NotNull RiskScore riskScore) {
+    /**
+     * P29 log-odds scorecard (docs/spec.md rules 71-79): {@code logit = intercept + sum of weights},
+     * {@code p = 1 / (1 + e^-logit)}. Correlated signals share a group whose total is capped. WARN from
+     * {@code warnAt}, HIGH from {@code highAt}. A WARN / HIGH precheck lives {@code precheckTtl}; its
+     * assistant chat allows {@code chatPerHour} messages per user and hour.
+     */
+    public record RiskScore(
+            @jakarta.validation.constraints.DecimalMax("0.0") double intercept,
+            @jakarta.validation.constraints.DecimalMin("0.01") @jakarta.validation.constraints.DecimalMax("0.99") double warnAt,
+            @jakarta.validation.constraints.DecimalMin("0.01") @jakarta.validation.constraints.DecimalMax("0.99") double highAt,
+            @NotNull @DurationMin(minutes = 1) Duration precheckTtl,
+            @Min(1) int chatPerHour,
+            @Valid @NotNull Caps caps,
+            @Valid @NotNull Weights weights,
+            @Valid @NotNull Triggers triggers) {
+    }
+
+    /** Upper bound of each correlated group's total, so related signals are not counted twice. */
+    public record Caps(@jakarta.validation.constraints.DecimalMin("0.0") double call,
+            @jakarta.validation.constraints.DecimalMin("0.0") double control,
+            @jakarta.validation.constraints.DecimalMin("0.0") double clumsy) {
+    }
+
+    /** ln(likelihood ratio) of each signal; research priors until real outcomes are available. */
+    public record Weights(double callActive, double callNewRecipient, double sensitiveInCall, double newRecipient,
+            double screenSharedEarlier, double remoteAccess, double drainsBalance, double largeShare,
+            double rapidNewPayees, double appSwitching, double amountEdits, double hesitation, double accountPasted,
+            double night) {
+    }
+
+    /** When a counted or ratio signal is present. */
+    public record Triggers(
+            @jakarta.validation.constraints.DecimalMin("0.1") @jakarta.validation.constraints.DecimalMax("1.0") double drainsRatio,
+            @jakarta.validation.constraints.DecimalMin("0.1") @jakarta.validation.constraints.DecimalMax("1.0") double largeShareRatio,
+            @Min(1) int backgroundCount, @Min(1) int amountEdits, @Min(1000) long dwellMs, @Min(1) int backtracks,
+            @NotNull @DurationMin(minutes = 1) Duration rapidWindow) {
+    }
+
 
     /**
      * In-app safety assistant (P19, api only). Each user may ask {@code messagesPerMinute} questions a
@@ -64,9 +103,7 @@ public record AppProperties(@Valid @NotNull Ai ai, @Valid @NotNull Auth auth, @V
             @Min(1) int backgroundCountHold,
             @Min(1) int confirmAttemptsHold,
             @jakarta.validation.constraints.DecimalMin("1.0") double amountVsBaselineHold,
-            @jakarta.validation.constraints.DecimalMin("0.1") double greenAmountRatio,
-            // P28a, docs/spec.md rule 63: a transfer of at least this share of the balance before it is held.
-            @jakarta.validation.constraints.DecimalMin("0.1") @jakarta.validation.constraints.DecimalMax("1.0") double drainsBalanceRatio) {
+            @jakarta.validation.constraints.DecimalMin("0.1") double greenAmountRatio) {
     }
 
     /**

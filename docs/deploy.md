@@ -14,7 +14,7 @@ Chỉ Caddy mở cổng ra ngoài. PostgreSQL, Redis, RabbitMQ, cổng api/worke
 | `deploy/compose.prod.yaml` | Stack production: postgres:16-alpine, redis, rabbitmq, ai (stub), api, worker, caddy; healthcheck, thứ tự khởi động, giới hạn RAM |
 | `deploy/Caddyfile` | HTTPS, `/v1/*` → api, `/actuator/*` → 404, còn lại → web review |
 | `deploy/env.prod.example` | Tên các biến cần điền (không có giá trị) |
-| `deploy/docker/*.Dockerfile` | Image platform (copy JAR, không build Gradle trên server) và ai-stub |
+| `deploy/docker/*.Dockerfile` | Image platform (copy JAR, không build Gradle trên server) và risk-service (`apps/risk-service`, P29) |
 | `deploy/scripts/server-setup.sh` | Cài Docker, swap 2 GB, thư mục trên server (chạy 1 lần) |
 | `deploy/scripts/ship.sh` | Build JAR + web ở máy dev, đóng gói, chép lên server, khởi động lại, kiểm tra nhanh |
 | `deploy/scripts/smoke.sh` | Kiểm tra nhanh sau mỗi lần deploy |
@@ -79,7 +79,11 @@ exit
 | `MAIL_PROVIDER` (`log` hoặc `brevo`), `MAIL_FROM`, `BREVO_API_KEY` | Brevo dashboard nếu gửi mail thật | Key có |
 | `PUSH_PROVIDER` (`log` hoặc `fcm`), `FIREBASE_PROJECT_ID` | Firebase Console | Không |
 | File service account Firebase | Firebase Console → Service accounts; chép lên `~/secure-shark/secrets/firebase-service-account.json`, rồi `sudo chown 999:999` và `sudo chmod 400` file đó (xem "Bật thông báo đẩy thật") | Có |
-| `AI_SERVICE_TARGET` | Để trống = dùng stub; khi đội AI bàn giao: `static://<host>:<port>` | Không |
+| `AI_SERVICE_TARGET` | Để trống = dùng risk-service đi kèm (`static://ai:50051`); khi đội AI bàn giao bản khác: `static://<host>:<port>` | Không |
+| `DEEPSEEK_API_KEY` | DeepSeek Platform → API keys (P29). Chỉ container `ai` nhận; compose xoá biến này khỏi api và worker. Để trống = trợ lý chỉ dùng câu soạn sẵn và câu dự phòng | Có |
+| `DEEPSEEK_MODEL` | Mặc định `deepseek-flash` | Không |
+
+Đổi `DEEPSEEK_API_KEY` trong `.env.prod` xong thì chỉ cần khởi động lại `ai`: `cd ~/secure-shark && docker compose -f compose.yaml --env-file .env.prod up -d ai`. Log `ai` chỉ ghi số token và độ trễ, không ghi nội dung hay key.
 
 Chép file Firebase (nếu dùng `fcm`): `scp -i "$KEY" <đường-dẫn-file-json> "$HOST":secure-shark/secrets/firebase-service-account.json`.
 

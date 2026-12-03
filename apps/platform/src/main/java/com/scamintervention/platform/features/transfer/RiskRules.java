@@ -82,23 +82,8 @@ final class RiskRules {
      */
     static Verdict evaluate(boolean newRecipient, long amountMinor, Double baseline, SignalsDto signals,
             AppProperties.Transfer config, SessionScores.Score session) {
-        return evaluate(newRecipient, amountMinor, baseline, null, signals, config, session, false);
-    }
-
-    /**
-     * P28a (docs/spec.md rules 61–63) adds two holds. {@code balanceMinor} is the sender's balance
-     * before the transfer ({@code null}: unknown, the rule is skipped); {@code callSignal} is the
-     * SIGNAL_CALL flag. Both rules only add to {@code fired}, so they can only send a transfer to red.
-     */
-    static Verdict evaluate(boolean newRecipient, long amountMinor, Double baseline, Long balanceMinor, SignalsDto signals,
-            AppProperties.Transfer config, SessionScores.Score session, boolean callSignal) {
+        // P29: the P28a holds CALL_ACTIVE_NEW_RECIPIENT and DRAINS_BALANCE are signals of RiskScorecard now.
         List<String> fired = new ArrayList<>();
-        if (callSignal && newRecipient && Boolean.TRUE.equals(signals.callActive())) {
-            fired.add("CALL_ACTIVE_NEW_RECIPIENT");
-        }
-        if (balanceMinor != null && balanceMinor > 0 && amountMinor >= config.drainsBalanceRatio() * balanceMinor) {
-            fired.add("DRAINS_BALANCE");
-        }
         boolean fastConfirm = signals.msFromOpenToConfirm() < config.fastConfirmMs();
         boolean background = signals.backgroundCount() >= config.backgroundCountHold();
         if (newRecipient && (signals.accountPasted() || fastConfirm || background)) {

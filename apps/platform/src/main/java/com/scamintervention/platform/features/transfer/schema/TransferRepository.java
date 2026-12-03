@@ -25,6 +25,17 @@ public interface TransferRepository extends JpaRepository<TransferEntity, UUID> 
             """, nativeQuery = true)
     boolean hasReleasedTo(UUID userId, UUID recipientId);
 
+    /**
+     * P29 rapid_repeat_new_payee: recipients other than {@code excluding} that the sender first
+     * sent to (any status) at or after {@code since}.
+     */
+    @Query(value = """
+            SELECT count(*) FROM (SELECT recipient_id FROM transfer
+                                  WHERE user_id = :userId AND recipient_id <> :excluding
+                                  GROUP BY recipient_id HAVING min(created_at) >= :since) recent
+            """, nativeQuery = true)
+    long newRecipientsSince(UUID userId, UUID excluding, Instant since);
+
     /** Median amount of the sender's last {@code size} released transfers, or null without any. */
     @Query(value = """
             SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY amount_minor)

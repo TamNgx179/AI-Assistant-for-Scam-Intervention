@@ -57,7 +57,7 @@ export function TransferAmountScreen(){
     if(!active||epoch!==sessionEpoch())return;
     if(recipient.self){setError('Không thể chuyển tiền cho chính bạn.');return;}
     if(draft.owner!==owner||draft.recipient?.accountNumber!==recipient.accountNumber)
-      draft.set({owner,recipient,amount:'',note:'',intent:null});
+      draft.set({owner,recipient,amount:'',note:'',intent:null,amountEdits:0,amountShrinking:false,reviewVisits:0,risk:null,precheckId:null,scoreSignals:null});
     setRecipientReady(true);
    }catch(e){if(active&&epoch===sessionEpoch())setError(messageFor(e));}
   })();
@@ -72,12 +72,20 @@ export function TransferAmountScreen(){
   value?.add('confirm_tap');await Promise.race([value?.flush(),new Promise(resolve=>setTimeout(resolve,1200))]);
   if(epoch!==sessionEpoch())return;
   draft.set(value?.snapshot()??{signals:{msFromOpenToConfirm:0,accountPasted:false,backgroundCount:0,confirmAttempts:1}});
+  // P29: every visit after the first means the user came back from review (backtracks).
+  draft.set({reviewVisits:useTransferDraft.getState().reviewVisits+1});
   setBusy(false);router.push('/transfer/review');
  };
  if(recover)return <Screen title="Lệnh chưa rõ kết quả" back><Notice message="Bạn có một lệnh cần kiểm tra kết quả trước khi tạo lệnh mới."/>
   <Button title="Kiểm tra lệnh trước" onPress={()=>router.replace('/transfer/review')}/></Screen>;
  const ready=!!draft.recipient&&draft.owner===owner&&draft.recipient.accountNumber===account&&recipientReady;
- const setAmount=(digits:string)=>{draft.set({amount:digits.replace(/\D/g,'').replace(/^0+/,'').slice(0,8)});collector.current?.add('amount_edit',{count:1});};
+ // P29: a correction starts when the amount gets shorter after it was growing (amountEdits).
+ const setAmount=(digits:string)=>{
+  const value=digits.replace(/\D/g,'').replace(/^0+/,'').slice(0,8);const state=useTransferDraft.getState();
+  const shrinking=value.length<state.amount.length;
+  draft.set({amount:value,amountShrinking:shrinking,amountEdits:Math.min(100,state.amountEdits+(shrinking&&!state.amountShrinking?1:0))});
+  collector.current?.add('amount_edit',{count:1});
+ };
  return <Screen title="Chuyển tiền tới" back footer={<Button title="Tiếp tục" loading={busy} disabled={!valid||!ready} onPress={()=>void next()}/>}>
   {error&&<Notice tone="danger" message={error}/>}
   {hint&&<Notice message="Bạn đang trong cuộc gọi. Nếu ai đó đang hướng dẫn bạn chuyển tiền, hãy dừng lại."/>}
