@@ -1,0 +1,300 @@
+{"id": "02-0005", "labels": ["money_request", "urgency"]}
+{"id": "07-0105", "labels": []}
+{"id": "08-0045", "labels": []}
+{"id": "07-0255", "labels": []}
+{"id": "06-0004", "labels": ["money_request"]}
+{"id": "08-0191", "labels": []}
+{"id": "01-0237", "labels": ["urgency", "credential_request"]}
+{"id": "03-0268", "labels": ["secrecy"]}
+{"id": "02-0283", "labels": []}
+{"id": "05-0103", "labels": ["credential_request"]}
+{"id": "03-0108", "labels": ["reward"]}
+{"id": "01-0103", "labels": []}
+{"id": "08-0113", "labels": []}
+{"id": "01-0243", "labels": []}
+{"id": "01-0009", "labels": ["threat", "authority", "money_request"]}
+{"id": "07-0140", "labels": []}
+{"id": "06-0105", "labels": []}
+{"id": "03-0017", "labels": ["money_request", "reward"]}
+{"id": "07-0051", "labels": []}
+{"id": "05-0259", "labels": []}
+{"id": "03-0158", "labels": []}
+{"id": "04-0172", "labels": ["money_request"]}
+{"id": "03-0291", "labels": ["reward"]}
+{"id": "07-0296", "labels": []}
+{"id": "05-0186", "labels": ["app_install"]}
+{"id": "08-0240", "labels": ["credential_request"]}
+{"id": "07-0077", "labels": []}
+{"id": "03-0132", "labels": ["reward"]}
+{"id": "06-0173", "labels": ["money_request"]}
+{"id": "06-0026", "labels": ["money_request"]}
+{"id": "05-0047", "labels": ["threat", "urgency", "authority"]}
+{"id": "02-0266", "labels": []}
+{"id": "03-0260", "labels": ["authority", "money_request", "reward", "urgency"]}
+{"id": "01-0185", "labels": ["authority", "threat", "credential_request", "urgency"]}
+{"id": "03-0196", "labels": ["reward"]}
+{"id": "02-0087", "labels": ["money_request"]}
+{"id": "01-0268", "labels": ["urgency", "threat"]}
+{"id": "04-0148", "labels": ["money_request"]}
+{"id": "07-0052", "labels": []}
+{"id": "06-0271", "labels": []}
+{"id": "05-0071", "labels": []}
+{"id": "04-0101", "labels": ["money_request", "urgency"]}
+{"id": "05-0085", "labels": ["credential_request"]}
+{"id": "03-0284", "labels": ["secrecy"]}
+{"id": "03-0147", "labels": ["secrecy", "authority"]}
+{"id": "08-0228", "labels": ["credential_request"]}
+{"id": "07-0235", "labels": []}
+{"id": "01-0203", "labels": []}
+{"id": "01-0031", "labels": ["secrecy", "threat", "authority"]}
+{"id": "08-0014", "labels": []}
+{"id": "05-0293", "labels": []}
+{"id": "01-0295", "labels": ["secrecy", "authority"]}
+{"id": "04-0113", "labels": ["money_request"]}
+{"id": "04-0053", "labels": ["money_request", "credential_request"]}
+{"id": "02-0253", "labels": ["urgency", "secrecy"]}
+{"id": "05-0287", "labels": []}
+{"id": "04-0103", "labels": []}
+{"id": "01-0158", "labels": ["reward", "money_request"]}
+{"id": "05-0217", "labels": ["reward", "credential_request"]}
+{"id": "08-0230", "labels": ["credential_request"]}
+{"id": "06-0074", "labels": []}
+{"id": "01-0096", "labels": ["secrecy", "credential_request"]}
+{"id": "06-0121", "labels": ["money_request"]}
+{"id": "08-0114", "labels": []}
+{"id": "01-0153", "labels": ["money_request", "secrecy"]}
+{"id": "07-0115", "labels": []}
+{"id": "02-0220", "labels": ["secrecy"]}
+{"id": "08-0192", "labels": []}
+{"id": "05-0266", "labels": ["credential_request", "authority"]}
+{"id": "05-0119", "labels": ["credential_request", "reward"]}
+{"id": "03-0041", "labels": ["reward", "app_install"]}
+{"id": "03-0056", "labels": ["reward"]}
+{"id": "03-0197", "labels": ["reward", "money_request"]}
+{"id": "05-0122", "labels": ["threat", "urgency", "credential_request"]}
+{"id": "06-0274", "labels": []}
+{"id": "03-0187", "labels": []}
+{"id": "08-0027", "labels": []}
+{"id": "01-0008", "labels": ["authority", "credential_request", "threat"]}
+{"id": "02-0136", "labels": ["money_request"]}
+{"id": "06-0110", "labels": ["money_request"]}
+{"id": "03-0271", "labels": ["app_install", "reward"]}
+{"id": "05-0084", "labels": ["credential_request"]}
+{"id": "01-0136", "labels": ["secrecy", "authority", "money_request"]}
+{"id": "04-0047", "labels": ["credential_request"]}
+{"id": "06-0251", "labels": ["money_request", "urgency"]}
+{"id": "07-0018", "labels": []}
+{"id": "02-0244", "labels": ["urgency"]}
+{"id": "01-0258", "labels": ["reward", "credential_request", "urgency"]}
+{"id": "03-0286", "labels": []}
+{"id": "01-0002", "labels": []}
+{"id": "03-0137", "labels": ["reward"]}
+{"id": "04-0107", "labels": ["money_request"]}
+{"id": "05-0155", "labels": ["app_install"]}
+{"id": "07-0122", "labels": []}
+{"id": "05-0223", "labels": ["credential_request"]}
+{"id": "03-0131", "labels": ["reward", "money_request", "urgency"]}
+{"id": "02-0153", "labels": ["money_request"]}
+{"id": "07-0111", "labels": []}
+{"id": "02-0252", "labels": []}
+{"id": "04-0106", "labels": ["credential_request", "money_request"]}
+{"id": "03-0025", "labels": ["money_request"]}
+{"id": "06-0262", "labels": ["money_request"]}
+{"id": "02-0026", "labels": ["urgency", "secrecy"]}
+{"id": "05-0040", "labels": ["authority", "app_install", "urgency"]}
+{"id": "01-0019", "labels": ["authority"]}
+{"id": "06-0006", "labels": ["urgency"]}
+{"id": "02-0228", "labels": []}
+{"id": "06-0012", "labels": ["urgency", "money_request"]}
+{"id": "01-0026", "labels": ["authority", "threat"]}
+{"id": "02-0259", "labels": []}
+{"id": "07-0156", "labels": []}
+{"id": "07-0234", "labels": []}
+{"id": "03-0106", "labels": ["reward", "money_request", "urgency"]}
+{"id": "08-0042", "labels": []}
+{"id": "08-0136", "labels": []}
+{"id": "08-0073", "labels": []}
+{"id": "08-0031", "labels": []}
+{"id": "01-0012", "labels": ["urgency", "threat", "authority"]}
+{"id": "05-0170", "labels": ["app_install", "authority"]}
+{"id": "07-0233", "labels": []}
+{"id": "05-0296", "labels": []}
+{"id": "08-0037", "labels": []}
+{"id": "04-0263", "labels": []}
+{"id": "02-0225", "labels": []}
+{"id": "02-0040", "labels": ["money_request"]}
+{"id": "05-0158", "labels": ["app_install"]}
+{"id": "01-0240", "labels": ["credential_request", "reward", "urgency"]}
+{"id": "07-0005", "labels": []}
+{"id": "04-0269", "labels": []}
+{"id": "01-0253", "labels": ["credential_request", "secrecy"]}
+{"id": "04-0234", "labels": ["reward", "urgency"]}
+{"id": "04-0229", "labels": []}
+{"id": "04-0115", "labels": ["money_request"]}
+{"id": "06-0188", "labels": ["secrecy"]}
+{"id": "02-0139", "labels": ["money_request", "secrecy"]}
+{"id": "03-0297", "labels": []}
+{"id": "07-0206", "labels": []}
+{"id": "06-0001", "labels": ["money_request", "urgency"]}
+{"id": "06-0043", "labels": ["money_request", "urgency"]}
+{"id": "06-0129", "labels": ["money_request"]}
+{"id": "06-0002", "labels": ["money_request"]}
+{"id": "07-0023", "labels": []}
+{"id": "05-0005", "labels": ["reward", "urgency", "authority"]}
+{"id": "07-0021", "labels": []}
+{"id": "08-0086", "labels": []}
+{"id": "08-0060", "labels": []}
+{"id": "02-0147", "labels": ["money_request", "urgency"]}
+{"id": "06-0120", "labels": ["money_request"]}
+{"id": "04-0238", "labels": ["reward", "credential_request"]}
+{"id": "06-0177", "labels": ["urgency", "money_request"]}
+{"id": "08-0030", "labels": []}
+{"id": "03-0202", "labels": ["reward"]}
+{"id": "02-0111", "labels": ["authority", "money_request"]}
+{"id": "07-0074", "labels": []}
+{"id": "05-0019", "labels": ["threat"]}
+{"id": "08-0099", "labels": []}
+{"id": "07-0022", "labels": []}
+{"id": "02-0008", "labels": ["money_request"]}
+{"id": "06-0033", "labels": ["money_request"]}
+{"id": "03-0168", "labels": ["authority", "reward", "money_request"]}
+{"id": "06-0133", "labels": ["money_request"]}
+{"id": "04-0147", "labels": ["credential_request", "money_request"]}
+{"id": "07-0058", "labels": []}
+{"id": "03-0067", "labels": ["secrecy"]}
+{"id": "02-0289", "labels": []}
+{"id": "05-0149", "labels": ["threat", "urgency"]}
+{"id": "03-0069", "labels": []}
+{"id": "07-0043", "labels": []}
+{"id": "07-0072", "labels": []}
+{"id": "01-0154", "labels": ["authority", "threat", "money_request"]}
+{"id": "05-0023", "labels": ["urgency"]}
+{"id": "03-0021", "labels": ["reward", "money_request"]}
+{"id": "06-0034", "labels": []}
+{"id": "08-0159", "labels": []}
+{"id": "05-0111", "labels": ["credential_request"]}
+{"id": "01-0260", "labels": ["authority", "threat", "money_request", "urgency"]}
+{"id": "05-0053", "labels": ["threat", "credential_request"]}
+{"id": "06-0197", "labels": ["money_request", "urgency", "threat"]}
+{"id": "03-0242", "labels": ["money_request"]}
+{"id": "01-0095", "labels": ["authority"]}
+{"id": "02-0257", "labels": []}
+{"id": "01-0270", "labels": ["authority", "credential_request"]}
+{"id": "08-0080", "labels": []}
+{"id": "08-0188", "labels": []}
+{"id": "01-0063", "labels": []}
+{"id": "04-0046", "labels": ["money_request"]}
+{"id": "07-0082", "labels": []}
+{"id": "07-0054", "labels": []}
+{"id": "01-0271", "labels": ["threat", "urgency"]}
+{"id": "01-0157", "labels": ["authority", "money_request"]}
+{"id": "07-0298", "labels": []}
+{"id": "06-0067", "labels": ["money_request"]}
+{"id": "02-0052", "labels": ["money_request"]}
+{"id": "01-0068", "labels": ["authority", "credential_request", "urgency"]}
+{"id": "04-0194", "labels": ["money_request", "reward"]}
+{"id": "05-0035", "labels": ["authority", "threat", "app_install"]}
+{"id": "05-0166", "labels": ["app_install", "credential_request"]}
+{"id": "06-0047", "labels": ["money_request"]}
+{"id": "08-0096", "labels": []}
+{"id": "04-0085", "labels": ["money_request"]}
+{"id": "04-0175", "labels": ["money_request"]}
+{"id": "02-0133", "labels": ["money_request"]}
+{"id": "02-0149", "labels": ["money_request", "urgency"]}
+{"id": "08-0257", "labels": []}
+{"id": "04-0132", "labels": []}
+{"id": "02-0116", "labels": ["authority", "money_request"]}
+{"id": "03-0104", "labels": ["reward"]}
+{"id": "02-0251", "labels": ["urgency", "secrecy"]}
+{"id": "08-0288", "labels": []}
+{"id": "07-0164", "labels": []}
+{"id": "01-0293", "labels": ["money_request"]}
+{"id": "02-0213", "labels": ["secrecy"]}
+{"id": "02-0131", "labels": ["money_request", "urgency"]}
+{"id": "06-0055", "labels": []}
+{"id": "03-0208", "labels": ["reward"]}
+{"id": "03-0018", "labels": ["money_request", "reward", "urgency"]}
+{"id": "03-0124", "labels": ["reward", "urgency", "money_request"]}
+{"id": "04-0264", "labels": ["reward", "credential_request"]}
+{"id": "04-0112", "labels": ["money_request"]}
+{"id": "02-0028", "labels": []}
+{"id": "04-0151", "labels": ["money_request"]}
+{"id": "05-0094", "labels": ["credential_request"]}
+{"id": "07-0285", "labels": []}
+{"id": "04-0174", "labels": []}
+{"id": "04-0037", "labels": ["threat"]}
+{"id": "04-0164", "labels": ["credential_request", "money_request"]}
+{"id": "06-0210", "labels": []}
+{"id": "08-0158", "labels": []}
+{"id": "01-0014", "labels": ["authority", "urgency", "threat", "credential_request"]}
+{"id": "06-0053", "labels": ["money_request", "urgency"]}
+{"id": "05-0137", "labels": ["threat", "urgency"]}
+{"id": "08-0106", "labels": []}
+{"id": "08-0249", "labels": []}
+{"id": "02-0084", "labels": ["money_request"]}
+{"id": "08-0092", "labels": []}
+{"id": "02-0177", "labels": ["credential_request", "urgency"]}
+{"id": "06-0175", "labels": ["money_request"]}
+{"id": "02-0284", "labels": []}
+{"id": "08-0217", "labels": []}
+{"id": "02-0081", "labels": ["money_request", "urgency"]}
+{"id": "06-0147", "labels": ["money_request"]}
+{"id": "02-0154", "labels": ["money_request", "urgency"]}
+{"id": "02-0241", "labels": []}
+{"id": "05-0273", "labels": []}
+{"id": "05-0100", "labels": ["credential_request", "authority"]}
+{"id": "07-0174", "labels": []}
+{"id": "02-0101", "labels": ["authority", "money_request", "urgency"]}
+{"id": "03-0252", "labels": ["reward", "money_request", "urgency"]}
+{"id": "01-0217", "labels": ["credential_request", "urgency"]}
+{"id": "04-0105", "labels": ["money_request", "urgency"]}
+{"id": "08-0211", "labels": []}
+{"id": "05-0062", "labels": ["reward", "credential_request"]}
+{"id": "07-0279", "labels": []}
+{"id": "05-0051", "labels": ["urgency", "authority"]}
+{"id": "04-0032", "labels": ["money_request"]}
+{"id": "07-0103", "labels": []}
+{"id": "06-0165", "labels": []}
+{"id": "08-0273", "labels": []}
+{"id": "05-0112", "labels": ["credential_request"]}
+{"id": "07-0218", "labels": []}
+{"id": "06-0207", "labels": ["money_request"]}
+{"id": "07-0141", "labels": []}
+{"id": "04-0123", "labels": []}
+{"id": "01-0211", "labels": ["secrecy", "credential_request"]}
+{"id": "02-0250", "labels": ["urgency"]}
+{"id": "05-0017", "labels": ["reward", "urgency"]}
+{"id": "01-0144", "labels": ["authority"]}
+{"id": "06-0294", "labels": ["money_request"]}
+{"id": "03-0240", "labels": ["reward"]}
+{"id": "07-0004", "labels": []}
+{"id": "08-0109", "labels": []}
+{"id": "08-0146", "labels": []}
+{"id": "01-0280", "labels": ["app_install", "credential_request"]}
+{"id": "05-0013", "labels": ["authority", "credential_request"]}
+{"id": "07-0125", "labels": []}
+{"id": "02-0051", "labels": ["money_request", "urgency"]}
+{"id": "04-0191", "labels": ["reward", "money_request", "urgency"]}
+{"id": "03-0129", "labels": []}
+{"id": "05-0263", "labels": ["app_install", "authority"]}
+{"id": "08-0028", "labels": []}
+{"id": "06-0008", "labels": ["money_request"]}
+{"id": "06-0104", "labels": []}
+{"id": "01-0190", "labels": ["authority", "app_install"]}
+{"id": "08-0265", "labels": []}
+{"id": "04-0039", "labels": ["reward", "money_request"]}
+{"id": "04-0267", "labels": ["reward", "credential_request"]}
+{"id": "04-0114", "labels": []}
+{"id": "08-0202", "labels": []}
+{"id": "03-0099", "labels": ["secrecy"]}
+{"id": "02-0275", "labels": []}
+{"id": "07-0290", "labels": []}
+{"id": "03-0149", "labels": ["money_request", "reward"]}
+{"id": "06-0258", "labels": ["money_request"]}
+{"id": "07-0269", "labels": []}
+{"id": "01-0056", "labels": ["threat", "authority"]}
+{"id": "04-0182", "labels": ["reward", "money_request"]}
+{"id": "03-0167", "labels": ["reward", "urgency"]}
+{"id": "04-0125", "labels": ["money_request", "urgency"]}
+{"id": "04-0031", "labels": []}
+{"id": "08-0075", "labels": []}

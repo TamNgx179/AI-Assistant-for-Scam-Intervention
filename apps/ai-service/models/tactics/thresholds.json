@@ -1,0 +1,10 @@
+{
+  "urgency": 0.775,
+  "authority": 0.4,
+  "threat": 0.75,
+  "secrecy": 0.625,
+  "reward": 0.3,
+  "money_request": 0.55,
+  "credential_request": 0.7,
+  "app_install": 0.55
+}

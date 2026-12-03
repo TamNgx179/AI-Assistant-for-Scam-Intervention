@@ -1,0 +1,8 @@
+{
+  "messages": 506,
+  "max_abs_prob_diff": 0.1401,
+  "mean_abs_prob_diff": 0.0042,
+  "decision_agreement": 0.9953,
+  "int8_mb": 134.6,
+  "fp32_mb": 390.6
+}

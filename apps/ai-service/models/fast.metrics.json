@@ -1,0 +1,30 @@
+{
+  "rows": 822,
+  "scenarios": 77,
+  "cv": "5-fold grouped by scenario",
+  "v1_plain_char_word_uncalibrated": {
+    "roc_auc": 0.9111,
+    "pr_auc": 0.926,
+    "brier": 0.1202,
+    "ece": 0.0513
+  },
+  "v2_plus_original_view_uncalibrated": {
+    "roc_auc": 0.9108,
+    "pr_auc": 0.9259,
+    "brier": 0.1189,
+    "ece": 0.0555
+  },
+  "chosen": {
+    "with_original_view": false,
+    "roc_auc": 0.9111,
+    "pr_auc": 0.926,
+    "brier": 0.1175,
+    "ece": 0.0533,
+    "calibration": "platt on out-of-fold scores"
+  },
+  "platt": {
+    "a": 1.4272,
+    "b": -0.0805
+  },
+  "note": "synthetic data; do not read as production quality"
+}

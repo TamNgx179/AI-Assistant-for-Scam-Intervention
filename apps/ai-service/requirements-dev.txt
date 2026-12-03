@@ -1,0 +1,6 @@
+-r requirements.txt
+grpcio-tools>=1.60
+pytest>=8
+pytest-asyncio>=0.23
+psutil
+# Training and exporting the tactic model use a separate GPU environment: requirements-train.txt
