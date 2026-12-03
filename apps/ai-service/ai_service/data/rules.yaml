@@ -1,0 +1,173 @@
+# L1 rules. Every pattern runs on the normalized "plain" text: lower-case, no diacritics,
+# teencode expanded ("ck" -> "chuyen khoan", "mk" -> "mat khau", "stk" -> "so tai khoan"),
+# masked tokens are "[so]", "[email]" and "[link host]".
+#
+# code      reason code returned to the platform and used by the fusion layer
+# kind      action   = asks the reader to DO something (send money, a code, install an app)
+#           pressure = tries to hurry, scare or isolate the reader
+#           bait     = offers a reward or a scheme
+# raw_patterns    (optional) run on the lower-cased text WITH diacritics, for words that collide once
+#                 the accents are stripped (bố/bỏ, chuyển/chuyên). They also accept the unaccented form.
+# unless_before   (optional) regex tested on the text right before the match; a hit cancels the
+#                 match. Used for warnings such as "khong chia se ma OTP" that look like requests.
+rules:
+  - code: OTP_REQUEST
+    kind: action
+    unless_before: '(khong|dung|chua bao gio|khong bao gio|tuyet doi khong)\s+(duoc\s+|nen\s+|hay\s+)?$'
+    patterns:
+      - '\b(gui|doc|cung cap|nhap|chia se|yeu cau|cap|cho (toi|em|anh|chi|minh))\b.{0,25}\b(otp|ma xac (nhan|thuc|minh)|ma bao mat|ma pin|ma code|ma 6 so|mat khau)\b'
+      - '\b(otp|ma xac (nhan|thuc))\b.{0,20}\b(gui|doc|cung cap|nhap|cho (toi|em|anh|chi|minh))\b'
+      - '\b(cung cap|gui|doc|cho|nhap)\b.{0,20}\b(so the|cvv|ma cvv|the tin dung|so cccd|cmnd)\b'
+      - '\b(dien|nhap|dang nhap)\b.{0,30}\b(mat khau|ma xac thuc|otp)\b'
+      - '\b(cccd|cmnd|can cuoc)\b.{0,40}\b(mat khau|otp|ma pin)\b'
+      - '\b(mat khau|otp)\b.{0,30}\b(cccd|cmnd|can cuoc)\b'
+
+  - code: SAFE_ACCOUNT
+    kind: action
+    patterns:
+      - 'tai khoan (an toan|tam giu|giam sat|kiem soat|trung gian)'
+      - '\b(chuyen|nop|gui)\b.{0,40}\b(xac minh|kiem tra tai san|phong toa|dieu tra|chung minh)\b'
+      - '\bchung minh (tien|tai san|nguon tien)\b'
+
+  - code: IMPERSONATION
+    kind: pressure
+    patterns:
+      - '\b(cong an|canh sat|vien kiem sat|toa an|bo cong an|co quan dieu tra|co quan thue|cuc thue|dien luc|buu dien|nhan vien ngan hang|chuyen vien|canh sat giao thong|cuc an ninh mang|an ninh mang|cong ty tai chinh)\b.{0,40}\b(dieu tra|lien quan|vi pham|xac minh|ho so|vu an|duong day|rua tien|no cuoc|truy na)\b'
+      - '\b(toi|em|anh|chi|minh)\s+(la|o ben|ben|dang cong tac)\b.{0,12}\b(cong an|canh sat|cuc an ninh mang|an ninh mang|vien kiem sat|toa an|ngan hang|dien luc|buu dien|cham soc khach hang|cskh)\b'
+      - '\b(la|o) (can bo|nhan vien|chuyen vien) (thue|cong an|ngan hang|toa an|vien kiem sat|dien luc|buu dien|bhxh)\b'
+      - '\b(dien luc|buu dien|cong an|ngan hang|cuc thue|can bo thue) (day|here)\b'
+      - '\bcan bo (thue|cong an|toa an)\b'
+      - '\b(ho so|vu an|duong day)\b.{0,30}\b(rua tien|ma tuy|lua dao|lien quan den (ban|anh|chi|ong|ba))\b'
+
+  - code: SECRECY
+    kind: pressure
+    patterns:
+      - '\b(khong|dung)\s+(duoc\s+|nen\s+)?(noi|ke|bao|cho biet|tiet lo|cho ai biet)\b.{0,25}\b(ai|nguoi (nha|than)|gia dinh|ngan hang|ban be|vo|chong|con cai)\b'
+      - '\bgiu bi mat\b'
+      - '\bbi mat (dieu tra|tuyet doi|tuyet mat)\b'
+    raw_patterns:
+      - '\b(không|khong|đừng|dung)\s+(được\s+|duoc\s+|nên\s+)?(nói|noi|kể|ke|báo|bao|cho biết|tiết lộ)\b.{0,25}\b(bố|mẹ|cha|ba mẹ|bố mẹ|má|ba)\b'
+      - '\b(đừng|dung)\s+(nói|noi|kể|ke|báo|bao)\b.{0,12}\b(bố|mẹ|cha|má)\b'
+
+  - code: URGENCY
+    kind: pressure
+    patterns:
+      - '\b(ngay|lien)\s+(lap tuc|bay gio|luc nay|tuc khac)\b'
+      - '\btrong (vong )?[0-9]+\s*(phut|gio|p|h)\b'
+      - '\btruoc [0-9]+\s*(h|gio|phut)\b'
+      - '\b(khan cap|gap lam|rat gap)\b'
+      - '\bhet han (hom nay|trong|luc)\b'
+      - '\b(chi con|con) [0-9]+ (phut|gio|suat|slot|ngay)\b'
+      - '\btra loi ngay\b'
+      - '\b[0-9]+ (tieng|phut|gio) nua\b'
+      - '\b(trong|truoc) (hom nay|toi nay|ngay mai)\b'
+      - '\bkhong la mat\b|\bkeo (mat|het)\b'
+
+  - code: THREAT
+    kind: pressure
+    patterns:
+      - '\b(khoa|phong toa|dong bang|tam ngung|huy|cat) (tai khoan|the|sim|so dien thoai)\b'
+      - '\b(bat|truy to|khoi to|xu ly|phat)\b.{0,15}\b(tu|hinh su|nghi van|tien)\b'
+      - '\blenh (bat|truy na|khoi to)\b'
+      - '\bse bi (khoa|bat|phat|kien|truy to|khoi to|cat)\b'
+      - '\bbi (khoa|phong toa|dong bang|tam ngung)\b'
+      - '\b(se|bi|chuan bi) cat (dien|nuoc)\b'
+      - '\bkhoi to\b'
+      - '\b(gui|thong bao|phat tan|nhan tin)\b.{0,30}\b(danh ba|noi lam viec|nguoi than|gia dinh|ban be)\b'
+      - '\b(tam giu|tich thu) (phuong tien|xe|tai san)\b'
+      - '\bphat nguoi\b'
+      - '\bbi (xoa|vo hieu hoa|dinh chi)\b'
+
+  - code: REMOTE_APP
+    kind: action
+    patterns:
+      - '\b(tai|cai|cai dat|download|tai ve)\b.{0,15}\b(app|ung dung|apk|phan mem)\b'
+      - '\b(teamviewer|anydesk|ultraviewer|airdroid)\b'
+      - '\bchia se man hinh\b'
+      - '\bcap quyen (truy cap|tro nang|ung dung|dieu khien)\b'
+      - '\bnang cap (vneid|tai khoan dinh danh|dinh danh dien tu)\b'
+      - '\bsinh trac hoc\b.{0,70}\b(link|tai|cai|app|ung dung|quet khuon mat|truoc [0-9]+\s*(h|gio)|hom nay)\b'
+
+  - code: TASK_SCAM
+    kind: bait
+    patterns:
+      - '\bviec (nhe|nhan).{0,12}luong cao\b'
+      - '\b(lam|nhan|hoan thanh|thuc hien) nhiem vu\b'
+      - '\b(like|thich|tha tim|chot don|nhan don|cham don|danh gia)\b.{0,30}\b(hoa hong|tien|[0-9]+k)\b'
+      - '\bhoa hong [0-9]+\s*%'
+      - '\bcong tac vien\b.{0,30}\b(luong|hoa hong|nap)\b'
+      - '\b(nap|ung) tien\b.{0,30}\b(nhan don|nhiem vu|hoan tien|hoa hong)\b'
+      - '\bung truoc\b.{0,25}\b(hoan lai|hoan tra|hoan tien)\b'
+      - '\b(ghim|gim) san pham\b'
+      - '\bhoan lai (ca )?(goc|von)\b'
+
+  - code: INVESTMENT
+    kind: bait
+    patterns:
+      - '\blai (suat )?[0-9]+\s*%\s*/?\s*(moi\s+)?(ngay|tuan|thang)\b'
+      - '\b(dau tu|san forex|forex|crypto|tien ao|coin|chung khoan)\b.{0,40}\b(cam ket|chac chan|bao lai|khong rui ro|lai khung|loi nhuan)\b'
+      - '\bloi nhuan [0-9]+\s*%'
+      - '\bnhom (vip|dau tu|chung khoan|tin hieu)\b'
+      - '\b(chuyen gia|thay)\b.{0,15}\b(huong dan|dan dat)\b.{0,20}\b(dau tu|lenh)\b'
+      - '\b(nhi phan|binary option|san quyen chon|danh thang chac chan|thang chac chan)\b'
+
+  - code: PRIZE
+    kind: bait
+    patterns:
+      - '\btrung (thuong|giai)\b'
+      - '\bnhan (qua|thuong|giai)\b.{0,30}\b(phi|xac nhan|dang ky|link)\b'
+      - '\b(phi|thue) (nhan thuong|nhan qua|van chuyen|xu ly)\b'
+      - '\bnhan (goi |khoan )?(ho tro|tro cap)\b.{0,50}\b(phi|link|dang ky|nop)\b'
+      - '\bma giam gia [0-9]+\s*%.{0,60}\b(kich hoat|dang nhap|nhan tai)\b'
+
+  - code: LOAN_FEE
+    kind: action
+    patterns:
+      - '\b(giai ngan|vay)\b.{0,40}\b(phi|dat coc|bao hiem|thue|xac minh)\b.{0,20}\b(truoc|nop|chuyen)\b'
+      - '\b(nop|dong|chuyen)\s+(phi|tien)\b.{0,20}\b(giai ngan|nhan khoan vay|duyet ho so)\b'
+      - '\b(nop|dong|chuyen)\s+phi\b.{0,40}\b(khoan vay|giai ngan)\b'
+      - '\bphi (bao hiem|xac minh|ho so)\b.{0,25}\b(khoan vay|giai ngan)\b'
+
+  - code: MONEY_REQUEST
+    kind: action
+    patterns:
+      - '\b(vui long|hay|phai|can|nho|giup|yeu cau|ngay|gap|di|lien)\s+(\w+\s+){0,2}(chuyen khoan|chuyen tien|chuyen gap|nap tien|dong phi|nop phi|ung tien|dong tien|nop tien)\b'
+      - '\bung (giup|truoc|ho)\b.{0,15}\b[0-9]+\s*(tr|trieu|k|nghin|ty)\b'
+      - '\bgui\b.{0,20}\b[0-9]+\s*(tr|trieu|k|nghin|ty)\b.{0,15}\bvao\b'
+      - '\b(cho (toi|em|anh|chi|minh) )?(muon|vay|ung|chuyen)\b.{0,15}\b[0-9]+\s*(tr|trieu|k|nghin|ty)\b.{0,15}\b(gap|ngay|nhe|nha)\b'
+    raw_patterns:
+      - '\bchuy[eể]n\b.{0,25}\b[0-9]+\s*(tr|tri[eệ]u|k|ngh[iì]n|t[yỷ])\b'
+
+  - code: ACCOUNT_IN_CHAT
+    kind: action
+    patterns:
+      - '\[so\].{0,40}\b(ngan hang|vcb|vietcombank|mbbank|mb bank|tpbank|acb|bidv|techcombank|agribank|vpbank|sacombank|momo)\b'
+      - '\b(so tai khoan|chuyen khoan|chuyen vao|tai khoan)\b.{0,25}\[so\]'
+      - '\bvao (so|tai khoan|stk)\b.{0,10}\[so\]'
+
+  - code: ADVANCE_FEE
+    kind: action
+    patterns:
+      - '\b(dat coc|giu cho)\b.{0,40}?\b(truoc [0-9]+\s*(h|gio|phut)|hom nay|toi nay)\b'
+      - '\bphi (giao lai|hanh chinh|xu ly ho so|giu cho|nhan xe|nhan hang)\b'
+      - '\b(nop|chuyen|dong)\b.{0,15}\bphi\b.{0,30}\b(nhan xe|giay to|nhan hang|giao lai)\b'
+
+  - code: GIFTCARD_REQUEST
+    kind: action
+    patterns:
+      - '\b(mua|nap)\b.{0,15}\b(the cao|the game|the dien thoai|the qua tang)\b'
+      - '\b(chup|gui|doc)\b.{0,15}\b(ma the|ma cao|the cao)\b'
+
+  - code: NEW_NUMBER_CLAIM
+    kind: pressure
+    patterns:
+      - '\b(doi|co) so (dien thoai )?moi\b'
+      - '\bket ban (zalo )?moi\b'
+      - '\bdung (so|zalo) moi\b'
+
+  - code: ISOLATION
+    kind: pressure
+    patterns:
+      - '\bdung (goi|nhan tin|lien lac|hoi) (lai|cho|ai|nguoi)\b'
+      - '\bkhong (nghe|bat) may duoc\b'
+      - '\bkhong duoc (tat may|cup may|ngat may|roi khoi)\b'
