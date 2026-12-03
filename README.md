@@ -11,16 +11,6 @@ Ví điện tử có lớp chống lừa đảo. Khi người dùng chuyển ti�
 
 Tài khoản dùng thử có trong **Tài liệu hướng dẫn sử dụng (PDF)** nộp kèm.
 
-## Kiến trúc
-
-![Kiến trúc tổng quan](docs/images/kien-truc-tong-quan.png)
-
-![Luồng chuyển tiền](docs/images/luong-chuyen-tien.png)
-
-![Triển khai và CI/CD](docs/images/trien-khai-ci-cd.png)
-
-Chi tiết: [docs/architecture.md](docs/architecture.md). Yêu cầu và tiêu chí nghiệm thu: [docs/spec.md](docs/spec.md).
-
 ## Tính năng chính
 
 - **Ví nội bộ:** đăng nhập email hoặc Google, số tài khoản, QR, danh bạ, PIN 6 số.
@@ -30,6 +20,16 @@ Chi tiết: [docs/architecture.md](docs/architecture.md). Yêu cầu và tiêu c
 - **Chia sẻ màn hình:** che số dư và số tài khoản, khoá nút chuyển.
 - **Trợ lý hỏi đáp về lừa đảo:** câu hỏi gợi ý và câu trả lời ngắn.
 - **Web quản trị:** duyệt lệnh bị giữ, thống kê, bật / tắt tính năng.
+
+## Kiến trúc
+
+![Kiến trúc tổng quan](docs/images/kien-truc-tong-quan.png)
+
+![Luồng chuyển tiền](docs/images/luong-chuyen-tien.png)
+
+![Triển khai và CI/CD](docs/images/trien-khai-ci-cd.png)
+
+Chi tiết: [docs/architecture.md](docs/architecture.md). Yêu cầu và tiêu chí nghiệm thu: [docs/spec.md](docs/spec.md).
 
 ## Công nghệ sử dụng
 
@@ -44,6 +44,19 @@ Chi tiết: [docs/architecture.md](docs/architecture.md). Yêu cầu và tiêu c
 | Hạ tầng | Docker Compose, Caddy, AWS EC2 t4g.medium (ARM64), Prometheus, Grafana |
 | Dịch vụ ngoài | DeepSeek, Firebase Cloud Messaging, Google Sign-In, Brevo |
 | CI/CD | GitHub Actions |
+
+## Cấu trúc repo
+
+| Thư mục | Nội dung |
+| --- | --- |
+| `apps/mobile` | App React Native (Expo) |
+| `apps/review-web` | Web quản trị (React) |
+| `apps/platform` | Backend Spring Boot (`api`, `worker`) |
+| `apps/risk-service` | AI rủi ro chuyển tiền và trợ lý (Node, DeepSeek) |
+| `apps/ai-service` | AI phát hiện lừa đảo trong chat (Python, đội AI) |
+| `proto/ai/v1` | Hợp đồng gRPC |
+| `deploy` | Docker Compose, Caddy, Prometheus, Grafana, script deploy |
+| `docs` | [Đặc tả](docs/spec.md), [kiến trúc](docs/architecture.md), sơ đồ |
 
 ## Cách chạy
 
@@ -113,23 +126,9 @@ Phiên bản chính xác nằm trong `apps/*/package.json`, `apps/platform/build
 | --- | --- |
 | **DeepSeek API** (trong sản phẩm) | Câu nối và hiểu câu gõ tự do khi kiểm tra trước PIN; trả lời trợ lý hỏi đáp. Không gửi số tài khoản, PIN, OTP hay tên người nhận |
 | **ViSoBERT** (trong sản phẩm, chạy tại server) | Nhận diện chiến thuật thao túng trong chat |
-| OpenAI API (trong sản phẩm) | Lớp gắn nhãn L4 của ai-service, **mặc định tắt** |
 | Claude Code | Lập kế hoạch, viết prompt, review, PR, sửa CI/CD |
 | Kiro | Hiện thực tính năng (đặc tả, code, test) |
 | OpenAI Codex | Soạn tài liệu hướng dẫn sử dụng |
 | LLM | Viết và gán nhãn dữ liệu huấn luyện tổng hợp cho mô hình chat |
 
 LLM không bao giờ quyết định giữ hay thả lệnh.
-
-## Cấu trúc repo
-
-| Thư mục | Nội dung |
-| --- | --- |
-| `apps/mobile` | App React Native (Expo) |
-| `apps/review-web` | Web quản trị (React) |
-| `apps/platform` | Backend Spring Boot (`api`, `worker`) |
-| `apps/risk-service` | AI rủi ro chuyển tiền và trợ lý (Node, DeepSeek) |
-| `apps/ai-service` | AI phát hiện lừa đảo trong chat (Python, đội AI) |
-| `proto/ai/v1` | Hợp đồng gRPC |
-| `deploy` | Docker Compose, Caddy, Prometheus, Grafana, script deploy |
-| `docs` | [Đặc tả](docs/spec.md), [kiến trúc](docs/architecture.md), sơ đồ |
