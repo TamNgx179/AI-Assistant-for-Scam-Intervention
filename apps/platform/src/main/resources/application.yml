@@ -68,7 +68,7 @@ app:
       score-session: 300ms
       assess: 800ms
       converse: 4s
-      assistant: 8s
+      assistant: 12s           # P29: ai-service may ask DeepSeek (8 s, one retry, 11 s in all)
     circuit-breaker:
       sliding-window-size: 20
       failure-rate-threshold: 50
@@ -151,6 +151,41 @@ app:
     confirm-attempts-hold: 3
     amount-vs-baseline-hold: 3.0
     green-amount-ratio: 1.5
+  # P29 log-odds scorecard (docs/spec.md rules 71-79). Weights are ln(likelihood ratio) priors from the
+  # research in docs/spec.md; refit with logistic regression once labelled outcomes exist.
+  risk-score:
+    intercept: -3.0          # prior about 4.7 %
+    warn-at: 0.30
+    high-at: 0.70
+    precheck-ttl: 15m
+    chat-per-hour: 20
+    caps:
+      call: 2.0
+      control: 2.5
+      clumsy: 1.0
+    weights:
+      call-active: 1.2
+      call-new-recipient: 0.7
+      sensitive-in-call: 0.4
+      new-recipient: 0.8
+      screen-shared-earlier: 1.5
+      remote-access: 2.0     # signal not collected yet (P28b), always 0
+      drains-balance: 1.3
+      large-share: 0.6
+      rapid-new-payees: 0.9
+      app-switching: 0.6
+      amount-edits: 0.4
+      hesitation: 0.4
+      account-pasted: 0.3
+      night: 0.3             # signal not collected yet (backlog), always 0
+    triggers:
+      drains-ratio: 0.8
+      large-share-ratio: 0.5
+      background-count: 3
+      amount-edits: 3
+      dwell-ms: 60000
+      backtracks: 2
+      rapid-window: 30m
   # Behaviour sessions (P13): Redis state, background ScoreSession, fresh score for the lane choice.
   pin:
     max-failures: 5

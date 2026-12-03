@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { Bot, ChevronLeft, EllipsisVertical, RotateCw, SendHorizontal, ShieldCheck } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
-import { Alert, Animated, FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Alert, Animated, FlatList, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { AssistantMessage } from '@/api/assistantTypes';
@@ -17,33 +17,45 @@ import { type PendingQuestion, useAssistant } from './useAssistant';
 
 const MAX_TEXT = 1000;
 
-/** Starting questions shown before the first message. */
+/**
+ * Starting questions (P29 addendum): the same labels as the written answers of risk-service
+ * (`apps/risk-service/src/presets.vi.json`), so a tap gets its written answer, never the LLM.
+ */
 export const QUICK_QUESTIONS = [
-  'Tin nhắn này có phải lừa đảo?',
-  'Các kiểu lừa đảo phổ biến',
-  'Bị đòi mã OTP thì làm gì?',
-  'Lỡ chuyển tiền cho kẻ gian thì làm gì?',
+  'Công an, ngân hàng có bao giờ yêu cầu chuyển tiền qua điện thoại không?',
+  'Người gọi bảo giữ bí mật, không được cúp máy thì sao?',
+  'Làm sao kiểm tra người nhận có thật không?',
+  'Tôi lỡ chia sẻ màn hình hoặc cài app lạ thì làm gì?',
+  'Nếu đã chuyển rồi thì làm sao?',
 ];
+const QUICK_SHOWN = 4;
 
 type Item =
   | { key: string; type: 'message'; message: AssistantMessage }
   | { key: string; type: 'pending'; pending: PendingQuestion }
   | { key: string; type: 'typing' };
 
-function Chips({ items, onPick, label }: { items: string[]; onPick: (text: string) => void; label: string }) {
-  return (
-    <View style={styles.chips} accessibilityLabel={label}>
-      {items.map((item) => (
-        <Pressable key={item} accessibilityRole="button" accessibilityLabel={item} onPress={() => onPick(item)} style={styles.chip}>
-          <Text variant="label" color={colors.primary}>{item}</Text>
-        </Pressable>
-      ))}
-    </View>
+/** Question chips; {@code horizontal} scrolls them in one row (the welcome, P29 addendum). */
+export function Chips({ items, onPick, label, horizontal = false }: {
+  items: string[]; onPick: (text: string) => void; label: string; horizontal?: boolean;
+}) {
+  const chips = items.map((item) => (
+    <Pressable key={item} accessibilityRole="button" accessibilityLabel={item} onPress={() => onPick(item)}
+      style={[styles.chip, horizontal && styles.chipRow]}>
+      <Text variant="label" color={colors.primary}>{item}</Text>
+    </Pressable>
+  ));
+  return horizontal ? (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityLabel={label} contentContainerStyle={styles.chipsRow}>
+      {chips}
+    </ScrollView>
+  ) : (
+    <View style={styles.chips} accessibilityLabel={label}>{chips}</View>
   );
 }
 
-/** Three dots that pulse while the answer is on its way. */
-function Typing() {
+/** Three dots that pulse while the answer is on its way. Also used by the precheck chat (P29). */
+export function Typing() {
   const [pulse] = useState(() => new Animated.Value(0.3));
   useEffect(() => {
     const loop = Animated.loop(Animated.sequence([
@@ -63,7 +75,8 @@ function Typing() {
   );
 }
 
-function Intro({ showQuick, onPick }: { showQuick: boolean; onPick: (text: string) => void }) {
+function Intro({ showQuick, onPick, asked }: { showQuick: boolean; onPick: (text: string) => void; asked: Set<string> }) {
+  const quick = QUICK_QUESTIONS.filter((q) => !asked.has(q)).slice(0, QUICK_SHOWN);
   return (
     <View style={styles.intro}>
       <View style={styles.introHead}>
@@ -80,7 +93,7 @@ function Intro({ showQuick, onPick }: { showQuick: boolean; onPick: (text: strin
           Số tài khoản, số điện thoại và email được che trước khi gửi cho AI.
         </Text>
       </View>
-      {showQuick ? <Chips items={QUICK_QUESTIONS} onPick={onPick} label="Câu hỏi gợi ý" /> : null}
+      {showQuick && quick.length ? <Chips items={quick} onPick={onPick} label="Câu hỏi gợi ý" horizontal /> : null}
     </View>
   );
 }
@@ -198,7 +211,8 @@ export function AssistantScreen() {
             onEndReachedThreshold={0.3}
             keyboardShouldPersistTaps="handled"
             ListFooterComponent={assistant.loading ? undefined : (
-              <Intro showQuick={messages.length === 0 && assistant.pending.length === 0} onPick={ask} />
+              <Intro showQuick={messages.length === 0 && assistant.pending.length === 0} onPick={ask}
+                asked={new Set(messages.filter((m) => m.role === 'USER').map((m) => m.text))} />
             )}
             ListHeaderComponent={assistant.error ? (
               <Text center variant="label" color={colors.danger} style={{ paddingVertical: 8 }}>{assistant.error}</Text>
@@ -240,6 +254,8 @@ const styles = StyleSheet.create({
   introIcon: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primarySoft },
   disclaimer: { flexDirection: 'row', gap: 8, padding: 10, borderRadius: radius.sm, backgroundColor: colors.tealSoft },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },
+  chipsRow: { gap: 8, paddingVertical: 4, paddingRight: 8 },
+  chipRow: { maxWidth: 260 },
   chip: { minHeight: 36, paddingHorizontal: 14, paddingVertical: 6, maxWidth: '100%', justifyContent: 'center', borderRadius: radius.pill, borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.surface },
   left: { alignSelf: 'flex-start' },
   right: { alignSelf: 'flex-end' },

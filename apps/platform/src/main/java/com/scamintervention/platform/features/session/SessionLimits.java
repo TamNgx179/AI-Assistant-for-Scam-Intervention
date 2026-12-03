@@ -17,10 +17,13 @@ public final class SessionLimits {
 
     /** Event types the app may send (docs/architecture.md, ai-service-handoff.md). Anything else is dropped. */
     public static final Set<String> EVENT_TYPES = Set.of("screen_view", "field_paste", "amount_edit", "payee_change",
-            "app_background", "app_foreground", "call_active", "confirm_tap", "idle");
+            "app_background", "app_foreground", "call_active", "confirm_tap", "idle",
+            // P28a (docs/spec.md rule 70): screen shared / recorded, and a PIN or OTP screen opened during a call.
+            "screen_captured_on", "screen_captured_off", "sensitive_screen_in_call");
 
     /** A batch containing one of these is a strong signal: a score older than it is stale (rule 36). */
-    public static final Set<String> STRONG_TYPES = Set.of("field_paste", "app_background", "call_active");
+    public static final Set<String> STRONG_TYPES = Set.of("field_paste", "app_background", "call_active",
+            "screen_captured_on", "sensitive_screen_in_call");
 
     private SessionLimits() {
     }

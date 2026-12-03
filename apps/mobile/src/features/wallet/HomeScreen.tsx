@@ -26,6 +26,7 @@ import { toast } from '@/ui/Toast';
 import { colors, heroGradient, minTouch, radius } from '@/ui/theme';
 
 import { useMe } from './queries';
+import { useSafetySignals, useSecureWindow } from '@/features/safety/SafetySignals';
 
 interface Action {
   label: string;
@@ -48,9 +49,15 @@ export function HomeScreen() {
   const { data: me, isPending, isError, error, refetch, isRefetching } = useMe();
   const pending=useQuery({queryKey:['pending-transfer',me?.id],queryFn:()=>pendingIntent(me!.id),enabled:!!me,staleTime:0});
   const [showBalance, setShowBalance] = useState(false);
+  // P28a rule 68: hidden while the screen is shared, whatever the eye toggle says.
+  // P29 rule 72: revealing the balance or copying the account number during a call is a score signal.
+  const { sharing, markSensitive } = useSafetySignals();
+  useSecureWindow();
+  const visible = showBalance && !sharing;
 
   const copyAccount = async () => {
     if (!me) return;
+    markSensitive?.();
     await Clipboard.setStringAsync(me.accountNumber);
     void Haptics.selectionAsync().catch(() => undefined);
     toast('Đã sao chép số tài khoản');
@@ -92,15 +99,19 @@ export function HomeScreen() {
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={showBalance ? 'Ẩn số dư' : 'Hiện số dư'}
-                onPress={() => setShowBalance((value) => !value)}
+                disabled={sharing}
+                onPress={() => {
+                if (!showBalance) markSensitive?.();
+                setShowBalance((value) => !value);
+              }}
                 style={styles.eye}
               >
                 {showBalance ? <EyeOff size={20} color={colors.white} /> : <Eye size={20} color={colors.white} />}
               </Pressable>
             </View>
             {me ? (
-              <Text variant="money" color={colors.white} accessibilityLabel={showBalance ? `Số dư ${formatMoney(me.balanceMinor)}` : 'Số dư đang ẩn'}>
-                {showBalance ? formatMoney(me.balanceMinor) : '••••••• ₫'}
+              <Text variant="money" color={colors.white} accessibilityLabel={visible ? `Số dư ${formatMoney(me.balanceMinor)}` : 'Số dư đang ẩn'}>
+                {visible ? formatMoney(me.balanceMinor) : '••••••• ₫'}
               </Text>
             ) : (
               <Skeleton width={200} height={36} style={{ backgroundColor: 'rgba(255,255,255,0.25)' }} />
@@ -108,7 +119,7 @@ export function HomeScreen() {
             {me && (
               <Pressable accessibilityRole="button" accessibilityLabel={`Sao chép số tài khoản ${me.accountNumber}`} onPress={() => void copyAccount()} style={styles.accountChip}>
                 <Text variant="label" color={colors.white}>
-                  STK {groupAccount(me.accountNumber)}
+                  STK {sharing ? '•••• ' + me.accountNumber.slice(-3) : groupAccount(me.accountNumber)}
                 </Text>
                 <Copy size={14} color={colors.white} />
               </Pressable>

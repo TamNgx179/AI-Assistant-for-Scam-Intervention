@@ -34,7 +34,10 @@ done
 if [ -f "$DEST/platform/platform.jar" ]; then cp "$DEST/platform/platform.jar" "$DEST/platform/platform.prev.jar"; fi
 
 echo "==> Copying the bundle into $DEST"
-rm -rf "$DEST/ai-stub/src"
+# P29: risk-service replaced the bundled ai-stub; its old copy is not used any more.
+rm -rf "$DEST/ai-stub" "$DEST/risk-service/src"
+# P29 merge: the chat-ai build files are replaced as a whole (no stale Python module or model).
+rm -rf "$DEST/apps/ai-service" "$DEST/proto"
 # site/ is emptied, not removed: Caddy bind-mounts the directory, and a removed and re-created
 # directory would leave the running container serving the deleted one (404 on every page).
 mkdir -p "$DEST/site"

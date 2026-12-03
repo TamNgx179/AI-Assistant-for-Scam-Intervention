@@ -142,7 +142,7 @@ class AiStubContractTest {
                         "--app.ai.deadlines.score-session=5s",
                         "--app.ai.deadlines.assess=5s",
                         "--app.ai.deadlines.converse=5s");
-        awaitReady(context.getBean(ManagedChannel.class));
+        awaitReady(context.getBean("aiChannel", ManagedChannel.class));
         return context.getBean(AiRiskPort.class);
     }
 

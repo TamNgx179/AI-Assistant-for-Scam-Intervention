@@ -6,6 +6,7 @@ import { ApiError } from '@/api/errors';
 import { messageFor } from '@/api/messages';
 import { sessionEpoch } from '@/session/epoch';
 import { fd } from '@/session/session';
+import { signalValues, useSafetySignals } from '../safety/SafetySignals';
 
 import type { BehaviourCollector } from './BehaviourCollector';
 import { useTransferDraft } from './draft';
@@ -13,7 +14,8 @@ import { clearFlow } from './flow';
 import { clearIntent, newIntent, pendingIntent, saveIntent } from './intent';
 
 /** Server refusals that prove no transfer was created, so the saved recovery copy can go. */
-const DEFINITIVE = ['INSUFFICIENT_BALANCE', 'AMOUNT_OUT_OF_RANGE', 'RECIPIENT_UNAVAILABLE', 'ACCOUNT_NOT_FOUND'];
+// SCREEN_SHARED_AT_CONFIRM (P28a): the saved intent carries screenCaptured=true, so it must not be re-sent.
+const DEFINITIVE = ['INSUFFICIENT_BALANCE', 'AMOUNT_OUT_OF_RANGE', 'RECIPIENT_UNAVAILABLE', 'ACCOUNT_NOT_FOUND', 'SCREEN_SHARED_AT_CONFIRM'];
 
 /**
  * Sends the drafted transfer with a PIN. The intent (idempotency key and the fields that define the
@@ -27,6 +29,9 @@ export function useSendTransfer(owner: string | undefined, collector: BehaviourC
   const [error, setError] = useState('');
   const lock = useRef(false);
   const alive = useRef(true);
+  const safety = useSafetySignals();
+  const live = useRef(safety);
+  live.current = safety;
   useEffect(() => {
     alive.current = true;
     return () => {
@@ -54,8 +59,16 @@ export function useSendTransfer(owner: string | undefined, collector: BehaviourC
           recipient: draft.recipient.accountNumber,
           amountMinor: Number(draft.amount),
           note: draft.note,
-          signals: snapshot?.signals ?? draft.signals,
+          // P28a: the call / screen state at this moment (null when unknown).
+          // P29: the score signals sent with the precheck, unchanged, so the chat time is not hesitation.
+          signals: {
+            ...(snapshot?.signals ?? draft.signals),
+            ...(draft.scoreSignals ?? { amountEdits: draft.amountEdits, backtracks: Math.max(0, draft.reviewVisits - 1) }),
+            ...signalValues(live.current),
+          },
           sessionId: snapshot?.sessionId ?? draft.sessionId,
+          ...(draft.pauseAnswer ? { pauseAnswer: draft.pauseAnswer } : {}),
+          ...(draft.precheckId ? { precheckId: draft.precheckId } : {}),
         });
       }
       if (epoch !== sessionEpoch()) return false;
@@ -63,6 +76,7 @@ export function useSendTransfer(owner: string | undefined, collector: BehaviourC
       if (epoch !== sessionEpoch()) return false;
       draft.set({ intent });
       dispatched = true;
+      const verifyNext = draft.afterSend === 'verify';
       const result = await fd.createTransfer(intent, pin);
       if (epoch !== sessionEpoch()) return false;
       // If cleanup fails, keep the same intent rather than risking a new transfer.
@@ -83,7 +97,10 @@ export function useSendTransfer(owner: string | undefined, collector: BehaviourC
         if (router.canDismiss()) router.dismiss(1);
         // P23c: every transfer, held or not, opens its receipt. The verification chat is never opened
         // automatically; the AI team wires it in later (docs/ai-service-handoff.md, "P23c").
-        router.replace({ pathname: '/transfers/[id]', params: { id: result.id } });
+        // P28a: "Nói chuyện với trợ lý" on the pause screen was the user's own choice, so a held
+        // transfer then opens its verification chat; nothing ever opens it on its own.
+        if (verifyNext && result.status === 'HELD') router.replace({ pathname: '/verify/[id]', params: { id: result.id } });
+        else router.replace({ pathname: '/transfers/[id]', params: { id: result.id } });
       }
       return true;
     } catch (e) {

@@ -40,12 +40,15 @@ class TransferController {
     private final TransferViews views;
     private final InterventionService interventions;
     private final HeldTransferService held;
+    private final PrecheckAssistant precheckAssistant;
 
-    TransferController(TransferService transfers, TransferViews views, InterventionService interventions, HeldTransferService held) {
+    TransferController(TransferService transfers, TransferViews views, InterventionService interventions, HeldTransferService held,
+            PrecheckAssistant precheckAssistant) {
         this.transfers = transfers;
         this.views = views;
         this.interventions = interventions;
         this.held = held;
+        this.precheckAssistant = precheckAssistant;
     }
 
     record Answer(@Min(1) int turnSeq,
@@ -71,6 +74,22 @@ class TransferController {
     @PostMapping("/{id}/cancel")
     TransferResponse cancel(@PathVariable UUID id, @Valid @RequestBody Cancel request, CurrentUser user) {
         return held.cancel(user.id(), id, request.expectedVersion());
+    }
+
+    /** P28a, docs/spec.md rule 64: would this transfer pause before the PIN? Writes nothing. */
+    @PostMapping("/precheck")
+    com.scamintervention.platform.features.transfer.dto.PrecheckDtos.PrecheckResponse precheck(
+            @Valid @RequestBody com.scamintervention.platform.features.transfer.dto.PrecheckDtos.PrecheckRequest request,
+            CurrentUser user) {
+        return transfers.precheck(user.id(), request);
+    }
+
+    /** P29, docs/spec.md rules 77-79: the assistant's check of a WARN / HIGH precheck; no body opens it. */
+    @PostMapping("/precheck/{id}/assistant")
+    com.scamintervention.platform.features.transfer.dto.PrecheckDtos.PrecheckChatResponse precheckAssistant(@PathVariable UUID id,
+            @Valid @RequestBody(required = false) com.scamintervention.platform.features.transfer.dto.PrecheckDtos.PrecheckChatRequest request,
+            CurrentUser user) {
+        return precheckAssistant.ask(user.id(), id, request == null ? null : request.message(), request == null ? null : request.choice());
     }
 
     @PostMapping

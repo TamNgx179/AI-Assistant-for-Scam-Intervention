@@ -71,6 +71,40 @@ jobs:
           npm ci
           npm test
 
+  ai-service:
+    name: ai-service of the AI team (pytest, L1 + L2)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      # No LFS here: the tactic model stays a pointer file and the tests run without L3
+      # (146 tests, under a minute locally on 03/12/2026).
+      - uses: actions/checkout@v7
+      - working-directory: apps/ai-service
+        run: |
+          python3 --version
+          python3 -m venv .venv
+          . .venv/bin/activate
+          pip install -q -r requirements-dev.txt
+          python scripts/gen_proto.py
+          python -m pytest -q
+
+  risk-service:
+    name: risk-service (node --test, no network, no key)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: apps/risk-service/package-lock.json
+      # DeepSeek is mocked in the tests; no secret is configured or needed here.
+      - working-directory: apps/risk-service
+        run: |
+          npm ci
+          npm test
+
   mobile:
     name: Mobile (tsc, jest)
     runs-on: ubuntu-24.04

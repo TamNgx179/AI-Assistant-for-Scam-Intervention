@@ -4,7 +4,7 @@ import { router } from 'expo-router';
 import { File, Paths } from 'expo-file-system';
 import * as MediaLibrary from 'expo-media-library';
 import { Copy, Download, X } from 'lucide-react-native';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
 import Animated, { ZoomIn } from 'react-native-reanimated';
@@ -18,6 +18,8 @@ import { toast } from '@/ui/Toast';
 import { colors, elevation, heroGradient, minTouch, radius } from '@/ui/theme';
 
 import { useMe } from './queries';
+import { useSafetySignals, useSecureWindow } from '@/features/safety/SafetySignals';
+import { SensitiveMask } from '@/features/safety/SensitiveMask';
 
 /** The react-native-svg element behind the QR: renders itself to a base64 PNG. */
 interface QrRef {
@@ -28,6 +30,12 @@ interface QrRef {
 export function MyQrScreen() {
   const insets = useSafeAreaInsets();
   const { data: me } = useMe();
+  const { sharing, markSensitive } = useSafetySignals();
+  useSecureWindow();
+  // P29 rule 72: opening the receive QR during a call is a score signal.
+  useEffect(() => {
+    markSensitive?.();
+  }, [markSensitive]);
   const { width, height } = useWindowDimensions();
   // Fits a 360×640 dp phone with the share button on screen.
   const qrSize = Math.round(Math.min(210, width - 150, height * 0.25));
@@ -75,7 +83,9 @@ export function MyQrScreen() {
           {me.username ? `@${me.username}` : me.email}
         </Text>
         <View style={styles.qr} accessible accessibilityLabel={`Mã QR của số tài khoản ${me.accountNumber}`}>
+          <SensitiveMask style={{ width: qrSize, height: qrSize }}>
           <QRCode value={me.qrPayload} size={qrSize} color={colors.primaryDeep} backgroundColor={colors.white} ecl="M" quietZone={12} getRef={(ref: QrRef | null) => { qr.current = ref; }} />
+          </SensitiveMask>
         </View>
         <Pressable
           accessibilityRole="button"
@@ -86,7 +96,7 @@ export function MyQrScreen() {
           style={styles.account}
         >
           <Text variant="heading" color={colors.primaryDark}>
-            {groupAccount(me.accountNumber)}
+            {sharing ? '•••• ' + me.accountNumber.slice(-3) : groupAccount(me.accountNumber)}
           </Text>
           <Copy size={18} color={colors.primary} />
         </Pressable>
@@ -96,7 +106,7 @@ export function MyQrScreen() {
       </Animated.View>
       </ScrollView>
       {/* Outside the scroll view so the action is always on screen, like MoMo's bottom button. */}
-      <Button title="Tải về máy" kind="secondary" loading={saving} icon={<Download size={18} color={colors.ink} />} onPress={() => void save()} style={{ marginTop: 12 }} />
+      <Button title="Tải về máy" kind="secondary" loading={saving} disabled={sharing} icon={<Download size={18} color={colors.ink} />} onPress={() => void save()} style={{ marginTop: 12 }} />
     </LinearGradient>
   );
 }

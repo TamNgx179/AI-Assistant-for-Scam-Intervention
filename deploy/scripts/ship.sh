@@ -7,7 +7,7 @@
 #   deploy/scripts/ship.sh ubuntu@13.250.1.2 -i KEY --skip-build   # reuse the last JAR / web build
 #
 # The bundle holds only: compose file, Caddyfile, Dockerfiles, RabbitMQ config, the Boot JAR, the
-# ai-stub source and proto, the review-web build and the Android download page (P23). Never .env
+# risk-service source and proto, the review-web build and the Android download page (P23). Never .env
 # files, keys, APKs or the source tree.
 set -euo pipefail
 
@@ -47,16 +47,31 @@ fi
 
 step "Assembling $BUNDLE"
 rm -rf "$BUNDLE"
-mkdir -p "$BUNDLE"/{docker,rabbitmq,platform,ai-stub/proto/ai/v1,site,app-page}
+mkdir -p "$BUNDLE"/{docker,rabbitmq,platform,risk-service/proto/ai/v1,site,app-page}
 cp "$ROOT/deploy/compose.prod.yaml" "$BUNDLE/compose.yaml"
 cp "$ROOT/deploy/Caddyfile" "$BUNDLE/Caddyfile"
 cp "$ROOT/deploy/env.prod.example" "$BUNDLE/env.prod.example"
-cp "$ROOT/deploy/docker/platform.Dockerfile" "$ROOT/deploy/docker/ai-stub.Dockerfile" "$BUNDLE/docker/"
+cp "$ROOT/deploy/docker/platform.Dockerfile" "$ROOT/deploy/docker/risk-service.Dockerfile" "$BUNDLE/docker/"
 cp "$ROOT/deploy/rabbitmq/rabbitmq.conf" "$ROOT/deploy/rabbitmq/definitions.json" "$ROOT/deploy/rabbitmq/entrypoint.sh" "$BUNDLE/rabbitmq/"
 cp "$ROOT/apps/platform/build/libs/platform.jar" "$BUNDLE/platform/platform.jar"
-cp "$ROOT/stubs/ai-stub/package.json" "$ROOT/stubs/ai-stub/package-lock.json" "$BUNDLE/ai-stub/"
-cp -r "$ROOT/stubs/ai-stub/src" "$BUNDLE/ai-stub/src"
-cp "$ROOT/proto/ai/v1/risk.proto" "$BUNDLE/ai-stub/proto/ai/v1/risk.proto"
+# P29: risk-service replaces the stub on the server. Only package files, src/ and the proto: never .env.local.
+cp "$ROOT/apps/risk-service/package.json" "$ROOT/apps/risk-service/package-lock.json" "$BUNDLE/risk-service/"
+cp -r "$ROOT/apps/risk-service/src" "$BUNDLE/risk-service/src"
+cp "$ROOT/proto/ai/v1/risk.proto" "$BUNDLE/risk-service/proto/ai/v1/risk.proto"
+# P29 merge: the team's chat-detection service (apps/ai-service, container chat-ai). Its Dockerfile
+# builds from the repo root, so the bundle keeps that layout: apps/ai-service/... and proto/...
+# Runtime files only: no training code, no models/tactics/hf checkpoint, no .env.
+mkdir -p "$BUNDLE/apps/ai-service/models/tactics" "$BUNDLE/proto/ai/v1"
+cp "$ROOT/apps/ai-service/Dockerfile" "$ROOT/apps/ai-service/requirements.txt" "$BUNDLE/apps/ai-service/"
+cp -r "$ROOT/apps/ai-service/ai_service" "$ROOT/apps/ai-service/scripts" "$BUNDLE/apps/ai-service/"
+cp "$ROOT/apps/ai-service/models/fast.joblib" "$ROOT/apps/ai-service/models/blocklist.npy" "$BUNDLE/apps/ai-service/models/"
+cp "$ROOT/apps/ai-service/models/tactics/model.int8.onnx" "$ROOT/apps/ai-service/models/tactics/tokenizer.json" \
+  "$ROOT/apps/ai-service/models/tactics/thresholds.json" "$BUNDLE/apps/ai-service/models/tactics/"
+cp "$ROOT/proto/ai/v1/risk.proto" "$BUNDLE/proto/ai/v1/risk.proto"
+find "$BUNDLE/apps/ai-service" -name __pycache__ -type d -prune -exec rm -rf {} +
+# A Git LFS pointer is about 130 bytes; the model is about 128 MB. Refuse a bundle without it.
+model_size="$(wc -c < "$BUNDLE/apps/ai-service/models/tactics/model.int8.onnx")"
+[ "$model_size" -gt 1000000 ] || { echo "model.int8.onnx is a Git LFS pointer ($model_size bytes): check out with LFS" >&2; exit 1; }
 cp -r "$ROOT/apps/review-web/dist/." "$BUNDLE/site/"
 cp "$ROOT/deploy/app/index.html" "$BUNDLE/app-page/index.html"
 cp "$ROOT/deploy/scripts/smoke.sh" "$BUNDLE/smoke.sh"

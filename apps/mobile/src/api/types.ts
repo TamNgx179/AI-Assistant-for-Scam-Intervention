@@ -88,6 +88,9 @@ export type FeatureKey =
   | 'PUSH_NOTIFICATIONS'
   | 'CHAT'
   | 'CHAT_SCAN'
-  | 'ASSISTANT';
+  | 'ASSISTANT'
+  | 'SIGNAL_CALL'
+  | 'SIGNAL_SCREEN_CAPTURE'
+  | 'PAUSE_CHECK';
 
 export type Features = Record<FeatureKey, boolean>;

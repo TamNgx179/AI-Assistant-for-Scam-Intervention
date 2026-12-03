@@ -59,7 +59,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
+      # P29 merge: the chat-ai image needs the real ONNX model (Git LFS), not its pointer file.
       - uses: actions/checkout@v7
+        with:
+          lfs: true
       - uses: actions/setup-java@v6
         with:
           distribution: temurin

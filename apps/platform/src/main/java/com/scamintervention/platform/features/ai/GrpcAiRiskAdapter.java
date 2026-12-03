@@ -43,6 +43,8 @@ final class GrpcAiRiskAdapter implements AiRiskPort {
     private static final Logger log = LoggerFactory.getLogger(GrpcAiRiskAdapter.class);
 
     private final RiskServiceGrpc.RiskServiceBlockingStub stub;
+    /** AnalyzeConversation only (P29 merge: the team's chat-detection service); the same channel unless split. */
+    private final RiskServiceGrpc.RiskServiceBlockingStub chatStub;
     private final AppProperties.Ai config;
     private final AppProperties.Deadlines deadlines;
     private final Bulkhead bulkhead;
@@ -54,7 +56,13 @@ final class GrpcAiRiskAdapter implements AiRiskPort {
     private final CircuitBreaker assistantBreaker;
 
     GrpcAiRiskAdapter(Channel channel, AppProperties.Ai config) {
+        this(channel, channel, config);
+    }
+
+    /** {@code chatChannel} serves AnalyzeConversation, {@code channel} every other RPC. */
+    GrpcAiRiskAdapter(Channel channel, Channel chatChannel, AppProperties.Ai config) {
         this.stub = RiskServiceGrpc.newBlockingStub(channel);
+        this.chatStub = RiskServiceGrpc.newBlockingStub(chatChannel);
         this.config = config;
         this.deadlines = config.deadlines();
         this.bulkhead = Bulkhead.of("ai", BulkheadConfig.custom()
@@ -100,7 +108,7 @@ final class GrpcAiRiskAdapter implements AiRiskPort {
     @Override
     public AiResult<ConversationRisk> analyzeConversation(ConversationQuery query) {
         return call("AnalyzeConversation", analyzeBreaker, () -> toConversationRisk(
-                stub.withDeadlineAfter(ANALYZE_DEADLINE.toMillis(), TimeUnit.MILLISECONDS)
+                chatStub.withDeadlineAfter(ANALYZE_DEADLINE.toMillis(), TimeUnit.MILLISECONDS)
                         .analyzeConversation(toProto(query))));
     }
 
@@ -262,7 +270,13 @@ final class GrpcAiRiskAdapter implements AiRiskPort {
         var request = com.scamintervention.platform.features.ai.grpc.v1.AssistantChatRequest.newBuilder()
                 .setUserRef(query.userRef())
                 .setMessage(query.message())
-                .setLocale("vi");
+                .setLocale("vi")
+                .addAllContextCodes(query.contextCodes())
+                .setPrecheckRef(query.precheckRef())
+                .setOpening(query.opening())
+                .setCheckMode(query.checkMode())
+                .addAllAskedIds(query.askedIds())
+                .setChoice(query.choice());
         for (AssistantTurn turn : query.history()) {
             request.addHistory(com.scamintervention.platform.features.ai.grpc.v1.AssistantTurn.newBuilder()
                     .setRole(turn.fromUser()
@@ -276,8 +290,20 @@ final class GrpcAiRiskAdapter implements AiRiskPort {
     /** Anything the app could not show as is counts as invalid, so the platform answers instead. */
     static AssistantReply toAssistantReply(com.scamintervention.platform.features.ai.grpc.v1.AssistantChatResponse response) {
         String answer = response.getAnswer().strip();
-        if (answer.isEmpty() || answer.length() > AssistantReply.MAX_ANSWER) {
+        // P29 addendum: a check step may have no bridge text, so only the question then.
+        String question = response.getQuestion().strip();
+        String questionId = response.getQuestionId().strip();
+        String redFlag = response.getQuestionRedFlag().strip();
+        String classified = response.getClassified().strip();
+        if (answer.length() > AssistantReply.MAX_ANSWER || (answer.isEmpty() && question.isEmpty() && classified.isEmpty())) {
             throw new InvalidAiResponseException("answer length " + answer.length());
+        }
+        if (!question.isEmpty() && (question.length() > AssistantReply.MAX_QUESTION || questionId.isEmpty()
+                || questionId.length() > 40 || !(redFlag.equals("YES") || redFlag.equals("NO")))) {
+            throw new InvalidAiResponseException("check question");
+        }
+        if (!classified.isEmpty() && !java.util.Set.of("YES", "NO", "UNSURE").contains(classified)) {
+            throw new InvalidAiResponseException("classified " + classified);
         }
         if (response.getSuggestionsCount() > AssistantReply.MAX_SUGGESTIONS) {
             throw new InvalidAiResponseException("suggestions " + response.getSuggestionsCount());
@@ -290,7 +316,8 @@ final class GrpcAiRiskAdapter implements AiRiskPort {
             }
             suggestions.add(text);
         }
-        return new AssistantReply(answer, suggestions);
+        return new AssistantReply(answer, suggestions, response.getSource().strip(), question.isEmpty() ? "" : questionId, question,
+                question.isEmpty() ? "" : redFlag, classified);
     }
 
     private static ConversationRisk toConversationRisk(AnalyzeConversationResponse response) {

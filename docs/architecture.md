@@ -31,7 +31,7 @@ Secure Shark là **ví điện tử nội bộ**: người dùng chuyển tiền
 | --- | --- | --- | --- |
 | **Platform** (Java, Spring Boot, một codebase) | `platform-api` | REST cho app và web console: tài khoản, ví, danh bạ, thiết bị, feature flag; sau này tín hiệu phiên, quyết định giữ / thả, outbox | Có (P2–P10) |
 | | `platform-worker` | Cùng file JAR, profile `worker`: gửi thông báo đẩy qua FCM; sau này read model, hết hạn hold, dọn dẹp | Có phần push (P6) |
-| **AI service** (người khác sở hữu) | `ai-service` | gRPC `ScoreSession`, `Assess`, `Converse`. Repo này giữ contract `.proto`, adapter phía platform và bản stub Node | Contract + stub (P3) |
+| **AI service** (người khác sở hữu) | `ai-service` | gRPC `ScoreSession`, `Assess`, `Converse`. Repo này giữ contract `.proto`, adapter phía platform, bản stub Node và từ P29 `apps/risk-service` chạy trên server (thay được qua `AI_SERVICE_TARGET`) | Contract + stub (P3), risk-service (P29) |
 
 Hạ tầng:
 - PostgreSQL + PostGIS 16 (nguồn chuẩn);
@@ -159,6 +159,7 @@ AI-Assistant-for-Scam-Intervention/
         arch/ModuleBoundaryTest.java     # ArchUnit
   proto/ai/v1/risk.proto                 # contract ScoreSession / Assess / Converse
   stubs/ai-stub/                         # stub gRPC Node cho dev và demo
+apps/risk-service/                     # P29: service chạy trên server cho ScoreSession, Assess, Converse, AssistantChat (luật cố định, kho câu hỏi, DeepSeek)
   deploy/
     compose.yaml                         # local: PostgreSQL, Redis, RabbitMQ, Prometheus, Grafana
     prometheus/ grafana/ rabbitmq/ scripts/
@@ -700,3 +701,27 @@ Xem [mobile-transfer](mobile-transfer.md) cho luồng app, PIN, khôi phục cù
 
 ## Part18 chat 1-1
 Xem [mobile-chat](mobile-chat.md): bảng `conversation`, `chat_message`, `chat_image`, `chat_risk`, `chat_settings`, `chat_block`, `chat_report` (V15); feature `chat` (api), RPC `AnalyzeConversation` chạy nền, chỉ khi cả hai thành viên đồng ý quét. Rủi ro chat chỉ có thể giữ thêm lệnh chuyển tới đúng người đó (`CHAT_RISK`), không bao giờ thả lệnh.
+
+## P28a — luồng tín hiệu lừa đảo
+
+```text
+module native (app)                     app (JS)                                  platform
+-------------------                     --------                                  --------
+SecureSharkCallObserver --2 s poll-->   SafetySignalsProvider (cả phiên app)
+SecureSharkScreenCapture --onChange-->    | call, capture, sharing
+  Android 15+: addScreenRecordingCallback |-- SafetyBanner / SensitiveMask / khoá nút (Mức 1)
+  iOS: UIScreen.isCaptured                |-- dòng gợi ý khi đang gọi (Mức 2)
+  Android ≤14: FLAG_SECURE (useSecureWindow)
+                                          |-- sự kiện vào BehaviourCollector --> POST /v1/sessions/{id}/signals --> ScoreSession (AI)
+                                          |
+TransferReview "Chuyển tiền" -----------> POST /v1/transfers/precheck ---------------> RiskRules + session + chat (không ghi, không AI)
+   pause=true  --> PauseCheckScreen (Mức 3): Huỷ (không gọi API) | Trợ lý / Vẫn chuyển (15 s) --> PIN
+   pause=false --> PIN
+PIN -------------------------------------> POST /v1/transfers {signals.callActive, screenCaptured, pauseAnswer}
+                                            screenCaptured=true --> 409 SCREEN_SHARED_AT_CONFIRM
+                                            pauseAnswer --> không bao giờ RELEASED lúc tạo (RiskRules.withPause)
+```
+
+- Platform quyết định giữ lệnh. App chỉ hiển thị và gửi trạng thái. Chỗ nào không đọc được tín hiệu thì gửi `null`, platform coi là không biết.
+- Ba flag độc lập: `SIGNAL_CALL`, `SIGNAL_SCREEN_CAPTURE`, `PAUSE_CHECK`. Flag tắt thì cả app và platform bỏ qua phần đó.
+- Code: `apps/mobile/modules/screen-capture-observer`, `apps/mobile/src/features/safety/`, `TransferService.precheck`, `RiskRules` (luật 61–70 trong `docs/spec.md`).

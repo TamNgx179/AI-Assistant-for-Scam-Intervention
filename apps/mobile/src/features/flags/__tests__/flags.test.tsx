@@ -30,7 +30,7 @@ const ALL_ON: Features = {
   QR_SCAN: true,
   AVATAR_UPLOAD: true,
   USERNAME_CHANGE: true,
-  PUSH_NOTIFICATIONS: true,
+  PUSH_NOTIFICATIONS: true, SIGNAL_CALL: true, SIGNAL_SCREEN_CAPTURE: true, PAUSE_CHECK: true,
 };
 const features = (off: Partial<Features>) => ({ status: 200, body: { features: { ...ALL_ON, ...off } } });
 

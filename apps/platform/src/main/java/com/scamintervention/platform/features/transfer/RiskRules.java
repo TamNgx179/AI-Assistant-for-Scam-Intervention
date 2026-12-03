@@ -43,6 +43,20 @@ final class RiskRules {
         return new Verdict(lane, verdict.fired(), verdict.amountVsBaseline(), verdict.session(), true);
     }
 
+    /**
+     * P28a (docs/spec.md rule 65): a transfer the user confirmed after the "Khoan đã" pause is never
+     * released when it is created. A green or grey verdict becomes red with {@code PAUSE_<answer>};
+     * a red one keeps its own reason and hold. {@code answer} null: no pause, nothing changes.
+     */
+    static Verdict withPause(Verdict verdict, String answer) {
+        if (answer == null || verdict.lane() == Lane.RED) {
+            return verdict;
+        }
+        List<String> fired = new ArrayList<>(verdict.fired());
+        fired.add("PAUSE_" + answer);
+        return new Verdict(Lane.RED, List.copyOf(fired), verdict.amountVsBaseline(), SessionEffect.NONE, verdict.chatHold());
+    }
+
     /** Whether the session score decided the lane's outcome (docs/spec.md rules 5 and 36). */
     enum SessionEffect {
         /** The session score changed nothing. */
@@ -68,6 +82,7 @@ final class RiskRules {
      */
     static Verdict evaluate(boolean newRecipient, long amountMinor, Double baseline, SignalsDto signals,
             AppProperties.Transfer config, SessionScores.Score session) {
+        // P29: the P28a holds CALL_ACTIVE_NEW_RECIPIENT and DRAINS_BALANCE are signals of RiskScorecard now.
         List<String> fired = new ArrayList<>();
         boolean fastConfirm = signals.msFromOpenToConfirm() < config.fastConfirmMs();
         boolean background = signals.backgroundCount() >= config.backgroundCountHold();

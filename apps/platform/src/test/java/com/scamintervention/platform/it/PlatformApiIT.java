@@ -68,5 +68,8 @@ class PlatformApiIT {
         assertThat(context.getBeansOfType(AiRiskPort.class)).hasSize(1);
         assertThat(context.getEnvironment().getProperty("spring.grpc.client.channel.ai.target"))
                 .isEqualTo("static://127.0.0.1:50051");
+        // P29 merge: without AI_CHAT_TARGET, AnalyzeConversation uses the same target as the other RPCs.
+        assertThat(context.getEnvironment().getProperty("spring.grpc.client.channel.chat-ai.target"))
+                .isEqualTo("static://127.0.0.1:50051");
     }
 }

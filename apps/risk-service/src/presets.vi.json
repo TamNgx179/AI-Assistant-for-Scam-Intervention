@@ -1,0 +1,55 @@
+{
+  "chips": [
+    {
+      "id": "AUTHORITY_PHONE",
+      "question": "Công an, ngân hàng có bao giờ yêu cầu chuyển tiền qua điện thoại không?",
+      "answer": "Không bao giờ. Công an, viện kiểm sát hay ngân hàng làm việc trực tiếp và bằng văn bản, không yêu cầu chuyển tiền qua điện thoại. Ai đòi như vậy là kẻ gian.",
+      "for": [
+        "CALL_ACTIVE",
+        "default"
+      ]
+    },
+    {
+      "id": "SECRET_STAY_ON_LINE",
+      "question": "Người gọi bảo giữ bí mật, không được cúp máy thì sao?",
+      "answer": "Bắt giữ bí mật và không cho cúp máy là thủ đoạn điển hình để bạn không kịp hỏi ai. Hãy cúp máy ngay, rồi tự gọi lại số chính thức mà bạn tự tra.",
+      "for": [
+        "CALL_ACTIVE"
+      ]
+    },
+    {
+      "id": "VERIFY_RECIPIENT",
+      "question": "Làm sao kiểm tra người nhận có thật không?",
+      "answer": "Gọi cho người đó bằng số bạn đã lưu từ trước, hoặc gặp trực tiếp. Đừng dùng số điện thoại hay đường dẫn do người đang nhắn tin, gọi điện cho bạn đưa ra.",
+      "for": [
+        "NEW_RECIPIENT",
+        "ACCOUNT_PASTED",
+        "default"
+      ]
+    },
+    {
+      "id": "SHARED_OR_APP",
+      "question": "Tôi lỡ chia sẻ màn hình hoặc cài app lạ thì làm gì?",
+      "answer": "Tắt chia sẻ màn hình và gỡ ứng dụng lạ ngay. Sau đó đổi mật khẩu, đổi mã PIN và gọi tổng đài ngân hàng để báo.",
+      "for": [
+        "SCREEN_SHARED",
+        "REMOTE_ACCESS"
+      ]
+    },
+    {
+      "id": "ALREADY_SENT",
+      "question": "Nếu đã chuyển rồi thì làm sao?",
+      "answer": "Gọi ngay tổng đài ngân hàng của bạn để yêu cầu tra soát hoặc phong toả giao dịch. Sau đó đến trình báo công an nơi gần nhất, mang theo thông tin giao dịch.",
+      "for": [
+        "DRAINS_BALANCE",
+        "LARGE_SHARE",
+        "default"
+      ]
+    }
+  ],
+  "fallbacks": [
+    "Mình chưa trả lời được ngay lúc này. Nếu có ai đang hướng dẫn bạn chuyển tiền, hãy dừng lại và tự gọi số chính thức để hỏi.",
+    "Lúc này mình gặp chút trục trặc. Bạn có thể huỷ lệnh, gọi người thân hoặc tổng đài ngân hàng để hỏi rồi chuyển sau.",
+    "Mình chưa có câu trả lời phù hợp. Hãy nhớ: không ai có quyền bắt bạn chuyển tiền gấp hay giữ bí mật."
+  ]
+}

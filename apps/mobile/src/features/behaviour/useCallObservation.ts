@@ -18,6 +18,8 @@ export type CallPermission='granted'|'denied'|'declined'|'unavailable';
 
 /** True when this build has the native call observer (Android / iOS dev or release build). */
 export const callObservationAvailable=()=>!!native;
+/** P28a: the session-wide observer (features/safety) polls the same native module. */
+export const callObserver=():Bridge|null=>native;
 
 /**
  * Asks for call-state access after explaining it (Android READ_PHONE_STATE). Used from Profile, so the

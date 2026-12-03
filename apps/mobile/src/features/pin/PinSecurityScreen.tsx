@@ -11,8 +11,10 @@ import { Screen } from '@/ui/Screen';
 import { Notice } from '@/ui/States';
 import { TextField } from '@/ui/TextField';
 import { Text } from '@/ui/Text';
+import { useSecureWindow } from '@/features/safety/SafetySignals';
 
 export function PinSecurityScreen() {
+  useSecureWindow(); // P28a rule 68: FLAG_SECURE where sharing cannot be detected
   const reset=useLocalSearchParams<{mode?:string}>().mode==='reset';
   const me=useSession(s=>s.me);
   const [step,setStep]=useState(reset?1:0),[pin,setPin]=useState(''),[password,setPassword]=useState(''),[otp,setOtp]=useState('');

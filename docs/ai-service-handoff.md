@@ -225,3 +225,82 @@ Quyết định của chủ dự án: chat xác minh với trợ lý do đội A
 2. Hoặc giữ màn chi tiết và chỉ đổi nội dung khối "LỆNH ĐANG TẠM GIỮ".
 
 Test đang khẳng định hành vi hiện tại: `apps/mobile/src/features/transfer/__tests__/flow.test.tsx` ("opens the receipt, not the verification chat, when the transfer is held") và `detail.test.tsx` ("explains the hold and opens the verification chat only from its button").
+
+## P28a — tín hiệu mới gửi tới ScoreSession và Assess (02/12/2026)
+
+App gửi thêm ba loại `SessionEvent.type`. Cả ba chỉ là metadata, không có `values`:
+
+| `type` | Khi nào | Gợi ý cho model |
+| --- | --- | --- |
+| `screen_captured_on` | Màn hình bắt đầu bị chia sẻ, quay hoặc chiếu (iOS, Android 15+) | Tín hiệu mạnh. Kẻ gian "hỗ trợ từ xa" để xem OTP, số dư |
+| `screen_captured_off` | Dừng chia sẻ | Chỉ để biết thời gian |
+| `sensitive_screen_in_call` | Mở PIN để xác nhận khi đang có cuộc gọi | Tín hiệu mạnh, nhất là khi có thêm `call_active` |
+
+Ví dụ một lô:
+
+```json
+{"seq": 4, "events": [
+  {"type": "call_active", "atMs": 1200, "values": {"active": 1}},
+  {"type": "screen_captured_on", "atMs": 5400},
+  {"type": "sensitive_screen_in_call", "atMs": 9100}
+]}
+```
+
+- Không biết trạng thái (từ chối quyền, iOS cũ, Android 14 trở xuống) thì app **không gửi** sự kiện. Không có sự kiện không có nghĩa là an toàn.
+- `ConfirmSignals` trong `Assess` **chưa** có `call_active` hay `screen_captured`. Platform tự áp luật `CALL_ACTIVE_NEW_RECIPIENT` và chặn lệnh khi đang chia sẻ màn hình (409), nên lệnh như vậy không tới `Assess`. Nếu đội AI cần hai trường này trong `Assess`, báo để thêm vào `risk.proto` (thêm trường, tương thích ngược).
+- Stub (`stubs/ai-stub/src/rules.js`): `screen_captured_on` trả HIGH, `interrupt` và câu hỏi về chia sẻ màn hình; `call_active` kèm `sensitive_screen_in_call` trả HIGH, `interrupt` và câu hỏi về cuộc gọi.
+- **Chỗ nối hội thoại:** màn "Khoan đã" có nút "Nói chuyện với trợ lý". Bấm nút thì lệnh được tạo, platform giữ lệnh, rồi app mở `/verify/[id]`. Đây là luồng `Converse` hiện có (P21). App không tự mở chat ở bất kỳ chỗ nào khác (P23c).
+
+## P29 — `apps/risk-service` và trợ lý trước PIN (03/12/2026)
+
+Từ P29 repo có một service Node chạy được: [`apps/risk-service/`](../apps/risk-service/) (Node 22, chỉ 3 thư viện gRPC như stub, `fetch` có sẵn). Server chạy bản này thay cho `stubs/ai-stub` (compose service `ai`, image `deploy/docker/risk-service.Dockerfile`). Stub vẫn giữ để chạy `AiStubContractTest`. Thư mục `apps/ai-service/` để cho service của đội AI.
+
+**Thay bằng service khác thế nào:** chạy service ở một địa chỉ gRPC và đặt `AI_SERVICE_TARGET=static://<host>:<port>` trong `.env.prod`, rồi `up -d api worker`. Contract vẫn là `proto/ai/v1/risk.proto`; mọi trường mới chỉ thêm, tương thích ngược. Sửa thẳng bản trong repo: đổi `apps/risk-service/src/*`, chạy `npm test` trong `apps/risk-service` (CI có job `risk-service`).
+
+**Những gì bản này làm:**
+
+| RPC | Hành vi | File |
+| --- | --- | --- |
+| `ScoreSession`, `Converse`, `AnalyzeConversation` | Luật cố định như stub (`AnalyzeConversation` để dự phòng) | `src/rules.js` |
+| `ScoreSession` | Bỏ hai luật P28a: `screen_captured_on` một mình và `call_active` + `sensitive_screen_in_call` không còn là HIGH (điểm rủi ro của platform tính hai tín hiệu này) | `src/rules.js` |
+| `Assess` | Người nhận mới **một mình** trả LOW (trước là MEDIUM). Người nhận mới kèm số tài khoản dán hoặc tỉ lệ > 3 vẫn HIGH | `src/rules.js` |
+| `AssistantChat` thường (màn "Trợ lý AI") | Chip: văn bản soạn sẵn, không LLM, chip đã hỏi không gợi ý lại. Câu tự gõ: DeepSeek có hậu kiểm; không key hoặc lỗi thì câu trả lời theo chủ đề P19 | `src/assistant.js`, `src/presets.vi.json`, `src/deepseek.js` |
+| `AssistantChat` với `check_mode` (trước PIN) | Trợ lý hỏi: câu chào theo lý do, rồi tối đa 3 câu từ kho cố định, mỗi lần 1 câu, không lặp. Câu nối và đọc câu tự gõ do DeepSeek; lỗi thì bỏ câu nối, câu tự gõ thành `UNSURE` | `src/check.js`, `src/check-questions.vi.json` |
+
+**Trường proto mới (chỉ thêm):**
+- `AssistantChatRequest.context_codes = 5`: mã lý do của precheck (bảng mã: `docs/spec.md` luật 71). `precheck_ref = 6`: id mờ của precheck. `opening = 7`: mở đầu.
+- `AssistantChatRequest.check_mode = 8`: trợ lý hỏi. `asked_ids = 9`: các câu đã hỏi. `choice = 10`: câu trả lời bằng nút (`YES`, `NO`, `UNSURE`), rỗng khi người dùng tự gõ (`message`).
+- `AssistantChatResponse.source = 3`: `PRESET`, `LLM` hoặc `FALLBACK` (platform ghi `PLATFORM` khi tự trả lời). `question_id = 4`, `question = 5`, `question_red_flag = 6` (`YES`/`NO`): câu hỏi tiếp theo và câu trả lời là cờ đỏ. `classified = 7`: câu tự gõ được đọc thành `YES`/`NO`/`UNSURE`.
+- Kết luận (`RED_FLAG`, `UNSURE`, `OK`) do **platform** tính từ câu trả lời và cờ đỏ của từng câu, không do service hay LLM.
+
+**Dữ liệu gửi ra DeepSeek:** system prompt tiếng Việt (mã lý do đổi thành lời), câu hỏi trong kho và câu trả lời đã che (số ≥ 9 chữ số, email, đường dẫn), tối đa 10 tin trước. Không có tên, số tài khoản, email, số tiền hay số dư. Log chỉ có `status`, `latency_ms`, `tokens_in`, `tokens_out`.
+
+**Hậu kiểm câu trả lời của LLM:** hỏi OTP/PIN/mật khẩu/số tài khoản, nói "chắc chắn", có đường dẫn hoặc số điện thoại → câu dự phòng (câu nối thì bỏ); bỏ markdown; câu trả lời tối đa 3 câu, 400 ký tự; câu nối 1 câu, ≤ 25 từ, không phải câu hỏi; trùng ý câu trước (Jaccard trigram ≥ 0,6) → hỏi lại 1 lần (câu nối thì bỏ). Mỗi `user_ref` tối đa 20 lần gọi LLM mỗi giờ (platform cũng giới hạn 20).
+
+**Thời gian:** câu trả lời thường: 8 s mỗi lần, thử lại 1 lần khi timeout hoặc 5xx, tổng 11 s. Câu nối: 1 lần, 5 s. Platform chờ `AssistantChat` 12 s (`app.ai.deadlines.assistant`), app chờ 15 s.
+
+**Biến môi trường:** `DEEPSEEK_API_KEY` (bí mật, chỉ container `ai`), `DEEPSEEK_MODEL` (mặc định `deepseek-flash`), `AI_SERVICE_HOST`, `AI_SERVICE_PORT`, `AI_SERVICE_PROTO`. Chạy local: tạo `apps/risk-service/.env.local` (không commit) rồi `cd apps/risk-service && npm ci && npm start`. Không có key thì service vẫn chạy, log một cảnh báo.
+
+**AI không quyết định tiền:** `AssistantChat` chỉ trò chuyện và hỏi theo kho. Giữ hay thả lệnh là luật cứng, điểm rủi ro và kết luận kiểm tra của platform (`docs/spec.md` luật 75–77).
+
+## Gộp `apps/ai-service` của đội AI vào luồng chạy (03/12/2026)
+
+Từ bản gộp này có **2 service**, chia theo RPC. Platform có 2 kênh gRPC:
+
+| RPC | Service | Thư mục | Container prod | Biến của platform |
+| --- | --- | --- | --- | --- |
+| `AnalyzeConversation` (phát hiện lừa đảo trong chat giữa 2 người, P18) | Service của đội AI (Python, Jay) | `apps/ai-service` | `chat-ai` | `AI_CHAT_TARGET` (mặc định = `AI_SERVICE_TARGET`) |
+| `ScoreSession`, `Assess`, `Converse`, `AssistantChat` (rủi ro chuyển tiền, trợ lý DeepSeek, P29) | risk-service (Node) | `apps/risk-service` | `ai` | `AI_SERVICE_TARGET` |
+
+- risk-service vẫn trả `AnalyzeConversation` bằng luật của stub để làm dự phòng: đặt `AI_CHAT_TARGET=static://ai:50051` thì chat quay về luật đó.
+- Khi `chat-ai` lỗi hoặc quá hạn (3 s), platform giữ nguyên mức rủi ro chat đã lưu, như trước (không nới luật).
+- Trên prod: `AI_SERVICE_TARGET=static://ai:50051`, `AI_CHAT_TARGET=static://chat-ai:50051`. `DEEPSEEK_*` chỉ vào container `ai`. `chat-ai` không nhận `OPENAI_API_KEY` và để `AI_ENABLE_LLM_TAGGER=false` (L4 tắt).
+
+**Phía platform đã sửa phần nối (không sửa logic Python):**
+- `AiClientConfig`: thêm kênh `chat-ai` (`spring.grpc.client.channel.chat-ai.target`); `GrpcAiRiskAdapter` gửi `AnalyzeConversation` qua kênh này, các RPC khác qua kênh `ai`. Test: `GrpcAiRiskAdapterTest.analyzeConversationUsesTheChatChannelAndTheOtherRpcsTheMainOne`.
+- `deploy/compose.prod.yaml`: service `chat-ai`, build bằng chính `apps/ai-service/Dockerfile` của đội AI với context là gốc bundle (bundle giữ cấu trúc `apps/ai-service/...` và `proto/...`). Biến: `AI_ENABLE_TACTIC_MODEL` (mặc định `true`), `AI_ENABLE_LLM_TAGGER=false`, `AI_MAX_WORKERS=2`; `mem_limit 512m` (đo local khi bật L3: khoảng 340 MB lúc rảnh).
+- `deploy/scripts/ship.sh`: chép vào bundle `Dockerfile`, `requirements.txt`, `ai_service/`, `scripts/`, `models/fast.joblib`, `models/blocklist.npy`, `models/tactics/{model.int8.onnx, tokenizer.json, thresholds.json}` và `proto/ai/v1/risk.proto`; không chép mã huấn luyện, `models/tactics/hf/` hay `.env`. Dừng nếu `model.int8.onnx` chỉ là file con trỏ Git LFS.
+- `.github/workflows/cd.yml`: job bundle checkout với `lfs: true`.
+- `deploy/scripts/apply-bundle.sh`: xoá `apps/ai-service` và `proto` cũ trên server trước khi chép bundle mới.
+- Dockerfile của đội AI build và chạy được không cần sửa: image khoảng 1 GB, healthcheck `healthy`. Thử 1 đoạn chat lừa đảo (giả công an, đòi OTP, tài khoản an toàn) → `RISK_LEVEL_HIGH` với các mã `IMPERSONATION`, `OTP_REQUEST`, `SAFE_ACCOUNT`, `TACTIC_*`; 1 đoạn chat bình thường → `RISK_LEVEL_LOW`. Bản arm64 (EC2 t4g) build được bằng wheel aarch64 có sẵn (thử qua giả lập QEMU); khi giả lập, L3 chậm quá ngân sách 1500 ms nên service tự bỏ L3 và vẫn trả `RISK_LEVEL_HIGH` nhờ L1 + L2. Tốc độ L3 thật trên t4g chỉ biết sau lần deploy đầu.
+- Proto chung `proto/ai/v1/risk.proto` có thêm các trường của P29 (chỉ thêm). Service Python sinh mã lúc build nên tự nhận bản mới; các trường đó không dùng cho `AnalyzeConversation`.

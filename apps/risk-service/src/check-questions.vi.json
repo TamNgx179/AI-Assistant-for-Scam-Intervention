@@ -1,0 +1,62 @@
+{
+  "max": 3,
+  "reasonWords": {
+    "CALL_ACTIVE": "đang trong cuộc gọi",
+    "SENSITIVE_IN_CALL": "vừa mở số dư hoặc mã QR trong lúc gọi",
+    "NEW_RECIPIENT": "chuyển cho người lần đầu nhận",
+    "SCREEN_SHARED": "vừa chia sẻ màn hình",
+    "DRAINS_BALANCE": "chuyển gần hết số dư",
+    "LARGE_SHARE": "chuyển phần lớn số dư",
+    "RAPID_NEW_PAYEES": "vừa chuyển cho nhiều người mới",
+    "APP_SWITCHING": "chuyển qua lại giữa các ứng dụng",
+    "AMOUNT_EDITS": "sửa số tiền nhiều lần",
+    "HESITATION": "cân nhắc khá lâu ở bước xác nhận",
+    "ACCOUNT_PASTED": "dán số tài khoản từ nơi khác"
+  },
+  "questions": [
+    {
+      "id": "CALL_ASKED",
+      "for": ["CALL_ACTIVE", "CALL_NEW_RECIPIENT", "SENSITIVE_IN_CALL"],
+      "inCall": true,
+      "text": "Người đang gọi có bảo bạn chuyển khoản này không?",
+      "redFlag": "YES"
+    },
+    {
+      "id": "CALL_AUTHORITY",
+      "for": ["CALL_ACTIVE", "CALL_NEW_RECIPIENT"],
+      "inCall": true,
+      "text": "Họ có tự nhận là công an, ngân hàng, cơ quan nhà nước hay nhân viên hỗ trợ không?",
+      "redFlag": "YES"
+    },
+    {
+      "id": "CALL_SECRET",
+      "for": ["CALL_ACTIVE", "SENSITIVE_IN_CALL", "RAPID_NEW_PAYEES", "HESITATION"],
+      "text": "Họ có bảo bạn giữ bí mật, không được cúp máy hoặc phải chuyển ngay không?",
+      "redFlag": "YES"
+    },
+    {
+      "id": "RECIPIENT_CALLBACK",
+      "for": ["NEW_RECIPIENT", "RAPID_NEW_PAYEES", "ACCOUNT_PASTED"],
+      "text": "Bạn đã tự gọi lại cho người nhận bằng số bạn lưu sẵn (không phải số họ đưa) chưa?",
+      "redFlag": "NO"
+    },
+    {
+      "id": "SCREEN_GUIDED",
+      "for": ["SCREEN_SHARED", "REMOTE_ACCESS", "APP_SWITCHING"],
+      "text": "Có ai hướng dẫn bạn cài ứng dụng, chia sẻ màn hình hoặc bấm theo từng bước không?",
+      "redFlag": "YES"
+    },
+    {
+      "id": "SAFE_ACCOUNT",
+      "for": ["DRAINS_BALANCE", "LARGE_SHARE"],
+      "text": "Có ai bảo bạn chuyển tiền sang \"tài khoản an toàn\" hoặc để \"xác minh\" không?",
+      "redFlag": "YES"
+    },
+    {
+      "id": "FALLBACK",
+      "for": [],
+      "text": "Khoản chuyển này có phải do người khác yêu cầu qua điện thoại hay tin nhắn không?",
+      "redFlag": "YES"
+    }
+  ]
+}
