@@ -13,9 +13,9 @@ Secure Shark gồm ví điện tử demo trên điện thoại và trợ lý AI 
 | `apps/review-web` | Web cho người kiểm duyệt (REVIEWER) | Vite, React 19, react-router, TanStack Query |
 | `proto`, `stubs` | Hợp đồng gRPC với dịch vụ AI và bản stub để chạy local | Protobuf |
 | `deploy` | Docker Compose cho hạ tầng local | Docker |
-| `docs` | Thiết lập mobile, bàn giao dịch vụ AI, hình ảnh | Markdown |
+| `docs` | Đặc tả, kiến trúc, sơ đồ | Markdown |
 
-Cách chạy từng phần có trong [README.md](README.md). Thiết lập Firebase và Google Sign-In cho app có trong [docs/mobile-setup.md](docs/mobile-setup.md).
+Cách chạy từng phần có trong [README.md](README.md).
 
 ## Trước khi sửa
 
