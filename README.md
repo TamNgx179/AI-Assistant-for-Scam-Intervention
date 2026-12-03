@@ -7,6 +7,9 @@ Detects unusual checkout behavior that may signal scam pressure and triggers an 
 - [Kiến trúc](docs/architecture.md)
 - [Đặc tả yêu cầu platform](docs/spec.md)
 - [Ghi chú cho đội AI-service](docs/ai-service-handoff.md)
+- [AI service: phát hiện lừa đảo (cách chạy, các lớp, số đo)](docs/ai-service.md)
+- [Kế hoạch nghiên cứu: áp lực và hành vi chuyển tiền](docs/pressure-study.md)
+- [Hướng dẫn gán nhãn chiến thuật thao túng](docs/tactic-annotation-guide.md)
 - [Cài thông báo đẩy và đăng nhập Google cho app (Android / iOS)](docs/mobile-setup.md)
 
 ![Kiến trúc tổng quan](docs/images/kien-truc-tong-quan.png)
