@@ -90,6 +90,20 @@ python scripts/gen_proto.py && AI_SERVICE_PORT=50052 python -m ai_service.server
 # rồi đặt AI_CHAT_TARGET=static://127.0.0.1:50052 trong .env cho backend
 ```
 
+**Chạy app bằng Expo Go** (iPhone hoặc Android, không cần build native, dùng server có sẵn):
+
+```bash
+cd apps/mobile && npm ci && cp .env.example .env
+# Sửa .env: EXPO_PUBLIC_API_URL=https://18-136-182-249.sslip.io
+#           EXPO_PUBLIC_SIMULATE_CALL=true   (tuỳ chọn: giả lập "đang có cuộc gọi")
+npx expo login                             # Expo Go SDK 58 cần đăng nhập
+npm run start:go                           # quét QR bằng Expo Go
+```
+
+- Đăng nhập **cùng một tài khoản Expo** trên Expo Go và Expo CLI. Điện thoại và máy tính dùng chung Wi-Fi, hoặc chạy `npx expo start --go --tunnel`.
+- `EXPO_PUBLIC_API_URL` phải là địa chỉ điện thoại truy cập được. `127.0.0.1` trên điện thoại là chính điện thoại. Đổi `.env` thì chạy lại Metro với `--clear`.
+- Expo Go không có module native, nên không có: phát hiện cuộc gọi thật (chỉ có giả lập), phát hiện chia sẻ màn hình, thông báo đẩy, đăng nhập Google. Các phần này cần bản build native (bước 5). App tự nhận biết Expo Go (`src/runtime.ts`) và bỏ qua các phần đó.
+
 **Test:** `./gradlew build` (backend, cần Docker), `npm test` (mobile, web, risk-service), `pytest` (ai-service).
 
 **Production:** merge vào `main` thì GitHub Actions tự deploy lên EC2 bằng Docker Compose (`deploy/compose.prod.yaml`) và build APK. Cấu hình server lấy từ `deploy/env.prod.example` (chỉ có tên biến).
