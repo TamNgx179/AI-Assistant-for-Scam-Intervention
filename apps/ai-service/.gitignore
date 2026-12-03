@@ -1,0 +1,12 @@
+.venv/
+.venv-train/
+train-install.log
+__pycache__/
+*.pyc
+.pytest_cache/
+gen/
+scratch/
+# Runtime model files ARE committed (the ONNX file through Git LFS, see .gitattributes).
+# The full training checkpoint (390 MB) is not: rebuild it with training/tactics/train_tactics.py.
+models/tactics/hf/
+models/**/*.fp32.onnx

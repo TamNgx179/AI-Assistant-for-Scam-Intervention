@@ -1,0 +1,1 @@
+# Hand-kept bad hosts, one per line. The large feed is built by scripts/update_blocklist.py into models/blocklist.npy.

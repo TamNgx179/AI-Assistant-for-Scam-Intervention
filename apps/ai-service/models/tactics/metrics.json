@@ -1,0 +1,270 @@
+{
+  "split": {
+    "train": 1494,
+    "val": 352,
+    "test": 506,
+    "seed": 13,
+    "test_scenarios": [
+      "01:hai_quan",
+      "01:vneid_dinh_danh",
+      "02:accident",
+      "02:borrow_urgent",
+      "02:fake_teacher_hospital",
+      "02:subtle_favor",
+      "02:topup_card",
+      "03:chot_don_task",
+      "03:realestate_doubling",
+      "03:romance_invest",
+      "05:account_lock_warning",
+      "05:apk_install",
+      "05:biometric_verification",
+      "05:phishing_bank_link",
+      "05:subtle_formal_notice",
+      "06:club_fund_deadline",
+      "06:parent_sending_money",
+      "07:bank_security_notice",
+      "07:delivery_notice",
+      "07:electricity_bill",
+      "07:insurance_renewal",
+      "07:scam_warning_otp",
+      "07:water_bill",
+      "08:bank_ordinary",
+      "08:colleague_lunch",
+      "08:court_ordinary",
+      "08:delivery_shipper",
+      "08:doctor_health",
+      "08:family_urgent",
+      "08:shared_streaming_code"
+    ]
+  },
+  "rules": {
+    "macro_f1": 0.451,
+    "micro_f1": 0.483,
+    "exact_match": 0.551,
+    "per_tag": {
+      "urgency": {
+        "precision": 0.933,
+        "recall": 0.295,
+        "f1": 0.448,
+        "support": 95
+      },
+      "authority": {
+        "precision": 0.5,
+        "recall": 0.054,
+        "f1": 0.098,
+        "support": 37
+      },
+      "threat": {
+        "precision": 0.643,
+        "recall": 0.474,
+        "f1": 0.545,
+        "support": 38
+      },
+      "secrecy": {
+        "precision": 0.955,
+        "recall": 0.538,
+        "f1": 0.689,
+        "support": 39
+      },
+      "reward": {
+        "precision": 0.889,
+        "recall": 0.2,
+        "f1": 0.327,
+        "support": 40
+      },
+      "money_request": {
+        "precision": 0.904,
+        "recall": 0.448,
+        "f1": 0.599,
+        "support": 105
+      },
+      "credential_request": {
+        "precision": 0.696,
+        "recall": 0.254,
+        "f1": 0.372,
+        "support": 63
+      },
+      "app_install": {
+        "precision": 0.667,
+        "recall": 0.444,
+        "f1": 0.533,
+        "support": 27
+      }
+    }
+  },
+  "tfidf": {
+    "macro_f1": 0.722,
+    "micro_f1": 0.736,
+    "exact_match": 0.617,
+    "per_tag": {
+      "urgency": {
+        "precision": 0.679,
+        "recall": 0.758,
+        "f1": 0.716,
+        "support": 95
+      },
+      "authority": {
+        "precision": 0.397,
+        "recall": 0.73,
+        "f1": 0.514,
+        "support": 37
+      },
+      "threat": {
+        "precision": 0.674,
+        "recall": 0.816,
+        "f1": 0.738,
+        "support": 38
+      },
+      "secrecy": {
+        "precision": 0.811,
+        "recall": 0.769,
+        "f1": 0.789,
+        "support": 39
+      },
+      "reward": {
+        "precision": 0.636,
+        "recall": 0.525,
+        "f1": 0.575,
+        "support": 40
+      },
+      "money_request": {
+        "precision": 0.766,
+        "recall": 0.933,
+        "f1": 0.841,
+        "support": 105
+      },
+      "credential_request": {
+        "precision": 0.638,
+        "recall": 0.952,
+        "f1": 0.764,
+        "support": 63
+      },
+      "app_install": {
+        "precision": 0.758,
+        "recall": 0.926,
+        "f1": 0.833,
+        "support": 27
+      }
+    }
+  },
+  "visobert_base": {
+    "macro_f1": 0.775,
+    "micro_f1": 0.787,
+    "exact_match": 0.678,
+    "per_tag": {
+      "urgency": {
+        "precision": 0.813,
+        "recall": 0.642,
+        "f1": 0.718,
+        "support": 95
+      },
+      "authority": {
+        "precision": 0.491,
+        "recall": 0.757,
+        "f1": 0.596,
+        "support": 37
+      },
+      "threat": {
+        "precision": 0.857,
+        "recall": 0.789,
+        "f1": 0.822,
+        "support": 38
+      },
+      "secrecy": {
+        "precision": 0.857,
+        "recall": 0.769,
+        "f1": 0.811,
+        "support": 39
+      },
+      "reward": {
+        "precision": 0.63,
+        "recall": 0.725,
+        "f1": 0.674,
+        "support": 40
+      },
+      "money_request": {
+        "precision": 0.892,
+        "recall": 0.943,
+        "f1": 0.917,
+        "support": 105
+      },
+      "credential_request": {
+        "precision": 0.791,
+        "recall": 0.841,
+        "f1": 0.815,
+        "support": 63
+      },
+      "app_install": {
+        "precision": 0.781,
+        "recall": 0.926,
+        "f1": 0.847,
+        "support": 27
+      }
+    },
+    "val_macro_f1": 0.801,
+    "best_epoch": 5,
+    "minutes": 1.1
+  },
+  "visobert_sentiment": {
+    "macro_f1": 0.789,
+    "micro_f1": 0.8,
+    "exact_match": 0.709,
+    "per_tag": {
+      "urgency": {
+        "precision": 0.84,
+        "recall": 0.663,
+        "f1": 0.741,
+        "support": 95
+      },
+      "authority": {
+        "precision": 0.471,
+        "recall": 0.649,
+        "f1": 0.545,
+        "support": 37
+      },
+      "threat": {
+        "precision": 0.784,
+        "recall": 0.763,
+        "f1": 0.773,
+        "support": 38
+      },
+      "secrecy": {
+        "precision": 0.822,
+        "recall": 0.949,
+        "f1": 0.881,
+        "support": 39
+      },
+      "reward": {
+        "precision": 0.682,
+        "recall": 0.75,
+        "f1": 0.714,
+        "support": 40
+      },
+      "money_request": {
+        "precision": 0.916,
+        "recall": 0.933,
+        "f1": 0.925,
+        "support": 105
+      },
+      "credential_request": {
+        "precision": 0.747,
+        "recall": 0.889,
+        "f1": 0.812,
+        "support": 63
+      },
+      "app_install": {
+        "precision": 0.96,
+        "recall": 0.889,
+        "f1": 0.923,
+        "support": 27
+      }
+    },
+    "val_macro_f1": 0.794,
+    "best_epoch": 5,
+    "minutes": 1.1
+  },
+  "chosen": {
+    "checkpoint": "5CD-AI/visobert-14gb-corpus",
+    "chosen_on": "validation macro-F1"
+  }
+}

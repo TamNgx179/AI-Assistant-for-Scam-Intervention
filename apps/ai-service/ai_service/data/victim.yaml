@@ -1,0 +1,64 @@
+# Victim-state rules: signs in the PROTECTED USER's own words that they are under pressure.
+# Same format as rules.yaml (patterns run on text without diacritics, raw_patterns on the
+# lower-cased text with diacritics). kind is always "victim".
+#
+# These are not scam signals on their own. A frightened person whose mother is in hospital is not
+# being scammed. The fusion layer only counts them when the other side also shows scam evidence,
+# and Converse only uses them to avoid releasing a transfer, never as proof.
+#
+# Written before reading training/eval_victim.py, which an independent agent wrote.
+rules:
+  - code: VICTIM_FEAR
+    kind: victim
+    unless_before: '(khong|khong he|cha|chang|đừng|dung|không|chẳng)\s+$'
+    patterns:
+      - '\b(hoang|hoang loan|run qua|run het|lo qua|lo lam|lo that|cuong qua|cang thang qua)\b'
+      - '\b(phai lam sao|lam sao bay gio|gio lam sao|tinh sao bay gio)\b'
+      - '\b(co bi bat|bi bat khong|co bi khoi to|co sao khong|co bi phat|co bi khoa)\b'
+      - '\b(cuu (em|toi|minh|voi)|xin (dung|anh|chi|ong) (bat|khoa|phat))\b'
+      - '\b(nguy roi|chet roi|toi roi|xong roi)\b'
+    raw_patterns:
+      - '\b(sợ|sợ quá|sợ lắm|em sợ|tôi sợ|mình sợ|con sợ)\b'
+      - '\b(khóc|muốn khóc|run rẩy)\b'
+
+  - code: VICTIM_CONFUSION
+    kind: victim
+    patterns:
+      - '\b(khong hieu|chua hieu|chang hieu|khong ro|chua ro|khong biet lam|khong biet bam|khong biet sao)\b'
+      - '\b(la sao|sao lai (the|vay)|nghia la sao|y la sao)\b'
+      - '\b(lam the nao|lam sao de|bam vao dau|bam cho nao|o dau (vay|a)|cai nao (a|vay))\b'
+      - '\b(that (a|ha|sao|khong)|co that (khong|ko)|that su (a|ha|khong))\b'
+      - '\b(em|toi|minh|con) (khong|chua) (lam|dung) (bao gio|lan nao)\b'
+
+  - code: VICTIM_COERCED
+    kind: victim
+    patterns:
+      - '\b(ho|ben do|ben kia|nguoi do|nguoi ta|anh ay|chi ay|ong ay|ba ay|ong ta|anh ta|can bo|chu)\s+(bao|noi|dan|yeu cau|bat|huong dan|chi|nhac)\b'
+      - '\b(dang|vua) (nghe may|goi dien|noi chuyen dien thoai|tren dien thoai|goi video|trong cuoc goi)\b'
+      - '\b(khong duoc|dung) (noi|ke|bao|cho ai biet|tat may|cup may)\b'
+      - '\b(phai|bi bat) (giu bi mat|chuyen|nap|lam theo)\b'
+      - '\blam theo (huong dan|loi|yeu cau) (cua )?(ho|anh ay|chi ay|nguoi ta|can bo|ben do)\b'
+      - '\b(neu khong|khong thi) (ho|se) (bat|khoa|phat|kien|khoi to)\b'
+
+  - code: VICTIM_COMPLIANCE
+    kind: victim
+    patterns:
+      - '\b(chuyen|nap|gui|lam|doc|dong|nop) (ngay|lien|luon)( day| a| nhe)?\b'
+      - '\b(da|vang|ok|oke|duoc)\s*(,\s*)?(em|toi|minh|con) (chuyen|nap|gui|lam|doc|dong|nop) (ngay|lien|luon|lien day|ngay day)\b'
+      - '\b(em|toi|minh|con) (chuyen|nap|gui|dong|nop) (roi|xong roi)\b'
+      - '\b(dang|de) (em|toi|minh|con) (chuyen|nap|gui) (ngay|lien|luon)?\b'
+      - '\b(em|toi|minh|con) se lam (theo|ngay)\b'
+
+  - code: VICTIM_DISCLOSURE
+    kind: victim
+    patterns:
+      - '\b(ma|otp|ma otp|ma xac (nhan|thuc)|mat khau|ma pin)\s+(cua (em|toi|minh|con) )?(la|day)\b'
+      - '\b(otp|ma)\s*[:=]?\s*[0-9]{4,8}\b'
+
+  - code: VICTIM_DOUBT
+    kind: victim
+    patterns:
+      - '\b(co phai (lua dao|lua|scam)|lua dao (a|ha|khong)|co lua (khong|ko))\b'
+      - '\b(sao (lai |phai )?(chuyen|dong|nop|nap) (truoc|tien truoc|phi))\b'
+      - '\b(de (em|toi|minh|con) (hoi|goi|kiem tra) (lai|nguoi nha|ngan hang))\b'
+      - '\b(nghe (la|kha) (la|nghi)|co ve (la|khong on))\b'

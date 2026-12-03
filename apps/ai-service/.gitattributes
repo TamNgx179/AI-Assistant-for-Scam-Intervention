@@ -1,0 +1,2 @@
+# Model weights over GitHub's 100 MB file limit go through Git LFS (install git-lfs before cloning).
+models/**/*.onnx filter=lfs diff=lfs merge=lfs -text
