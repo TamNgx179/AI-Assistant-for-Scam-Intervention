@@ -1,13 +1,10 @@
 # Kiến trúc kỹ thuật — Secure Shark (AI Assistant for Scam Intervention)
 
-Cập nhật: **28/11/2026**, backend tới P15 trên nhánh `feat/foundation`. Yêu cầu nghiệm thu nằm trong [spec.md](spec.md). Contract vận hành worker được ghi trong [worker.md](worker.md).
+Cập nhật: **03/12/2026**, đã có code và chạy trên production tới **P29**. Yêu cầu nghiệm thu nằm trong [spec.md](spec.md).
 
-Tài liệu có hai loại nội dung, ghi rõ ở từng mục:
-
-- **Đã có code** (P1–P12): hạ tầng local, platform hai process, tài khoản và ví nội bộ, danh bạ, thông báo đẩy, web console, feature flag, contract AI và adapter, transactional outbox + publisher, tạo lệnh chuyển (phân làn, `Assess`, ghi sổ kép, idempotency) và xem lệnh.
-- **Backend P13–P15 đã có code:** phiên hành vi, hội thoại xác minh và PIN, thả / huỷ lệnh, consumer read model và worker job. AI runtime do hai thành viên AI phụ trách.
-- **P16:** API review chỉ đọc, danh sách/chi tiết/thống kê và transcript an toàn. Xem [review console](review-console.md).
-- **Các part tiếp theo:** luồng chuyển tiền mobile P17, chat P18–P19, deploy P20, kiểm tải P21, giám sát đầy đủ P22.
+- **P1–P16:** hạ tầng, platform hai process, tài khoản, ví, danh bạ, thông báo đẩy, feature flag, outbox, chuyển tiền, phiên hành vi, PIN, hội thoại xác minh, worker, web review.
+- **P17–P23:** app chuyển tiền, chat 1-1, trợ lý AI, deploy EC2, CI/CD, load test, phát hành APK.
+- **P28a–P29:** cảnh báo 3 mức, chia sẻ màn hình, điểm rủi ro tổng hợp, trợ lý hỏi trước PIN (DeepSeek), service `chat-ai` của đội AI.
 
 Tên hiển thị của sản phẩm là **Secure Shark**. Các định danh đã đăng ký giữ nguyên, vì đổi sẽ làm hỏng Firebase, Google Sign-In và mã QR đã phát:
 
@@ -25,16 +22,17 @@ Secure Shark là **ví điện tử nội bộ**: người dùng chuyển tiền
 3. Lưu PostgreSQL kèm outbox → RabbitMQ → worker cập nhật read model, tự hết hạn lệnh bị giữ và gửi thông báo đẩy.
 4. Web console cho người kiểm duyệt xem lệnh bị giữ, hội thoại và kết quả; cho quản trị viên bật / tắt tính năng.
 
-**Hai service, ba process:**
+**Ba service, bốn process:**
 
-| Service | Process | Vai trò | Trạng thái |
-| --- | --- | --- | --- |
-| **Platform** (Java, Spring Boot, một codebase) | `platform-api` | REST cho app và web console: tài khoản, ví, danh bạ, thiết bị, feature flag; sau này tín hiệu phiên, quyết định giữ / thả, outbox | Có (P2–P10) |
-| | `platform-worker` | Cùng file JAR, profile `worker`: gửi thông báo đẩy qua FCM; sau này read model, hết hạn hold, dọn dẹp | Có phần push (P6) |
-| **AI service** (người khác sở hữu) | `ai-service` | gRPC `ScoreSession`, `Assess`, `Converse`. Repo này giữ contract `.proto`, adapter phía platform, bản stub Node và từ P29 `apps/risk-service` chạy trên server (thay được qua `AI_SERVICE_TARGET`) | Contract + stub (P3), risk-service (P29) |
+| Service | Process | Vai trò |
+| --- | --- | --- |
+| **Platform** (Java, Spring Boot, một codebase) | `platform-api` | REST cho app và web: tài khoản, ví, chuyển tiền, điểm rủi ro, chat, trợ lý, outbox. **Quyết định giữ / thả lệnh** |
+| | `platform-worker` | Cùng JAR, profile `worker`: đọc RabbitMQ, thông báo FCM, hết hạn lệnh giữ, dọn dữ liệu |
+| **risk-service** (Node, `apps/risk-service`, container `ai`) | `ai` | gRPC `ScoreSession`, `Assess`, `Converse`, `AssistantChat`, trợ lý trước PIN. Gọi **DeepSeek API** để viết câu nối, đọc câu trả lời tự do và trả lời trợ lý |
+| **chat-ai** (Python, `apps/ai-service`, đội AI) | `chat-ai` | gRPC `AnalyzeConversation`: phát hiện lừa đảo trong chat 2 người (luật, TF-IDF, ViSoBERT ONNX) |
 
 Hạ tầng:
-- PostgreSQL + PostGIS 16 (nguồn chuẩn);
+- PostgreSQL 16 (nguồn chuẩn);
 - Redis 7.4 (trạng thái tạm);
 - RabbitMQ 4.2 (event và thông báo);
 - Caddy (cổng vào và HTTPS, P20);
@@ -43,11 +41,16 @@ Hạ tầng:
 Dịch vụ ngoài platform gọi qua HTTPS:
 - **Brevo:** mail OTP;
 - **Firebase Cloud Messaging:** thông báo đẩy;
-- **Google:** khoá công khai để kiểm ID token.
+- **Google:** khoá công khai để kiểm ID token;
+- **DeepSeek API:** chỉ `risk-service` gọi, cho trợ lý và câu nối.
 
-![Kiến trúc tổng quan: clients, Caddy, platform-api và platform-worker, ai-service, PostgreSQL/Redis/RabbitMQ, Prometheus/Grafana](images/kien-truc-tong-quan.png)
+![Kiến trúc tổng quan: app và web qua Caddy, platform-api và platform-worker, risk-service gọi DeepSeek API, chat-ai, PostgreSQL/Redis/RabbitMQ, dịch vụ ngoài, giám sát](images/kien-truc-tong-quan.png)
 
-Sơ đồ mô tả kiến trúc đích. Bản gốc chỉnh sửa được: [`images/kien-truc-tong-quan.svg`](images/kien-truc-tong-quan.svg).
+![Luồng chuyển tiền: tín hiệu, điểm rủi ro, trợ lý hỏi 3 câu với DeepSeek, kết luận đỏ/vàng/xanh, rủi ro từ chat](images/luong-chuyen-tien.png)
+
+![Triển khai và CI/CD: PR chạy CI, merge vào main chạy CD, runner tự host trên EC2, các container và APK](images/trien-khai-ci-cd.png)
+
+Sơ đồ có bản SVG sửa được cùng tên trong `images/`.
 
 Các vùng trong sơ đồ:
 
@@ -57,7 +60,7 @@ Các vùng trong sơ đồ:
   - cả hai chỉ gọi qua HTTPS.
 - **Proxy:** Caddy là cổng vào duy nhất (443). Nó lo HTTPS, chuyển `/v1/*` vào `platform-api` và phục vụ web console tĩnh.
 - **Platform service:** một codebase, hai process. `platform-api` xử lý request; `platform-worker` chạy nền.
-- **AI service:** service riêng do đội AI sở hữu, platform gọi qua gRPC.
+- **AI service:** `risk-service` (Node, gọi DeepSeek API) và `chat-ai` (Python, đội AI), platform gọi qua gRPC.
 - **Data:**
   - PostgreSQL và Redis, mỗi thứ một instance, **không có replica**;
   - read replica và bản sao API thứ hai chỉ thêm ở các bước scale khi số đo yêu cầu;
@@ -102,6 +105,8 @@ Không dựng thêm API gateway, service registry, user service hay notification
 | Messaging | Spring AMQP, RabbitMQ 4.2 | Topology khai báo trong code, manual ack, DLX |
 | Thông báo đẩy | Firebase Admin SDK (FCM HTTP v1), gửi từ worker | `PUSH_PROVIDER=log` khi chạy local |
 | Gọi AI | gRPC + Protocol Buffers (proto3), grpc-java, Resilience4j (TimeLimiter, CircuitBreaker, Bulkhead) | Contract ở `proto/ai/v1/risk.proto`; code Java sinh khi build bằng `protobuf-gradle-plugin` |
+| risk-service | Node.js 22, `@grpc/grpc-js`, DeepSeek API (`DEEPSEEK_MODEL`, tắt thinking) | Không key vẫn chạy bằng câu soạn sẵn |
+| chat-ai (đội AI) | Python 3.12, grpcio, scikit-learn, ONNX Runtime, ViSoBERT INT8 (Git LFS) | Chỉ `AnalyzeConversation` |
 | Job định kỳ (P15) | `@Scheduled` + ShedLock (JDBC) | Chạy một nơi dù có nhiều worker |
 | Quan sát | Micrometer, Actuator, Prometheus, Grafana | Metric không gắn userId |
 | Test | JUnit 5, Testcontainers (PostgreSQL, Redis, RabbitMQ thật), ArchUnit; k6 cho load test (P21) | Test ghi dữ liệu chạy DB thật |
@@ -244,7 +249,7 @@ API đăng ký không nhận và không đặt được role. App mobile từ ch
 
 ### REST (client → platform-api)
 
-Tất cả route có tiền tố `/v1`, JSON, lỗi theo `application/problem+json` có trường `code` ổn định. Bảng đầy đủ kèm body nằm trong [README](../README.md).
+Tất cả route có tiền tố `/v1`, JSON, lỗi theo `application/problem+json` có trường `code` ổn định. Route và body đầy đủ xem trong các `*Controller` của `apps/platform`.
 
 **Đã có (P4c–P10):**
 
@@ -603,12 +608,12 @@ Prometheus giữ dữ liệu 3 ngày và tối đa 1 GB; alert rule nằm trong 
 - **Không lộ sự tồn tại:** 404 cho tài nguyên không thuộc người gọi.
 - **Feature flag:** chỉ ADMIN đổi được; mọi lần đổi có người, thời điểm và lý do trong `feature_flag_change`.
 
-## Triển khai và chi phí ($20 AWS, P20)
+## Triển khai và chi phí (P20, nâng máy ở P29)
 
-Đã hiện thực ở P20: `deploy/compose.prod.yaml`, `deploy/Caddyfile`, script trong `deploy/scripts/`, hướng dẫn [deploy.md](deploy.md). PostgreSQL production dùng `postgres:16-alpine` (image PostGIS chỉ có amd64, schema không dùng PostGIS).
+Đã hiện thực ở P20: `deploy/compose.prod.yaml`, `deploy/Caddyfile`, script trong `deploy/scripts/`. PostgreSQL production dùng `postgres:16-alpine` (image PostGIS chỉ có amd64, schema không dùng PostGIS).
 
 **Môi trường:**
-- một EC2 t4g.small (2 vCPU, 2 GB, arm64) ở ap-southeast-1, Docker Compose;
+- một EC2 **t4g.medium (2 vCPU, 4 GB, arm64)** ở ap-southeast-1, Docker Compose; nâng từ t4g.small ngày 03/12/2026 để chạy thêm `chat-ai` (khoảng 310 MB khi bật ViSoBERT);
 - CPU credit mode **Standard**, Elastic IP, gp3 20 GB, swap 2 GB;
 - AWS Budgets cảnh báo ở $10 và $15.
 
@@ -619,8 +624,9 @@ Prometheus giữ dữ liệu 3 ngày và tối đa 1 GB; alert rule nằm trong 
 | postgres (`shared_buffers=128MB`) | 256 MB |
 | rabbitmq (`vm_memory_high_watermark.absolute=180MB`) | 256 MB |
 | redis | 96 MB |
-| caddy | 128 MB (EC2: 33–38 MB lúc rảnh, 83 MB khi tải 400 người; docs/load-test.md) |
-| ai-service (stub hoặc bản thật của đội AI) | 160 MB, xác nhận lại với đội AI |
+| caddy | 128 MB (EC2: 33–38 MB lúc rảnh, 83 MB khi tải 400 người) |
+| ai (`risk-service`, Node) | theo `compose.prod.yaml` |
+| chat-ai (Python, ONNX) | theo `compose.prod.yaml` (khoảng 310 MB khi bật L3) |
 | prometheus (retention 3 ngày) | 160 MB |
 | redis_exporter + postgres_exporter | 64 MB |
 | **Tổng** | khoảng 1,8 GB giới hạn + OS (P20 chưa chạy Prometheus / exporter: ~1,6 GB) |
@@ -667,7 +673,7 @@ Không dùng Saga vì AI chỉ đánh giá và hỏi, không thực hiện giao 
 
 ## Ranh giới với đội AI
 
-Đội AI tự quyết cách xây ai-service (ngôn ngữ, mô hình, prompt, giao thức). Contract trong `proto/ai/v1/risk.proto` là **bản nháp phía platform** để viết stub và adapter; đội AI chốt contract thật và platform chỉnh adapter theo đó. Chi tiết yêu cầu, phần được tự quyết và danh sách câu hỏi cần trả lời: [ai-service-handoff.md](ai-service-handoff.md). Spec của repo này không đặc tả chất lượng mô hình.
+Đội AI tự quyết cách xây ai-service (ngôn ngữ, mô hình, prompt, giao thức). Contract trong `proto/ai/v1/risk.proto` là **bản nháp phía platform** để viết stub và adapter; đội AI chốt contract thật và platform chỉnh adapter theo đó.  Spec của repo này không đặc tả chất lượng mô hình.
 
 ## P14 — hợp đồng PIN và hội thoại
 
@@ -683,8 +689,6 @@ Các API mới gồm PUT /v1/me/pin, POST /v1/me/pin/change, /reset, /reset/otp,
 
 ## Contract worker P15 đã triển khai
 
-Xem [worker.md](worker.md) cho schema V12, consumer, retry và giới hạn vận hành.
-
 - Worker không gọi AI trong expiry hoặc phục hồi. ASSESSING hơn 30 giây thành HELD/SCRIPTED, TTL mới tính từ lúc phục hồi.
 - Consumer dùng snapshot qua public port của transfer. Snapshot có thể mới hơn event và gộp trạng thái trung gian. Transfer version chỉ tăng, còn đóng intervention được merge độc lập theo closed_at.
 - Sự kiện intervention.closed cũ được đọc tương thích bằng AMQP metadata. Event mới dùng vỏ thống nhất. EXPIRED phát transfer.cancelled với reason EXPIRED.
@@ -694,13 +698,13 @@ Xem [worker.md](worker.md) cho schema V12, consumer, retry và giới hạn vậ
 - Worker yêu cầu migration V12 hoàn tất trước khi mở consumer. Shutdown dừng các listener đồng thời trong một ngân sách chung dưới 20 giây.
 
 ### P16 proactive held review
-ADMIN reviews HELD transfers directly without a customer request. V14 appends manual decisions with command UUID idempotency and expected-latest-decision concurrency checks under the parent transfer lock. Approval grants at most five minutes, bounded by original hold expiry and version; sender PIN release remains mandatory. Cancellation closes the held transfer without debit/refund and emits ADMIN_REVIEW provenance. Existing V13 audit is preserved and imported with original deadlines. See [review console](review-console.md).
+ADMIN reviews HELD transfers directly without a customer request. V14 appends manual decisions with command UUID idempotency and expected-latest-decision concurrency checks under the parent transfer lock. Approval grants at most five minutes, bounded by original hold expiry and version; sender PIN release remains mandatory. Cancellation closes the held transfer without debit/refund and emits ADMIN_REVIEW provenance. Existing V13 audit is preserved and imported with original deadlines.
 
 ## Part17 mobile transfer integration
-Xem [mobile-transfer](mobile-transfer.md) cho luồng app, PIN, khôi phục cùng Idempotency-Key, lệnh HELD và giới hạn tín hiệu cuộc gọi. Backend giữ nguyên nghiệp vụ tiền, PIN và AI; P17 chỉ thêm `transferId` vào push giao dịch và gửi push Android dạng chỉ có `data`.
+App: PIN, khôi phục cùng Idempotency-Key, lệnh HELD và tín hiệu cuộc gọi. Backend giữ nguyên nghiệp vụ tiền, PIN và AI; P17 chỉ thêm `transferId` vào push giao dịch và gửi push Android dạng chỉ có `data`.
 
 ## Part18 chat 1-1
-Xem [mobile-chat](mobile-chat.md): bảng `conversation`, `chat_message`, `chat_image`, `chat_risk`, `chat_settings`, `chat_block`, `chat_report` (V15); feature `chat` (api), RPC `AnalyzeConversation` chạy nền, chỉ khi cả hai thành viên đồng ý quét. Rủi ro chat chỉ có thể giữ thêm lệnh chuyển tới đúng người đó (`CHAT_RISK`), không bao giờ thả lệnh.
+Bảng `conversation`, `chat_message`, `chat_image`, `chat_risk`, `chat_settings`, `chat_block`, `chat_report` (V15); feature `chat` (api), RPC `AnalyzeConversation` chạy nền, chỉ khi cả hai thành viên đồng ý quét. Rủi ro chat chỉ có thể giữ thêm lệnh chuyển tới đúng người đó (`CHAT_RISK`), không bao giờ thả lệnh.
 
 ## P28a — luồng tín hiệu lừa đảo
 
@@ -725,3 +729,10 @@ PIN -------------------------------------> POST /v1/transfers {signals.callActiv
 - Platform quyết định giữ lệnh. App chỉ hiển thị và gửi trạng thái. Chỗ nào không đọc được tín hiệu thì gửi `null`, platform coi là không biết.
 - Ba flag độc lập: `SIGNAL_CALL`, `SIGNAL_SCREEN_CAPTURE`, `PAUSE_CHECK`. Flag tắt thì cả app và platform bỏ qua phần đó.
 - Code: `apps/mobile/modules/screen-capture-observer`, `apps/mobile/src/features/safety/`, `TransferService.precheck`, `RiskRules` (luật 61–70 trong `docs/spec.md`).
+
+## P29 — điểm rủi ro, trợ lý hỏi trước PIN và hai service AI
+
+- **Điểm rủi ro:** `RiskScorecard` trong platform cộng log-odds các tín hiệu (cuộc gọi, chia sẻ màn hình, người nhận mới, tỉ lệ số dư, thao tác vụng, dồn dập), ra NONE / WARN / HIGH (luật 71–76 trong spec).
+- **Trợ lý hỏi:** mức WARN / HIGH mở `POST /v1/transfers/precheck/{id}/assistant`. `risk-service` chọn tối đa 3 câu từ kho cố định; DeepSeek chỉ viết câu nối và đọc câu gõ tự do. Kết luận `RED_FLAG` / `UNSURE` / `OK` do platform tính và lưu ở `transfer_precheck`.
+- **Chia RPC:** `AnalyzeConversation` → `AI_CHAT_TARGET` (`chat-ai`); còn lại → `AI_SERVICE_TARGET` (`risk-service`). Chỉ `risk-service` nhận `DEEPSEEK_*`.
+- **Khi lỗi:** DeepSeek lỗi thì bỏ câu nối, vẫn hỏi đủ; `risk-service` lỗi thì platform tự hỏi 3 câu chung; `chat-ai` lỗi thì chat vẫn chạy. Mọi trường hợp lỗi đều không thả thêm lệnh.

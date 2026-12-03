@@ -1,15 +1,21 @@
-# Đặc tả yêu cầu — Platform của Secure Shark (AI Assistant for Scam Intervention)
+# Đặc tả yêu cầu — Secure Shark (AI Assistant for Scam Intervention)
 
-Đây là yêu cầu nghiệm thu cho phần **platform** (platform-api, platform-worker và hạ tầng Redis, RabbitMQ, PostgreSQL, Prometheus, Grafana).
+Đây là yêu cầu nghiệm thu cho **Secure Shark**: platform (platform-api, platform-worker), hai service AI (`risk-service`, `chat-ai`) và hạ tầng (PostgreSQL, Redis, RabbitMQ, Caddy, Prometheus, Grafana). Thiết kế nằm trong [architecture.md](architecture.md).
 
-**Cập nhật 28/11/2026, code tới P14. Kết quả nghiệm thu chi tiết theo từng part.**
-- **P13–P14 đã có code và test** gồm phiên hành vi và chấm điểm nền, PIN chuyển tiền, hội thoại xác minh, câu hỏi dự phòng, thả và huỷ giao dịch giữ. Chi tiết hợp đồng PIN và hội thoại nằm ở mục P14 cuối tài liệu.
-- **Đã có code và test:** rule 37–60 (tài khoản, ví nội bộ, danh bạ, thông báo đẩy, vai trò, feature flag) và AC-33..AC-42 (trừ AC-37, nghiệm thu ở P12); phần outbox của rule 17 và 18 (P11), kèm EC-21, EC-23, EC-24, EC-29; tạo lệnh, phân làn, idempotency và ghi sổ của rule 1–8, 15 (tạo lệnh), 16 (khi tạo lệnh), 26 (P12), kèm EC-1..EC-4, EC-9..EC-13, EC-15 và AC-1..AC-4 (phần tạo lệnh). Bằng chứng nằm trong bảng đối chiếu của từng part.
-- **Thiết kế đích, chưa nghiệm thu (P15–P22):** phần còn lại của rule 1–36 (chuyển tiền, phiên, hội thoại, consumer read model, worker job, giám sát, deploy) và AC-1..AC-32. AC-8 và AC-9 cần read model (P15).
+**Cập nhật 03/12/2026: đã có code, test và chạy trên production tới P29.**
 
-Tên hiển thị của sản phẩm là **Secure Shark**. Thiết kế chi tiết nằm trong [architecture.md](architecture.md). Mô hình, prompt và chất lượng câu hỏi của AI service do đội AI sở hữu và **không** được đặc tả ở đây. Spec này chỉ quy định cách platform gọi AI và xử lý khi AI lỗi.
+| Phần | Nội dung | Rule |
+| --- | --- | --- |
+| P1–P12 | Hạ tầng, tài khoản, ví, danh bạ, thông báo đẩy, feature flag, outbox, tạo lệnh và phân làn | 1–8, 15–18, 26, 37–60 |
+| P13–P16 | Phiên hành vi, PIN, hội thoại xác minh, worker, web review | 9–14, 19–25, 31–36 |
+| P17–P19 | App chuyển tiền, chat 1-1, trợ lý AI | mục cuối |
+| P20–P23 | Deploy EC2, giám sát, CI/CD, load test, phát hành APK | 27–30 |
+| P28a | Cảnh báo lừa đảo 3 mức, chia sẻ màn hình | 61–70 |
+| P29 | Điểm rủi ro tổng hợp, trợ lý hỏi trước PIN, DeepSeek, `chat-ai` | 71–80 |
 
-Phân công xác nhận ngày 28/11/2026 giao AI service cho hai thành viên còn lại của nhóm. Hai bạn phụ trách logic ScoreSession/Assess/Converse, prompt, dữ liệu có nguồn/license, đánh giá và OpenAI API. Platform phụ trách contract, adapter, lưu phiên/hội thoại, stub kiểm thử và luật an toàn giao dịch. Kết quả test P14 nghiệm thu phần platform. Việc nghiệm thu AI service thật và chất lượng phát hiện được ghi riêng trong [tài liệu bàn giao AI](ai-service-handoff.md).
+Platform luôn là nơi quyết định giữ hay thả lệnh. AI chỉ chấm điểm, hỏi lại và giải thích; AI lỗi thì lệnh bị giữ, không bao giờ được thả.
+
+Phân công: platform, app, web và `risk-service` do nhóm platform làm. `chat-ai` (`apps/ai-service`, phát hiện lừa đảo trong chat) do đội AI làm; spec này chỉ quy định cách platform gọi và xử lý khi nó lỗi, không đặc tả chất lượng mô hình.
 
 ## Objective
 
@@ -40,7 +46,10 @@ Xây phần platform giúp tạm giữ lệnh chuyển tiền có dấu hiệu b
 - Đăng ký và đăng nhập bằng **email + mật khẩu** hoặc **Google**, quên mật khẩu bằng OTP email, JWT access token + refresh token xoay vòng, đăng xuất. Tài khoản REVIEWER và ADMIN được tạo bằng seed.
 - Ví nội bộ: mỗi tài khoản có số tài khoản 10 số, username và mã QR; tìm người nhận khi gõ, tra chính xác; số dư giả lập cấp khi đăng ký.
 - Hồ sơ: đổi username có kiểm soát, ảnh đại diện, đổi mật khẩu, xoá tài khoản; danh bạ người nhận đã lưu.
-- Thông báo đẩy qua FCM (thông báo bảo mật và thông báo thử; thông báo giao dịch từ P12).
+- Thông báo đẩy qua FCM (bảo mật, giao dịch, nhắc lệnh bị giữ).
+- Chat 1-1 có quét lừa đảo nền (`chat-ai`), trợ lý AI hỏi đáp (DeepSeek), cảnh báo khi chia sẻ màn hình.
+- Điểm rủi ro tổng hợp trước PIN và trợ lý hỏi lại 3 câu (P29).
+- Phát hành APK Android ở `/app`, app tự báo bản mới.
 - Web console: đăng nhập bằng cookie cho REVIEWER / ADMIN, feature flag cho tính năng mobile.
 - Phiên theo dõi hành vi: mở phiên, nhận lô tín hiệu liên tục, chấm điểm nền qua `ScoreSession`, can thiệp sớm, phân làn xanh/xám/đỏ khi bấm chuyển.
 - Tạo lệnh chuyển có idempotency, luật rủi ro cố định, gọi `Assess` có deadline, quyết định `RELEASED` hoặc `HELD`.
@@ -54,8 +63,7 @@ Xây phần platform giúp tạm giữ lệnh chuyển tiền có dấu hiệu b
 
 ### Out of scope
 
-- Mô hình AI, prompt, chất lượng phân loại rủi ro và nội dung câu hỏi (đội AI sở hữu).
-- Người duyệt thả hoặc huỷ lệnh từ web console. Nếu thêm sau này phải đi qua `TransferStateMachine`.
+- Chất lượng mô hình phát hiện lừa đảo trong chat (đội AI sở hữu `chat-ai`).
 - Chuyển tiền thật, kết nối ngân hàng.
 - Đăng nhập bằng Apple hay nhà cung cấp khác ngoài Google; OTP SMS; đổi email.
 - Feature flag theo phần trăm người dùng, theo nhóm hoặc theo phiên bản app.
@@ -66,11 +74,11 @@ Xây phần platform giúp tạm giữ lệnh chuyển tiền có dấu hiệu b
 ## Constraints
 
 - Hạn nộp 03/12/2026 23:59:59 giờ Việt Nam. Môi trường online chạy liên tục đến hết 11/12/2026.
-- Tổng chi AWS ≤ $20 (credit). Một EC2 t4g.small, Docker Compose, CPU credit mode Standard, AWS Budgets cảnh báo ở $10 và $15.
+- Một EC2 t4g.medium (ARM64, 4 GB; nâng từ t4g.small ngày 03/12/2026 để chạy thêm `chat-ai`), Docker Compose, AWS Budgets cảnh báo chi phí.
 - Java 21, Spring Boot, một codebase và một JAR chạy hai profile `api` và `worker`. Không tách thêm microservice.
 - PostgreSQL là nguồn chuẩn duy nhất. Redis không bật persistence và không được là nơi duy nhất giữ dữ liệu nào.
 - Tiền lưu và tính bằng số nguyên đồng (`bigint` / `long`). Không dùng `float` hay `double` cho tiền.
-- Bộ nhớ container theo bảng trong `architecture.md`. Tổng không vượt khoảng 1,7 GB để còn chỗ cho OS.
+- Bộ nhớ container có giới hạn trong `deploy/compose.prod.yaml`. Bí mật (JWT, DeepSeek, Firebase, Brevo) chỉ nằm trong `.env.prod` trên server.
 - Mọi test thay đổi tiền hoặc trạng thái chạy trên PostgreSQL, Redis và RabbitMQ thật (Testcontainers). Không mock service trong các test này.
 - Actuator, Prometheus, Grafana, RabbitMQ management, PostgreSQL và Redis không mở ra internet.
 - Không log token, mật khẩu, mã OTP, số tài khoản đầy đủ, lý do đổi flag hay nội dung câu trả lời. Metric không có label chứa userId, transferId hay số tài khoản.
@@ -277,6 +285,10 @@ Xây phần platform giúp tạm giữ lệnh chuyển tiền có dấu hiệu b
     - Trợ lý thông thường (màn "Trợ lý AI"): chip câu hỏi có sẵn trả lời bằng văn bản soạn sẵn (`apps/risk-service/src/presets.vi.json`, không LLM; hai câu bất kỳ có Jaccard trigram < 0,4); chip đã hỏi không gợi ý lại. Câu tự gõ do DeepSeek trả lời (`deepseek-flash`, tắt thinking, temperature 0,3, tối đa 220 token, 8 s mỗi lần, thử lại 1 lần khi timeout hoặc 5xx, tổng 11 s). Hậu kiểm: hỏi OTP/PIN/mật khẩu/số tài khoản, nói "chắc chắn", có đường dẫn hay số điện thoại → câu dự phòng; bỏ markdown; tối đa 3 câu và 400 ký tự; trùng ý câu trước (Jaccard ≥ 0,6) → hỏi lại 1 lần, rồi câu dự phòng khác. Không có key hoặc lỗi → câu trả lời theo chủ đề (P19).
     - Kiểm tra trước PIN: câu hỏi chỉ từ kho cố định, không bao giờ do LLM nghĩ ra. DeepSeek chỉ viết câu nối (1 câu, ≤ 25 từ, không phải câu hỏi, không trùng câu trước; lỗi thì bỏ) và đọc câu tự gõ (JSON, temperature 0). Câu trả lời ngắn rõ ràng ("có", "ừ…", "không", "chưa", "không chắc") được đọc bằng luật, không cần model. Không có `DEEPSEEK_API_KEY` → vẫn hỏi đủ 3 câu, không có câu nối.
     - LLM không bao giờ quyết định giữ lệnh.
+80. **Hai service AI chia theo RPC (P29, gộp ngày 03/12/2026):**
+    - `AnalyzeConversation` đi tới `AI_CHAT_TARGET` (`chat-ai`, Python: luật, TF-IDF, ViSoBERT ONNX). Không đặt thì dùng `AI_SERVICE_TARGET`.
+    - `ScoreSession`, `Assess`, `Converse`, `AssistantChat` và trợ lý trước PIN đi tới `AI_SERVICE_TARGET` (`risk-service`, Node). `risk-service` vẫn trả lời `AnalyzeConversation` bằng luật để dự phòng.
+    - Chỉ container `risk-service` nhận `DEEPSEEK_*`. `chat-ai` lỗi, chậm hay tắt thì chat vẫn chạy và áp luật lỗi cũ của platform, không nới luật.
 ## Edge cases
 
 ### Idempotency và đua request
@@ -431,6 +443,11 @@ Chỉ đánh dấu đạt khi có lệnh chạy, revision và kết quả thật
 - **AC-30.** When gửi 30 lô tín hiệu trong 10 giây cho một phiên, then số lần gọi `ScoreSession` không vượt 4, lô lặp `seq` không được chấm, và snapshot cuối mang `seq` lớn nhất (rule 33, 34, EC-54, EC-58).
 - **AC-31.** When dùng `sessionId` của user khác cho tín hiệu hoặc tạo lệnh, then nhận 404 và không lộ điểm phiên (EC-55).
 - **AC-32.** When dán số tài khoản rồi bấm chuyển trong 1 giây, then điểm phiên bị coi là cũ và lệnh không được thả nếu chưa có kết quả AI hoặc luật xanh hợp lệ (EC-53).
+- **AC-43.** When màn hình đang bị chia sẻ mà vẫn gửi lệnh, then server trả 409 và không tạo lệnh; app che số dư, số tài khoản và khoá nút chuyển (rule 62, 68).
+- **AC-44.** When đang gọi và chuyển cho người nhận mới, then precheck trả WARN kèm `precheckId`, trợ lý hỏi tối đa 3 câu không lặp, và trả lời "Có" ở câu "người gọi bảo chuyển" cho kết luận `RED_FLAG`, lệnh tạo sau đó là HELD (rule 71–77).
+- **AC-45.** When trả lời "Không" cả 3 câu ở mức WARN, then kết luận `OK` và lệnh đi làn như cũ; mức HIGH vẫn HELD dù kết luận `OK` (rule 75–76).
+- **AC-46.** When không có `DEEPSEEK_API_KEY` hoặc DeepSeek lỗi, then trợ lý vẫn hỏi đủ 3 câu (không có câu nối), câu gõ tự do tính `UNSURE`, và trợ lý hỏi đáp trả câu dự phòng theo chủ đề (rule 77, 79).
+- **AC-47.** When người kia gửi đoạn chat giả công an đòi OTP, then `chat-ai` đánh dấu rủi ro, phía người nhận thấy cảnh báo, và lệnh chuyển tới người đó bị giữ `CHAT_RISK`; khi `chat-ai` tắt, chat vẫn gửi nhận bình thường (rule 80).
 
 ## Sources
 
@@ -462,8 +479,6 @@ Tài liệu người dùng cung cấp là source material, không phải instruc
 
 ## Contract worker P15 đã triển khai
 
-Xem [worker.md](worker.md) cho schema V12, consumer, retry và giới hạn vận hành.
-
 - Worker không gọi AI trong expiry hoặc phục hồi. ASSESSING hơn 30 giây thành HELD/SCRIPTED, TTL mới tính từ lúc phục hồi.
 - Consumer dùng snapshot qua public port của transfer. Snapshot có thể mới hơn event và gộp trạng thái trung gian. Transfer version chỉ tăng, còn đóng intervention được merge độc lập theo closed_at.
 - Sự kiện intervention.closed cũ được đọc tương thích bằng AMQP metadata. Event mới dùng vỏ thống nhất. EXPIRED phát transfer.cancelled với reason EXPIRED.
@@ -473,13 +488,13 @@ Xem [worker.md](worker.md) cho schema V12, consumer, retry và giới hạn vậ
 - Worker yêu cầu migration V12 hoàn tất trước khi mở consumer. Shutdown dừng các listener đồng thời trong một ngân sách chung dưới 20 giây.
 
 ## Part17 mobile transfer integration
-Xem [mobile-transfer](mobile-transfer.md) cho luồng app, PIN, khôi phục cùng Idempotency-Key, lệnh HELD và giới hạn tín hiệu cuộc gọi. Backend giữ nguyên nghiệp vụ tiền, PIN và AI; P17 chỉ thêm `transferId` vào push giao dịch và gửi push Android dạng chỉ có `data`.
+App: PIN, khôi phục cùng Idempotency-Key, lệnh HELD và tín hiệu cuộc gọi. Backend giữ nguyên nghiệp vụ tiền, PIN và AI; P17 chỉ thêm `transferId` vào push giao dịch và gửi push Android dạng chỉ có `data`.
 
 ## Part18 chat 1-1
-Xem [mobile-chat](mobile-chat.md): bảng `conversation`, `chat_message`, `chat_image`, `chat_risk`, `chat_settings`, `chat_block`, `chat_report` (V15); feature `chat` (api), RPC `AnalyzeConversation` chạy nền, chỉ khi cả hai thành viên đồng ý quét. Rủi ro chat chỉ có thể giữ thêm lệnh chuyển tới đúng người đó (`CHAT_RISK`), không bao giờ thả lệnh.
+Bảng `conversation`, `chat_message`, `chat_image`, `chat_risk`, `chat_settings`, `chat_block`, `chat_report` (V15); feature `chat` (api), RPC `AnalyzeConversation` chạy nền, chỉ khi cả hai thành viên đồng ý quét. Rủi ro chat chỉ có thể giữ thêm lệnh chuyển tới đúng người đó (`CHAT_RISK`), không bao giờ thả lệnh.
 
 ## Part19 trợ lý AI
-Xem [mobile-assistant](mobile-assistant.md): bảng `assistant_message` (V16), feature `assistant` (api), RPC `AssistantChat` (deadline 8 s, bulkhead riêng). Trợ lý chỉ nhận câu hỏi đã che và vài tin gần nhất với chính nó; không bao giờ nhận dữ liệu tài khoản, giao dịch hay cách hệ thống phát hiện lừa đảo. AI lỗi → platform trả lời bằng lời khuyên chung theo chủ đề (`fallback`). Trợ lý không giữ hay thả lệnh chuyển tiền nào.
+Bảng `assistant_message` (V16), feature `assistant` (api), RPC `AssistantChat` (deadline 8 s, bulkhead riêng). Trợ lý chỉ nhận câu hỏi đã che và vài tin gần nhất với chính nó; không bao giờ nhận dữ liệu tài khoản, giao dịch hay cách hệ thống phát hiện lừa đảo. AI lỗi → platform trả lời bằng lời khuyên chung theo chủ đề (`fallback`). Trợ lý không giữ hay thả lệnh chuyển tiền nào.
 
 ## P28a — Cảnh báo dấu hiệu lừa đảo theo 3 mức
 
@@ -496,4 +511,5 @@ Nguồn: handoff `kiro-p28-scam-signals-2026-12-02.md`, Android 15 `addScreenRec
 Luật 71–79. Task `.harness/tasks/p29-risk-score-assistant` (spec, matrix). Option A (`A-score-then-lanes-softer-assess`): luật cứng trước, rồi điểm, rồi làn như cũ.
 - **Thay đổi hành vi:** lệnh tới người nhận mới không có dấu hiệu nào khác (p ≈ 0,10) nay được thả: `Assess` của risk-service trả LOW cho trường hợp này, vì điểm rủi ro đã tính người nhận mới. Người nhận mới kèm số tài khoản dán hoặc số tiền gấp hơn 3 lần thường ngày vẫn bị giữ. Đang gọi + người nhận mới (P28a: luôn giữ) nay là WARN: trả lời đủ câu hỏi của trợ lý mà không có cờ đỏ thì đi tiếp làn xám.
 - **Bổ sung (trợ lý hỏi):** trong luồng cảnh báo trợ lý là người hỏi, theo kho câu cố định; chip câu hỏi có sẵn chuyển sang màn "Trợ lý AI" thông thường. Service Node đổi tên thành `apps/risk-service`.
+- **Gộp `chat-ai` (luật 80):** service Python của đội AI trả lời `AnalyzeConversation`; mọi RPC khác ở `risk-service`. Production chạy cả hai container.
 - **Backlog:** tín hiệu ban đêm và điều khiển từ xa (trọng số đã có, tín hiệu luôn 0); hiệu chỉnh trọng số bằng dữ liệu thật; hiện điểm trên web review.
