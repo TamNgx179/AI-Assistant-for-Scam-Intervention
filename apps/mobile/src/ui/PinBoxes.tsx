@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { AppState, Keyboard, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { AppState, Keyboard, Pressable, StyleSheet, TextInput, View, type TextInputInstance } from 'react-native';
 
 import { Text } from './Text';
 import { colors, radius } from './theme';
@@ -33,7 +33,7 @@ export const PinBoxes = forwardRef<PinBoxesHandle, PinBoxesProps>(function PinBo
   ref,
 ) {
   const { sharing } = useSafetySignals();
-  const input = useRef<TextInput>(null);
+  const input = useRef<TextInputInstance>(null);
   const [focused, setFocused] = useState(false);
   const change = useRef(onChange);
   change.current = onChange;

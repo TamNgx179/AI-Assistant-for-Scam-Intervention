@@ -27,7 +27,7 @@ Với stub hiện tại, lệnh bị giữ khi có **cuộc gọi + (dán số t
 | Màn chi tiết (nút "Tiếp tục xác minh với trợ lý") | `apps/mobile/src/features/transfer/TransferDetailScreen.tsx` |
 | Cấu hình iOS | `apps/mobile/app.config.ts` (bundle `com.frauddetection.app`, `useFrameworks: 'static'`, iOS 16.4) |
 
-`CXCallObserver` chỉ cho biết **có cuộc gọi chưa kết thúc**, không cho số, tên hay nội dung. App đọc trạng thái khi màn chuyển tiền đang mở và khi quay lại app (không chạy nền). Gọi Zalo/Messenger chỉ được thấy nếu app đó dùng CallKit.
+`CXCallObserver` chỉ cho biết **có cuộc gọi chưa kết thúc**, không cho số, tên hay nội dung. Module phát sự kiện `onCallStateChanged` khi trạng thái thay đổi; app cũng đọc snapshot mỗi 2 giây khi màn chuyển tiền đang mở và đọc mới khi quay lại app (không chạy nền). Kết quả native từ trước khi rời app/màn hình không được cập nhật lại trạng thái. Gọi Zalo/Messenger chỉ được thấy nếu app đó dùng CallKit.
 
 ## 3. Build trên Mac
 
@@ -35,6 +35,7 @@ Yêu cầu: macOS + Xcode mới, CocoaPods, Node 22, tài khoản Apple Develope
 
 ```bash
 cd apps/mobile
+nvm use                         # nếu dùng nvm: .nvmrc chọn Node 22
 npm ci
 # Biến build (giá trị công khai, nhúng vào app):
 export EXPO_PUBLIC_API_URL=https://18-136-182-249.sslip.io
@@ -42,8 +43,10 @@ export EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID=<Web client ID>         # docs/mobile-se
 export EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID=<iOS client ID>
 export GOOGLE_IOS_URL_SCHEME=<iOS URL scheme>
 export GOOGLE_SERVICE_INFO_PLIST=/đường/dẫn/GoogleService-Info.plist   # để ngoài repo
-npx expo prebuild -p ios --clean
-npx expo run:ios --device --configuration Release                      # máy thật, không cần Metro
+export IOS_APPLE_TEAM_ID=<Team ID của nhóm>                         # định danh công khai
+export IOS_APNS_ENVIRONMENT=development                            # khớp provisioning profile
+npm run prebuild:ios
+npm run ios:release                                                # máy thật, không cần Metro
 ```
 
 - Không chạy được trong Expo Go (có module native). Simulator **không gọi điện được**: phần cuộc gọi phải thử trên iPhone thật.
@@ -51,6 +54,12 @@ npx expo run:ios --device --configuration Release                      # máy th
 - Đổi `EXPO_PUBLIC_*` thì build lại (giá trị được nhúng lúc build).
 - Push (APNs `.p8`, Firebase): `docs/mobile-setup.md` mục 3.3. Google Sign-In iOS: mục 2.4.
 - Không commit `ios/`, `GoogleService-Info.plist`, file `.p8`.
+- `IOS_APPLE_TEAM_ID` được đưa vào cấu hình Xcode khi prebuild; nếu bỏ trống thì chọn Team trong Xcode. Team phải có quyền ký bundle `com.frauddetection.app` và thiết bị phải thuộc profile đang dùng.
+- `IOS_APNS_ENVIRONMENT` mặc định `development` cho profile development. Với profile Ad Hoc/distribution dùng `production`; không suy ra môi trường APNs chỉ từ chữ `Release`. Giá trị khác hai giá trị này bị từ chối trước prebuild. Khi đổi các biến native này, chạy lại prebuild/build.
+- `npm run ios:device` tạo/chạy dev build cần Metro; `npm run ios:release` dùng JS bundle nhúng. `npm run prebuild:ios` tạo lại project iOS từ config, nên mọi cấu hình cần giữ phải nằm trong config/plugin/module của repo.
+- Push iOS hỗ trợ quyền provisional; app kiểm đăng ký remote messages và đợi APNs hoàn tất nếu cần trước khi lấy token FCM.
+
+Phạm vi, trường hợp biên và tiêu chí kiểm tra của đợt tích hợp: [ios-integration.md](ios-integration.md).
 
 ## 4. Kịch bản thử trên iPhone
 
@@ -65,6 +74,10 @@ Cần hai tài khoản trên server (A gửi, B nhận); mỗi tài khoản mớ
 4. **Thoát giữa chừng:** đang chat thì vuốt tắt app → mở lại → Lịch sử → mở lệnh đang xác minh → **Tiếp tục xác minh với trợ lý** → thấy lại toàn bộ câu hỏi và câu trả lời trước đó.
 5. **Bàn phím:** ô nhập không bị bàn phím che (KeyboardAvoidingView `padding` trên iOS); câu trả lời tối đa 500 ký tự.
 6. **Hết hạn:** lệnh giữ tối đa 15 phút; để quá hạn → chat báo "Hết hạn xác minh", không còn ô nhập.
+7. **Thay đổi cuộc gọi:** mở màn chuyển tiền rồi bắt đầu/kết thúc cuộc gọi; kiểm tra cảnh báo cập nhật. Đưa app về nền rồi quay lại khi cuộc gọi còn diễn ra; nhập PIN đủ 6 số khi có cảnh báo phải chờ bấm xác nhận.
+8. **Google:** đăng nhập thành công, đóng màn chọn tài khoản không hiện lỗi, thử lại ngay sau lần đăng nhập/hủy trước đó.
+9. **Push:** dùng chức năng thông báo thử và thông báo giao dịch; thử khi app đang mở, ở nền và đã đóng. Bấm thông báo phải mở đúng giao dịch sau các cổng đăng nhập/username/PIN. Thử từ chối quyền: ví vẫn sử dụng được.
+10. **Camera/ảnh:** quét QR bằng camera, chọn ảnh QR, đổi avatar và lưu QR vào thư viện ảnh; thử cả cấp và từ chối quyền.
 
 Ghi lại kết quả (ảnh chụp màn hình, iOS version, model) và báo lỗi kèm mã giao dịch (copy ở màn chi tiết), không gửi PIN hay mật khẩu.
 

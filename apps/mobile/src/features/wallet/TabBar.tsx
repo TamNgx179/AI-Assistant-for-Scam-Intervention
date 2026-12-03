@@ -20,7 +20,7 @@ const TABS: Record<string, { label: string; Icon: LucideIcon }> = {
 };
 
 /** MoMo-style bar: two tabs, a raised round "scan" action in the middle, two tabs. */
-export function TabBar({ state, navigation }: BottomTabBarProps) {
+export function TabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
   return (
     <View style={[styles.bar, elevation(3), { paddingBottom: Math.max(insets.bottom, 8) }]}>
@@ -29,8 +29,8 @@ export function TabBar({ state, navigation }: BottomTabBarProps) {
         if (!tab) return null;
         const focused = state.index === index;
         const go = () => {
-          const event = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
-          if (!focused && !event.defaultPrevented) navigation.navigate(route.name);
+          const event = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
+          if (!focused && !event.defaultPrevented) navigateToTab(route.key);
         };
         if (route.name === 'scan') {
           return (

@@ -146,7 +146,7 @@ Khai báo plugin `@react-native-firebase/app`, `@react-native-firebase/messaging
 
 ## 5. Chạy app (P7)
 
-App ở `apps/mobile` (Expo SDK 57, expo-router, React Native 0.86). Chạy bằng **dev build**, không dùng Expo Go.
+App ở `apps/mobile` (Expo SDK 58, expo-router, React Native 0.88). Chạy bằng **dev build**, không dùng Expo Go.
 
 ### 5.1 Chuẩn bị
 
@@ -189,7 +189,9 @@ npx expo prebuild -p ios --clean
 npx expo run:ios --device                 # push chỉ chạy trên máy thật
 ```
 
-`app.config.ts` đã có: bundle `com.frauddetection.app`; URL scheme Google `com.googleusercontent.apps.30459317863-odd5535a9e91uivudvfvfmu69hsaubrv` (luôn thêm, vì plist hiện tại không có `REVERSED_CLIENT_ID`); quyền camera; `UIBackgroundModes: remote-notification`; entitlement `aps-environment`; `useFrameworks: static` cho React Native Firebase; deployment target 16.4. Việc còn lại: mục 3.3 (khoá APNs `.p8`, capability Push Notifications) và chọn Team trong Xcode để ký.
+`app.config.ts` đã có: bundle `com.frauddetection.app`; URL scheme Google `com.googleusercontent.apps.30459317863-odd5535a9e91uivudvfvfmu69hsaubrv` (luôn thêm, vì plist hiện tại không có `REVERSED_CLIENT_ID`); quyền camera; `UIBackgroundModes: remote-notification`; entitlement `aps-environment`; `useFrameworks: static` cho React Native Firebase; deployment target 16.4. Việc còn lại: mục 3.3 (khoá APNs `.p8`, capability Push Notifications) và chọn Team trong Xcode để ký, hoặc đặt `IOS_APPLE_TEAM_ID` trước prebuild.
+
+`IOS_APNS_ENVIRONMENT` mặc định `development`, đổi thành `production` khi dùng provisioning profile Ad Hoc/distribution. Môi trường APNs phải khớp profile, không phụ thuộc riêng vào cấu hình Debug/Release. Các script iOS: `npm run prebuild:ios`, `npm run ios:device`, `npm run ios:release`. Xem [bàn giao iOS](ios-handoff.md) để chạy thử toàn bộ luồng cuộc gọi, xác minh, Google và push.
 
 ### 5.4 Kiểm thử
 

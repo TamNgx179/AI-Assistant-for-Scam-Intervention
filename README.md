@@ -173,7 +173,7 @@ Quản trị viên tạm tắt tính năng mobile từ web console, không cần
 
 ## Chạy app mobile
 
-App Expo (SDK 57, dev build) ở `apps/mobile`: đăng ký / đăng nhập (email, Google), quên mật khẩu bằng OTP, đặt username, trang chủ ví, lịch sử giao dịch (đang trống), mã QR của tôi, quét QR, tìm người nhận, danh bạ, hồ sơ, thông báo đẩy. Chưa có chuyển tiền (các phần sau).
+App Expo (SDK 58, dev build) ở `apps/mobile`: đăng ký / đăng nhập (email, Google), quên mật khẩu bằng OTP, đặt username, trang chủ ví, lịch sử giao dịch (đang trống), mã QR của tôi, quét QR, tìm người nhận, danh bạ, hồ sơ, thông báo đẩy. Chưa có chuyển tiền (các phần sau).
 
 ```
 cd apps/mobile

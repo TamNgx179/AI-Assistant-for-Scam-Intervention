@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { Lock, Mail } from 'lucide-react-native';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
-import { BackHandler, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { BackHandler, Pressable, StyleSheet, TextInput, View, type TextInputInstance } from 'react-native';
 import type { z } from 'zod';
 
 import { ApiError } from '@/api/errors';
@@ -50,7 +50,7 @@ export function ForgotPasswordScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [cooldown, startCooldown] = useCountdown();
-  const confirmRef = useRef<TextInput>(null);
+  const confirmRef = useRef<TextInputInstance>(null);
 
   const emailForm = useForm<z.input<typeof otpEmailSchema>, unknown, z.output<typeof otpEmailSchema>>({
     resolver: zodResolver(otpEmailSchema),
@@ -159,7 +159,7 @@ export function ForgotPasswordScreen() {
               autoComplete="email"
               textContentType="emailAddress"
               returnKeyType="send"
-              onSubmitEditing={submitEmail}
+              onSubmitEditing={() => void submitEmail()}
               value={field.value}
               onChangeText={field.onChange}
               onBlur={field.onBlur}
@@ -263,7 +263,7 @@ export function ForgotPasswordScreen() {
             autoComplete="new-password"
             textContentType="newPassword"
             returnKeyType="go"
-            onSubmitEditing={submitPassword}
+            onSubmitEditing={() => void submitPassword()}
             value={field.value}
             onChangeText={field.onChange}
             onBlur={field.onBlur}
