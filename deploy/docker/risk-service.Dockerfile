@@ -4,7 +4,7 @@
 # without it typed questions get written fallback answers.
 FROM node:22-alpine
 WORKDIR /app
-COPY risk-service/package.json ai-service/package-lock.json ./
+COPY risk-service/package.json risk-service/package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 COPY risk-service/src ./src
 COPY risk-service/proto/ai/v1/risk.proto ./proto/risk.proto
