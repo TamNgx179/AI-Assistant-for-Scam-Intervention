@@ -1,0 +1,192 @@
+# Production stack for one EC2 t4g.small (arm64, 2 GB + 2 GB swap): docs/deploy.md.
+#
+# Runs from the bundle that deploy/scripts/ship.sh assembles (the layout below is the bundle's,
+# not the repo's):
+#   compose.yaml (this file)  Caddyfile  .env.prod (written on the server, never committed)
+#   docker/  rabbitmq/  platform/platform.jar  ai-stub/  site/ (review web)  secrets/
+#
+#   docker compose -f compose.yaml --env-file .env.prod up -d --build
+#
+# Only Caddy publishes ports (80/443). PostgreSQL, Redis, RabbitMQ, the api and worker ports,
+# Actuator and the AI gRPC port stay on the internal network. Memory limits follow
+# docs/architecture.md ("Triển khai và chi phí"), with api and worker raised after measuring
+# the real stack (api ~330 MB, worker ~290 MB resident).
+
+name: secure-shark
+
+x-platform-env: &platform-env
+  POSTGRES_HOST: postgres
+  POSTGRES_HOST_PORT: "5432"
+  REDIS_HOST: redis
+  REDIS_HOST_PORT: "6379"
+  RABBITMQ_HOST: rabbitmq
+  RABBITMQ_AMQP_HOST_PORT: "5672"
+  PLATFORM_API_PORT: "8080"
+  PLATFORM_MANAGEMENT_PORT: "8081"
+  PLATFORM_WORKER_PORT: "8091"
+  AI_SERVICE_TARGET: ${AI_SERVICE_TARGET:-static://ai:50051}
+  FIREBASE_SERVICE_ACCOUNT_FILE: /run/secrets/app/firebase-service-account.json
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    command: ["postgres", "-c", "shared_buffers=128MB", "-c", "max_connections=40"]
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-scam_intervention}
+      POSTGRES_USER: ${POSTGRES_USER:-platform}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required in .env.prod}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    mem_limit: 256m
+    restart: unless-stopped
+
+  redis:
+    image: redis:7.4.2-alpine
+    # State only: no snapshots, no AOF; every key has a TTL.
+    command:
+      - redis-server
+      - --requirepass
+      - ${REDIS_PASSWORD:?REDIS_PASSWORD is required in .env.prod}
+      - --save
+      - ""
+      - --appendonly
+      - "no"
+      - --maxmemory
+      - 64mb
+      - --maxmemory-policy
+      - volatile-ttl
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is required in .env.prod}
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" --no-auth-warning ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+    mem_limit: 96m
+    restart: unless-stopped
+
+  rabbitmq:
+    image: rabbitmq:4.2-management-alpine
+    hostname: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-platform}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD is required in .env.prod}
+    entrypoint: ["sh", "/etc/rabbitmq/init/entrypoint.sh"]
+    volumes:
+      - ./rabbitmq/rabbitmq.conf:/etc/rabbitmq/conf.d/20-scam-intervention.conf:ro
+      - ./rabbitmq/definitions.json:/etc/rabbitmq/definitions.json:ro
+      - ./rabbitmq/entrypoint.sh:/etc/rabbitmq/init/entrypoint.sh:ro
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD-SHELL", "rabbitmq-diagnostics -q ping && rabbitmqctl -q list_queues name | grep -qx worker.read-model"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 40s
+    mem_limit: 256m
+    restart: unless-stopped
+
+  # Stand-in for ai-service until the AI team delivers it; point AI_SERVICE_TARGET at the real
+  # service and remove this one then (docs/ai-service-handoff.md).
+  ai:
+    build:
+      context: .
+      dockerfile: docker/ai-stub.Dockerfile
+    image: secure-shark/ai-stub:local
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('net').connect(50051,'127.0.0.1').on('connect',()=>process.exit(0)).on('error',()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 10s
+    mem_limit: 160m
+    restart: unless-stopped
+
+  api:
+    build:
+      context: .
+      dockerfile: docker/platform.Dockerfile
+    image: secure-shark/platform:local
+    env_file: .env.prod
+    environment:
+      <<: *platform-env
+      SPRING_PROFILES_ACTIVE: api
+      # Behind Caddy: take the client IP (per-IP rate limits) from X-Forwarded-For. Tomcat only
+      # trusts it from private addresses (the Docker network), and Caddy overwrites the header.
+      SERVER_FORWARD_HEADERS_STRATEGY: native
+      JAVA_TOOL_OPTIONS: "-Xmx256m -Xss512k -XX:+UseSerialGC -XX:MaxMetaspaceSize=192m -XX:TieredStopAtLevel=1"
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+      ai: { condition: service_healthy }
+    volumes:
+      - ./secrets:/run/secrets/app:ro
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8081 && printf 'GET /actuator/health HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q '\"status\":\"UP\"' <&3"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 120s
+    mem_limit: 448m
+    restart: unless-stopped
+
+  worker:
+    image: secure-shark/platform:local
+    env_file: .env.prod
+    environment:
+      <<: *platform-env
+      SPRING_PROFILES_ACTIVE: worker
+      JAVA_TOOL_OPTIONS: "-Xmx160m -Xss512k -XX:+UseSerialGC -XX:MaxMetaspaceSize=160m -XX:TieredStopAtLevel=1"
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+      # The api owns the Flyway migrations; start the worker after them.
+      api: { condition: service_healthy }
+    volumes:
+      - ./secrets:/run/secrets/app:ro
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8091 && printf 'GET /actuator/health HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q '\"status\":\"UP\"' <&3"]
+      interval: 15s
+      timeout: 5s
+      retries: 6
+      start_period: 120s
+    mem_limit: 352m
+    stop_grace_period: 25s
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2-alpine
+    environment:
+      SITE_HOST: ${SITE_HOST:?SITE_HOST is required in .env.prod, e.g. 13-250-1-2.sslip.io}
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+      - "${HTTPS_PORT:-443}:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./site:/srv:ro
+      # Android download page (bundle) and published APKs (CD publish step), P23.
+      - ./app-page:/srv-app-page:ro
+      - ./downloads:/srv-downloads:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      api: { condition: service_healthy }
+    # 38 MB idle on EC2; OOM-killed at 64 MB holding ~250 TLS connections in the P22 load test.
+    mem_limit: 128m
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
+  rabbitmq-data:
+  caddy-data:
+  caddy-config:

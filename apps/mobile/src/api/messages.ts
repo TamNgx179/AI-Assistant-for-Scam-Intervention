@@ -47,6 +47,9 @@ const MESSAGES: Record<string, string> = {
   PASSWORD_INVALID_CHARACTERS: 'Mật khẩu không được bắt đầu / kết thúc bằng khoảng trắng.',
   OTP_INVALID: 'Mã OTP sai hoặc đã hết hạn.',
   GOOGLE_TOKEN_INVALID: 'Không xác minh được tài khoản Google. Thử lại.',
+  // P23c: separate codes for client-side failures, same words for the user.
+  GOOGLE_NO_ID_TOKEN: 'Không xác minh được tài khoản Google. Thử lại.',
+  GOOGLE_DEVELOPER_ERROR: 'Không xác minh được tài khoản Google. Thử lại.',
   GOOGLE_CHALLENGE_INVALID: 'Phiên đăng nhập Google đã hết hạn. Thử lại.',
   GOOGLE_ACCOUNT_CONFLICT: 'Email này đã gắn với một tài khoản Google khác.',
   GOOGLE_UNAVAILABLE: 'Chưa đăng nhập Google được trên máy này.',

@@ -16,6 +16,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { OfflineScreen } from '@/features/session/OfflineScreen';
+import { AppUpdate } from '@/features/update/AppUpdate';
 import { queryClient } from '@/session/queryClient';
 import { bootstrap } from '@/session/session';
 import { useSession } from '@/session/store';
@@ -63,9 +64,15 @@ export default function RootLayout() {
               <Stack.Protected guard={status === 'signedIn'}>
                 <Stack.Screen name="(app)" />
               </Stack.Protected>
+              {/* Reached from Register (signed out) and Profile (signed in). Guarded, so while a
+                  username or PIN is still missing the router opens that step and not this page. */}
+              <Stack.Protected guard={status === 'signedOut' || status === 'signedIn'}>
+                <Stack.Screen name="policy" />
+              </Stack.Protected>
             </Stack>
           )}
           <TransferNotifications />
+          <AppUpdate />
           <ToastHost />
         </QueryClientProvider>
       </SafeAreaProvider>

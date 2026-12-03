@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { KeyRound, Lock, LockKeyhole } from 'lucide-react-native';
 import { useRef, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
-import type { TextInput } from 'react-native';
+import type { TextInputInstance } from 'react-native';
 import type { z } from 'zod';
 
 import { applyServerErrors } from '@/features/auth/serverErrors';
@@ -27,8 +27,8 @@ export function ChangePasswordScreen() {
   const { data: me } = useMe();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const next = useRef<TextInput>(null);
-  const confirm = useRef<TextInput>(null);
+  const next = useRef<TextInputInstance>(null);
+  const confirm = useRef<TextInputInstance>(null);
   const form = useForm<Input, unknown, Output>({
     resolver: zodResolver(changePasswordSchema),
     defaultValues: { current: '', password: '', confirm: '' },
@@ -114,7 +114,7 @@ export function ChangePasswordScreen() {
             autoComplete="new-password"
             textContentType="newPassword"
             returnKeyType="go"
-            onSubmitEditing={submit}
+            onSubmitEditing={() => void submit()}
             value={field.value}
             onChangeText={field.onChange}
             onBlur={field.onBlur}

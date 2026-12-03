@@ -8,32 +8,52 @@ import type { ConfigContext, ExpoConfig } from 'expo/config';
 const androidGoogleServices = process.env.GOOGLE_SERVICES_FILE;
 const iosGoogleServices = process.env.GOOGLE_SERVICE_INFO_PLIST;
 const apiUrl = process.env.EXPO_PUBLIC_API_URL ?? '';
+const appleTeamId = process.env.IOS_APPLE_TEAM_ID;
+const apnsEnvironment = process.env.IOS_APNS_ENVIRONMENT ?? 'development';
+if (apnsEnvironment !== 'development' && apnsEnvironment !== 'production') {
+  throw new Error('IOS_APNS_ENVIRONMENT must be development or production.');
+}
 // Reversed iOS OAuth client id (public identifier), used when no plist is supplied.
 const iosUrlScheme = process.env.GOOGLE_IOS_URL_SCHEME
   ?? 'com.googleusercontent.apps.30459317863-odd5535a9e91uivudvfvfmu69hsaubrv';
+// versionName comes from package.json; the build number (Android versionCode) from CI (P23,
+// docs/mobile-release.md). A release build must always carry a larger number than the last one.
+const { version } = require('./package.json') as { version: string };
+const buildNumber = parseBuildNumber(process.env.APP_BUILD_NUMBER);
+
+function parseBuildNumber(raw: string | undefined): number {
+  if (raw === undefined || raw === '') return 1;
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value < 1 || value > 2_100_000_000) {
+    throw new Error(`APP_BUILD_NUMBER must be a positive integer, got "${raw}"`);
+  }
+  return value;
+}
 
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
   name: 'Secure Shark',
   slug: 'fraud-detection',
   scheme: 'frauddetection',
-  version: '0.1.0',
+  version,
   orientation: 'portrait',
   icon: './assets/icon.png',
   userInterfaceStyle: 'light',
   backgroundColor: '#F4F7FF',
   ios: {
     bundleIdentifier: 'com.frauddetection.app',
+    ...(appleTeamId ? { appleTeamId } : {}),
     supportsTablet: false,
     ...(iosGoogleServices ? { googleServicesFile: iosGoogleServices } : {}),
     infoPlist: {
       NSCameraUsageDescription: 'Secure Shark dùng camera để quét mã QR nhận tiền.',
       UIBackgroundModes: ['remote-notification'],
     },
-    entitlements: { 'aps-environment': 'development' },
+    entitlements: { 'aps-environment': apnsEnvironment },
   },
   android: {
     package: 'com.frauddetection.app',
+    versionCode: buildNumber,
     ...(androidGoogleServices ? { googleServicesFile: androidGoogleServices } : {}),
     adaptiveIcon: {
       // Navy of the brand icon artwork, so the adaptive icon matches the full-bleed iOS icon.
@@ -76,6 +96,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       android: { usesCleartextTraffic: apiUrl.startsWith('http://') },
     }],
     './plugins/with-short-cxx-dir',
+    './plugins/with-release-signing',
   ],
+  // Read at run time by src/features/update (expo-constants), to compare with /app/latest.json.
+  extra: { ...config.extra, buildNumber },
   experiments: { typedRoutes: true },
 });

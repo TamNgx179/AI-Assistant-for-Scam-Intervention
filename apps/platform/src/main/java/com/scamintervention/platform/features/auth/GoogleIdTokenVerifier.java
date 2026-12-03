@@ -19,6 +19,7 @@ import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
 import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtException;
+import org.springframework.security.oauth2.jwt.JwtValidationException;
 import org.springframework.security.oauth2.jwt.JwtTimestampValidator;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.stereotype.Component;
@@ -70,7 +71,9 @@ class GoogleIdTokenVerifier {
         try {
             jwt = decoder.decode(idToken);
         } catch (JwtException e) {
-            log.info("google_token_rejected ({})", e.getClass().getSimpleName());
+            // Names of the failed claims only (never the token or a claim value), so a refused
+            // sign-in can be diagnosed from the log: e.g. claims=[azp] for an unknown Android client.
+            log.info("google_token_rejected ({}) claims={}", e.getClass().getSimpleName(), rejectedClaims(e));
             return Optional.empty();
         }
         Optional<String> email = EmailAddresses.normalize(jwt.getClaimAsString("email"));
@@ -80,6 +83,25 @@ class GoogleIdTokenVerifier {
             return Optional.empty();
         }
         return Optional.of(new GoogleIdentity(subject, email.get(), jwt.getClaimAsString("name"), jwt.getClaimAsString("nonce")));
+    }
+
+    /**
+     * The claims a validator refused, in check order: our own claim checks by name, the timestamp
+     * validator as "exp/iat". Empty for failures that are not claim checks (signature, format).
+     */
+    static List<String> rejectedClaims(JwtException e) {
+        if (!(e instanceof JwtValidationException validation)) {
+            return List.of();
+        }
+        List<String> names = new ArrayList<>();
+        for (OAuth2Error error : validation.getErrors()) {
+            String description = error.getDescription() == null ? "" : error.getDescription();
+            String claim = description.startsWith(CLAIM_PREFIX) ? description.substring(CLAIM_PREFIX.length()) : "exp/iat";
+            if (!names.contains(claim)) {
+                names.add(claim);
+            }
+        }
+        return List.copyOf(names);
     }
 
     static OAuth2TokenValidator<Jwt> validator(String audience, Set<String> authorisedParties) {
@@ -109,6 +131,8 @@ class GoogleIdTokenVerifier {
     }
 
     /** Google sends a boolean; some libraries historically sent the string "true". */
+    private static final String CLAIM_PREFIX = "Invalid Google ID token claim: ";
+
     private static Boolean emailVerified(Object value) {
         if (value instanceof Boolean b) {
             return b;
@@ -117,6 +141,6 @@ class GoogleIdTokenVerifier {
     }
 
     private static OAuth2Error error(String claim) {
-        return new OAuth2Error("invalid_token", "Invalid Google ID token claim: " + claim, null);
+        return new OAuth2Error("invalid_token", CLAIM_PREFIX + claim, null);
     }
 }

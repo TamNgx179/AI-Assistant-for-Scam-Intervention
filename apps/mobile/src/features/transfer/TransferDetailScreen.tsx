@@ -2,7 +2,7 @@ import { useQuery,useQueryClient } from '@tanstack/react-query';
 import { router,useLocalSearchParams,useFocusEffect } from 'expo-router';
 import { useCallback,useEffect,useRef,useState } from 'react';
 import * as Clipboard from 'expo-clipboard';
-import { CircleCheck, CircleX, Clock3, Copy, Hourglass, Repeat, RotateCw, Wallet } from 'lucide-react-native';
+import { Bot, CircleCheck, CircleX, Clock3, Copy, Hourglass, Repeat, RotateCw, ShieldCheck, Wallet } from 'lucide-react-native';
 import { Alert,AppState,Pressable,StyleSheet,View } from 'react-native';
 import type { ReactNode } from 'react';
 import { fd } from '@/session/session';
@@ -14,55 +14,47 @@ import { Text } from '@/ui/Text';
 import { Notice } from '@/ui/States';
 import { Button } from '@/ui/Button';
 import { Card } from '@/ui/Card';
-import { PinBoxes } from '@/ui/PinBoxes';
 import { Avatar } from '@/ui/Avatar';
 import { toast } from '@/ui/Toast';
 import { colors } from '@/ui/theme';
-import { TextField } from '@/ui/TextField';
 import { formatMoney,groupAccount } from '@/ui/format';
 import { transferLabels,dateText } from './transferUi';
+/** P23c: the receipt title of a held transfer says what is happening, not "verifying". */
+export const HELD_TITLE='Đang tạm giữ để kiểm tra';
+const timeText=(time:string)=>new Date(time).toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'});
 import { validTransferId } from '@/push/transferLink';
 export function TransferDetailScreen(){
  const {id}=useLocalSearchParams<{id?:string}>(),owner=useSession(s=>s.me?.id);
  const queryClient=useQueryClient();
  const [focused,setFocused]=useState(false),[now,setNow]=useState(Date.now());
- const [answer,setAnswer]=useState(''),[pin,setPin]=useState(''),[pinMode,setPinMode]=useState(false);
  const [error,setError]=useState(''),[busy,setBusy]=useState(false);const lock=useRef(false),alive=useRef(true);
  const query=useQuery({queryKey:['transfer',owner,id],queryFn:({signal})=>fd.transfer(id!,signal),
   enabled:!!owner&&validTransferId(id),refetchInterval:q=>focused&&q.state.data?.status==='HELD'?5000:false,refetchIntervalInBackground:false});
  useFocusEffect(useCallback(()=>{
   setFocused(AppState.currentState==='active');const timer=setInterval(()=>setNow(Date.now()),1000);
-  const sub=AppState.addEventListener('change',state=>{setFocused(state==='active');setPin('');if(state==='active'&&owner&&validTransferId(id))void query.refetch();});
+  const sub=AppState.addEventListener('change',state=>{setFocused(state==='active');if(state==='active'&&owner&&validTransferId(id))void query.refetch();});
   // A disabled query (bad id, signed out) must not be fetched by hand either.
-  if(owner&&validTransferId(id))void query.refetch();return()=>{clearInterval(timer);sub.remove();setFocused(false);setPin('');};
+  if(owner&&validTransferId(id))void query.refetch();return()=>{clearInterval(timer);sub.remove();setFocused(false);};
  },[id,owner]));
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
- const data=query.data,turn=data?.intervention?.turn;
- useEffect(()=>{setAnswer('');},[turn?.seq]);
- useEffect(()=>{setPin('');setPinMode(false);},[data?.status]);
+ const data=query.data;
  const expired=!!data?.hold&&now>=Date.parse(data.hold.expiresAt);
- const perform=async(action:'answer'|'release'|'cancel',entered=pin)=>{
+ // P21: answering and releasing happen in the verification chat; only cancel stays here.
+ const perform=async(action:'cancel')=>{
   if(lock.current||!data||!owner)return;
-  const epoch=sessionEpoch(),secret=entered,version=data.version,seq=turn?.seq,text=answer.trim();
-  if(action==='answer'&&(!seq||!text||text.length>500||expired))return;
-  if(action==='release'&&(secret.length!==6||!data.intervention?.canRelease||expired))return;
-  lock.current=true;setBusy(true);setPin('');setError('');
+  const epoch=sessionEpoch(),version=data.version;
+  lock.current=true;setBusy(true);setError('');
   try{
-   const next=action==='answer'?await fd.answer(data.id,seq!,text):action==='release'
-     ?await fd.release(data.id,version,secret):await fd.cancel(data.id,version);
+   const next=await fd.cancel(data.id,version);
    if(epoch!==sessionEpoch())return;
    queryClient.setQueryData(['transfer',owner,data.id],next);
-   if(action==='answer')setAnswer('');
-   setPinMode(false);void queryClient.invalidateQueries({queryKey:['history']});void queryClient.invalidateQueries({queryKey:['me']});
+   void queryClient.invalidateQueries({queryKey:['history']});void queryClient.invalidateQueries({queryKey:['me']});
   }catch(e){if(epoch===sessionEpoch()&&alive.current){setError(messageFor(e));void query.refetch();}}
-  finally{lock.current=false;if(alive.current){setBusy(false);setPin('');}}
+  finally{lock.current=false;if(alive.current)setBusy(false);}
  };
  if(!validTransferId(id))return <Screen title="Giao dịch" back><Notice tone="danger" message="Mã giao dịch không hợp lệ."/></Screen>;
- const releasing=!!data&&data.status==='HELD'&&data.direction==='OUT'&&!expired&&pinMode;
  const account=data?.counterparty.accountNumber;
- const actions=!data?undefined:releasing
-  ?<Button title="Xác nhận chuyển tiền" loading={busy} disabled={pin.length!==6||!data.intervention?.canRelease} onPress={()=>void perform('release')}/>
-  :<View style={styles.footerRow}>
+ const actions=!data?undefined:<View style={styles.footerRow}>
    {data.direction==='OUT'&&data.status!=='HELD'&&account&&<Button title={data.status==='RELEASED'?'Chuyển thêm':'Chuyển lại'} kind="secondary"
     icon={<Repeat size={18} color={colors.ink}/>} style={{flex:1}} onPress={()=>router.replace({pathname:'/transfer/amount',params:{account}})}/>}
    <Button title="Về ví" kind={data.status==='HELD'?'secondary':'primary'} icon={<Wallet size={18} color={data.status==='HELD'?colors.ink:colors.white}/>} style={{flex:1}} disabled={busy} onPress={()=>router.replace('/')}/>
@@ -73,7 +65,7 @@ export function TransferDetailScreen(){
    {/* MoMo-style receipt: status, amount and time first, then labelled rows. */}
    <Card raised={1} style={styles.hero}>
     <StatusIcon status={data.status}/>
-    <Text variant="heading" center accessibilityRole="header">{data.direction==='IN'&&data.status==='RELEASED'?'Nhận tiền thành công':transferLabels[data.status]}</Text>
+    <Text variant="heading" center accessibilityRole="header">{data.direction==='IN'&&data.status==='RELEASED'?'Nhận tiền thành công':data.status==='HELD'?HELD_TITLE:transferLabels[data.status]}</Text>
     <Text variant="money" center color={data.status==='RELEASED'?colors.ink:colors.muted}>
      {data.status==='RELEASED'?(data.direction==='IN'?'+':'−'):''}{formatMoney(data.amountMinor)}
     </Text>
@@ -103,32 +95,25 @@ export function TransferDetailScreen(){
    </Card>
    {error&&<Notice tone="danger" message={error} style={{marginTop:16}}/>}
    {data.status==='HELD'&&data.direction==='OUT'&&<>
-    <Text variant="label" color={colors.muted} style={styles.section}>XÁC MINH GIAO DỊCH</Text>
+    <Text variant="label" color={colors.muted} style={styles.section}>LỆNH ĐANG TẠM GIỮ</Text>
     <Card raised={1} style={styles.verify}>
-     <Notice message="Tiền chưa bị trừ. Bạn có thể kiểm tra lại với trợ lý hoặc huỷ lệnh này." style={{marginBottom:0}}/>
-     {data.hold&&<Row label="Hạn xác minh" value={dateText(data.hold.expiresAt)} last/>}
-     {expired?<Notice message="Hạn xác minh đã qua. Hệ thống đang cập nhật trạng thái; lệnh không thể chuyển tiếp." style={{marginBottom:0}}/>:
-      pinMode?<>
-       <Text color={colors.muted}>Nhập PIN để xác nhận chuyển tiền. Quyền xác nhận có thể hết hạn khi trạng thái thay đổi.</Text>
-       <PinBoxes value={pin} onChange={setPin} disabled={busy} error={!!error} label="Nhập mã PIN để xác nhận" onComplete={value=>void perform('release',value)}/>
-       <Button title="Quay lại kiểm tra" kind="secondary" disabled={busy} onPress={()=>{setPin('');setPinMode(false);}}/>
-      </>:data.intervention?.canRelease?<>
-       <Notice message="Lệnh hiện được phép xác nhận lại. Chỉ tiếp tục nếu bạn đã kiểm tra độc lập người nhận." style={{marginBottom:0}}/>
-       <Button title="Xác nhận lại bằng PIN" disabled={busy} onPress={()=>setPinMode(true)}/>
-      </>:turn?<>
-       <Text variant="heading">{data.intervention?.mode==='AI'?'Trợ lý xác minh':'Kiểm tra an toàn'}</Text>
-       <Text>{turn.question}</Text>
-       <TextField label="Câu trả lời của bạn" multiline value={answer} maxLength={500} editable={!busy} onChangeText={setAnswer}/>
-       <Text variant="caption" color={colors.muted} style={{alignSelf:'flex-end',marginTop:-8}}>{answer.trim().length}/500 ký tự</Text>
-       <Button title="Gửi câu trả lời" loading={busy} disabled={!answer.trim()} onPress={()=>void perform('answer')}/>
-      </>:<Notice message={data.intervention?.releasableAt
-       ?'Đã hoàn tất câu hỏi. Hãy đợi đến '+dateText(data.intervention.releasableAt)+' rồi kiểm tra lại trạng thái.'
-       :'Chưa đủ điều kiện xác nhận. Bạn có thể huỷ hoặc chờ hệ thống kiểm tra thêm.'} style={{marginBottom:0}}/>}
-     {!pinMode&&<View style={styles.footerRow}>
+     <View style={styles.heldHead}>
+      <ShieldCheck size={22} color={colors.primary}/>
+      <Text variant="bodyStrong" style={{flex:1}}>Tiền chưa bị trừ khỏi ví</Text>
+     </View>
+     <Text color={colors.muted}>{expired
+      ?'Lệnh đã hết thời gian tạm giữ nên không thể chuyển tiếp. Hệ thống đang cập nhật trạng thái.'
+      :'Secure Shark tạm giữ lệnh này để kiểm tra an toàn. Bạn có thể tiếp tục xác minh để chuyển tiền, hoặc huỷ lệnh.'+
+       (data.hold?' Nếu không làm gì, lệnh tự huỷ lúc '+timeText(data.hold.expiresAt)+'.':'')}</Text>
+     {data.hold&&<Row label="Giữ đến" value={dateText(data.hold.expiresAt)} last/>}
+     {/* P23c D-4 (b): opened by hand only, never automatically; the AI team owns this chat. */}
+     {!expired&&<Button title="Tiếp tục xác minh với trợ lý" icon={<Bot size={18} color={colors.white}/>} disabled={busy}
+       onPress={()=>router.push({pathname:'/verify/[id]',params:{id:data.id}})}/>}
+     <View style={styles.footerRow}>
       <Button title="Tải lại" kind="secondary" icon={<RotateCw size={18} color={colors.ink}/>} style={{flex:1}} disabled={busy||query.isFetching} onPress={()=>void query.refetch()}/>
-      <Button title="Huỷ lệnh chuyển" kind="danger" style={{flex:1}} disabled={busy} onPress={()=>Alert.alert('Huỷ lệnh chuyển?',
+      <Button title="Huỷ lệnh" kind="danger" style={{flex:1}} disabled={busy} onPress={()=>Alert.alert('Huỷ lệnh chuyển?',
        'Tiền chưa bị trừ nên không phát sinh hoàn tiền.',[{text:'Quay lại',style:'cancel'},{text:'Huỷ lệnh',style:'destructive',onPress:()=>void perform('cancel')}])}/>
-     </View>}
+     </View>
     </Card>
    </>}
   </>}
@@ -167,5 +152,6 @@ const styles=StyleSheet.create({
  person:{flexDirection:'row',alignItems:'center',gap:8,maxWidth:'100%'},
  copy:{flexDirection:'row',alignItems:'center',gap:6,minHeight:36,maxWidth:'100%'},
  verify:{gap:14},
+ heldHead:{flexDirection:'row',alignItems:'center',gap:10},
  footerRow:{flexDirection:'row',gap:12},
 });

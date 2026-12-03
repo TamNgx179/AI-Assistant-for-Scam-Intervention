@@ -1,0 +1,17 @@
+# P22 load test only: applied on top of compose.yaml while k6 runs, then removed (run-loadtest.sh).
+#   docker compose -f compose.yaml -f compose.loadtest.yaml --env-file .env.prod up -d --wait api caddy
+# - The load-test users log in from one IP, so the per-IP login limit is raised for the run.
+# - Tomcat access log (inside the api container, /tmp; gone when the container is recreated):
+#   start time, method, path, status, the X-Load-Lane header k6 sends on transfers, and the server
+#   time in ms. No tokens, bodies or personal data. run-loadtest.sh reads it for server-side p95.
+# - Caddy gets 128 MB: with 64 MB it was OOM-killed holding ~250 TLS connections (first run).
+services:
+  api:
+    environment:
+      SPRING_APPLICATION_JSON: >-
+        {"app":{"auth":{"rate-limit":{"login-per-ip":5000}}},
+         "server":{"tomcat":{"basedir":"/tmp/tomcat","accesslog":{"enabled":true,"directory":"/tmp/loadtest-access",
+                   "prefix":"access","suffix":".log","rotate":false,"buffered":true,
+                   "pattern":"%{begin:msec}t %m %U %s %{X-Load-Lane}i %{ms}T"}}}}
+  caddy:
+    mem_limit: 128m

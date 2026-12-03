@@ -1,8 +1,8 @@
-import { getMessaging,getInitialNotification,onNotificationOpenedApp } from '@react-native-firebase/messaging';
 import * as Notifications from 'expo-notifications';
 import { router } from 'expo-router';
 import { useEffect,useRef } from 'react';
 import { useSession } from '@/session/store';
+import { firebaseMessaging } from './firebase';
 import { pushTarget } from './transferLink';
 
 /** Notifications are hints only: the destination always fetches the owner-authorized transfer or chat. */
@@ -41,8 +41,9 @@ export function TransferNotifications(){
   const foreground=Notifications.addNotificationResponseReceivedListener(response=>{
    accept(response.notification.request.content.data,response.notification.request.identifier);
   });
-  const opened=onNotificationOpenedApp(getMessaging(),message=>accept(message.data,message.messageId));
-  void getInitialNotification(getMessaging()).then(message=>{if(message)accept(message.data,message.messageId);}).catch(()=>undefined);
+  const firebase=firebaseMessaging();
+  const opened=firebase?firebase.onNotificationOpenedApp(firebase.getMessaging(),message=>accept(message.data,message.messageId)):()=>undefined;
+  if(firebase)void firebase.getInitialNotification(firebase.getMessaging()).then(message=>{if(message)accept(message.data,message.messageId);}).catch(()=>undefined);
   void Notifications.getLastNotificationResponseAsync().then(response=>{
    if(response)accept(response.notification.request.content.data,response.notification.request.identifier);
   }).catch(()=>undefined);

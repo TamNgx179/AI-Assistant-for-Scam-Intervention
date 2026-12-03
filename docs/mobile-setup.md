@@ -12,7 +12,8 @@ Hướng dẫn cho app React Native (Expo, dev build) **Secure Shark**. Tên hi�
 | Android package | `com.frauddetection.app` |
 | iOS bundle ID | `com.frauddetection.app` |
 | Web client ID (OAuth) | `30459317863-spvd6nbv368aeqjm4o1e4hka6oetmqeo.apps.googleusercontent.com` |
-| Android client ID | `30459317863-mfnvqt01pgp2md75se171uigp1idf76f.apps.googleusercontent.com` |
+| Android client ID (bản dev, SHA-1 debug) | `30459317863-mfnvqt01pgp2md75se171uigp1idf76f.apps.googleusercontent.com` |
+| Android client ID (bản release, SHA-1 khoá release `62:73:44:26:…:60:E1`) | "Android client 2", `30459317863-ov17p…` (giá trị đầy đủ nằm trong `GOOGLE_ALLOWED_CLIENT_IDS` trên server) |
 | iOS client ID | `30459317863-odd5535a9e91uivudvfvfmu69hsaubrv.apps.googleusercontent.com` |
 | iOS URL scheme | `com.googleusercontent.apps.30459317863-odd5535a9e91uivudvfvfmu69hsaubrv` |
 | SHA-1 debug (Android) | `5E:8F:16:06:2E:A3:CD:2C:4A:0D:54:78:76:BA:A6:F3:8C:AB:F6:25` |
@@ -22,8 +23,9 @@ Client ID là định danh công khai, không phải bí mật. Backend cần ha
 
 ```
 GOOGLE_WEB_CLIENT_ID=<Web client ID>
-GOOGLE_ALLOWED_CLIENT_IDS=<Android client ID>,<iOS client ID>
+GOOGLE_ALLOWED_CLIENT_IDS=<iOS client ID>,<Android client ID dev>,<Android client ID release>
 ```
+**Mỗi client Android có đúng một SHA-1**, nên bản release (khoá release) dùng một client Android riêng. ID token của Google mang client đó trong claim `azp`, và backend chỉ nhận `azp` có trong `GOOGLE_WEB_CLIENT_ID` hoặc `GOOGLE_ALLOWED_CLIENT_IDS`. Thiếu client release trong danh sách thì đăng nhập Google trên APK release bị từ chối, app báo "Không xác minh được tài khoản Google", và log api ghi `google_token_rejected (JwtValidationException) claims=[azp]` (P23c, lỗi gặp ngày 02/12/2026).
 
 ## 2. Đăng nhập Google
 
@@ -53,7 +55,7 @@ Thư viện có Expo config plugin để ghi URL scheme iOS và đường dẫn 
 ### 2.3 Android
 
 1. Google Cloud Console → **APIs & Services → Credentials**: client **Android** (package `com.frauddetection.app` + SHA-1 debug ở trên) và client **Web** đã tạo.
-2. Khi có keystore release hoặc bật Play App Signing, thêm SHA-1 của keystore đó vào client Android (hoặc tạo thêm client Android). Không có SHA-1 đúng thì Google trả lỗi `DEVELOPER_ERROR`.
+2. Khi có keystore release (P23, [docs/mobile-release.md](mobile-release.md) mục 4.3: log job `android` in sẵn SHA-1) hoặc bật Play App Signing, tạo một client Android **mới** cho SHA-1 đó (mỗi client chỉ có một SHA-1), rồi **thêm client ID mới vào `GOOGLE_ALLOWED_CLIENT_IDS`** trong `.env.prod` và khởi động lại api. Không có SHA-1 đúng thì Google trả lỗi `DEVELOPER_ERROR` (app: mã `GOOGLE_DEVELOPER_ERROR`). Có SHA-1 nhưng thiếu client ID trong danh sách thì backend từ chối với `claims=[azp]`.
    SHA-1 debug ở mục 1 là của keystore mẫu mà `npx expo prebuild` sinh ra (`apps/mobile/android/app/debug.keystore`, giống nhau trên mọi máy), **không phải** `~/.android/debug.keystore`. Kiểm: `keytool -list -v -keystore android/app/debug.keystore -alias androiddebugkey -storepass android`; với EAS: `eas credentials`.
 3. Trong code, `webClientId` là **Web client ID**, không phải Android client ID.
 
@@ -144,7 +146,7 @@ Khai báo plugin `@react-native-firebase/app`, `@react-native-firebase/messaging
 
 ## 5. Chạy app (P7)
 
-App ở `apps/mobile` (Expo SDK 57, expo-router, React Native 0.86). Chạy bằng **dev build**, không dùng Expo Go.
+App ở `apps/mobile` (Expo SDK 58, expo-router, React Native 0.88). Chạy bằng **dev build**, không dùng Expo Go.
 
 ### 5.1 Chuẩn bị
 
@@ -187,7 +189,9 @@ npx expo prebuild -p ios --clean
 npx expo run:ios --device                 # push chỉ chạy trên máy thật
 ```
 
-`app.config.ts` đã có: bundle `com.frauddetection.app`; URL scheme Google `com.googleusercontent.apps.30459317863-odd5535a9e91uivudvfvfmu69hsaubrv` (luôn thêm, vì plist hiện tại không có `REVERSED_CLIENT_ID`); quyền camera; `UIBackgroundModes: remote-notification`; entitlement `aps-environment`; `useFrameworks: static` cho React Native Firebase; deployment target 16.4. Việc còn lại: mục 3.3 (khoá APNs `.p8`, capability Push Notifications) và chọn Team trong Xcode để ký.
+`app.config.ts` đã có: bundle `com.frauddetection.app`; URL scheme Google `com.googleusercontent.apps.30459317863-odd5535a9e91uivudvfvfmu69hsaubrv` (luôn thêm, vì plist hiện tại không có `REVERSED_CLIENT_ID`); quyền camera; `UIBackgroundModes: remote-notification`; entitlement `aps-environment`; `useFrameworks: static` cho React Native Firebase; deployment target 16.4. Việc còn lại: mục 3.3 (khoá APNs `.p8`, capability Push Notifications) và chọn Team trong Xcode để ký, hoặc đặt `IOS_APPLE_TEAM_ID` trước prebuild.
+
+`IOS_APNS_ENVIRONMENT` mặc định `development`, đổi thành `production` khi dùng provisioning profile Ad Hoc/distribution. Môi trường APNs phải khớp profile, không phụ thuộc riêng vào cấu hình Debug/Release. Các script iOS: `npm run prebuild:ios`, `npm run ios:device`, `npm run ios:release`. Xem [bàn giao iOS](ios-handoff.md) để chạy thử toàn bộ luồng cuộc gọi, xác minh, Google và push.
 
 ### 5.4 Kiểm thử
 

@@ -14,6 +14,8 @@ jest.mock('expo-secure-store', () => {
 jest.mock('@react-native-firebase/messaging', () => ({
   getMessaging: jest.fn(() => ({})),
   getToken: jest.fn(async () => 'fcm-test-token'),
+  isDeviceRegisteredForRemoteMessages: jest.fn(() => true),
+  registerDeviceForRemoteMessages: jest.fn(async () => undefined),
   onTokenRefresh: jest.fn(() => jest.fn()),
   onMessage: jest.fn(() => jest.fn()),
   setBackgroundMessageHandler: jest.fn(),
@@ -39,6 +41,7 @@ jest.mock('expo-crypto', () => ({ randomUUID: () => require('crypto').randomUUID
 
 jest.mock('expo-notifications', () => ({
   AndroidImportance: { HIGH: 4 },
+  IosAuthorizationStatus: { NOT_DETERMINED: 0, DENIED: 1, AUTHORIZED: 2, PROVISIONAL: 3, EPHEMERAL: 4 },
   setNotificationHandler: jest.fn(),
   setNotificationChannelAsync: jest.fn(async () => null),
   getPermissionsAsync: jest.fn(async () => ({ granted: true, canAskAgain: true })),

@@ -11,6 +11,10 @@ Detects unusual checkout behavior that may signal scam pressure and triggers an 
 - [Kế hoạch nghiên cứu: áp lực và hành vi chuyển tiền](docs/pressure-study.md)
 - [Hướng dẫn gán nhãn chiến thuật thao túng](docs/tactic-annotation-guide.md)
 - [Cài thông báo đẩy và đăng nhập Google cho app (Android / iOS)](docs/mobile-setup.md)
+- [Triển khai lên AWS EC2](docs/deploy.md) và [CI/CD với GitHub Actions](docs/ci-cd.md)
+- [Phát hành app Android: APK tải ở /app, báo bản mới](docs/mobile-release.md)
+- [Bàn giao iOS (cuộc gọi, chat xác minh)](docs/ios-handoff.md)
+- [Load test trên EC2 (kết quả AC-22)](docs/load-test.md)
 
 ![Kiến trúc tổng quan](docs/images/kien-truc-tong-quan.png)
 
@@ -24,7 +28,8 @@ Detects unusual checkout behavior that may signal scam pressure and triggers an 
 | `apps/review-web` | Dashboard review (React) |
 | `proto/ai/v1` | Contract gRPC giữa platform và AI |
 | `stubs/ai-stub` | Stub AI để dev và test platform |
-| `deploy` | Docker Compose, Caddy, Prometheus, Grafana, RabbitMQ |
+| `deploy` | Docker Compose (dev và production), Caddy, Prometheus, Grafana, RabbitMQ; triển khai AWS: [docs/deploy.md](docs/deploy.md) |
+| `.github/workflows` | CI (`ci.yml`): test mọi push `feat/**`/PR; CD (`cd.yml`): tự deploy lên EC2 khi merge vào `main` (không chạy lại test): [docs/ci-cd.md](docs/ci-cd.md) |
 
 ## Chạy hạ tầng local
 
@@ -171,7 +176,7 @@ Quản trị viên tạm tắt tính năng mobile từ web console, không cần
 
 ## Chạy app mobile
 
-App Expo (SDK 57, dev build) ở `apps/mobile`: đăng ký / đăng nhập (email, Google), quên mật khẩu bằng OTP, đặt username, trang chủ ví, lịch sử giao dịch (đang trống), mã QR của tôi, quét QR, tìm người nhận, danh bạ, hồ sơ, thông báo đẩy. Chưa có chuyển tiền (các phần sau).
+App Expo (SDK 58, dev build) ở `apps/mobile`: đăng ký / đăng nhập (email, Google), quên mật khẩu bằng OTP, đặt username, trang chủ ví, lịch sử giao dịch (đang trống), mã QR của tôi, quét QR, tìm người nhận, danh bạ, hồ sơ, thông báo đẩy. Chưa có chuyển tiền (các phần sau).
 
 ```
 cd apps/mobile
@@ -183,6 +188,8 @@ npm test
 ```
 
 Android build trên Windows / macOS / Linux; iOS build trên Mac (`npx expo run:ios`). Chi tiết, kể cả Firebase và Google Sign-In: `docs/mobile-setup.md`.
+
+Bản Android phát hành: mỗi lần merge có thay đổi `apps/mobile/**`, CD build APK ký release và đăng ở `https://<SITE_HOST>/app/` (trang tải, QR, `latest.json`); app tự báo khi có bản mới. Xem `docs/mobile-release.md`.
 
 ## Chạy web review
 

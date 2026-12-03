@@ -3,7 +3,7 @@ import { Link } from 'expo-router';
 import { Lock, Mail } from 'lucide-react-native';
 import { useRef } from 'react';
 import { Controller, useForm } from 'react-hook-form';
-import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, TextInput, View, type TextInputInstance } from 'react-native';
 
 import { useFeatures } from '@/features/flags/useFeatures';
 import { fd, startSession } from '@/session/session';
@@ -24,7 +24,7 @@ export function LoginScreen() {
   const { busy, error, setError, run, google } = useAuthAction();
   const withGoogle = useFeatures().isOn('GOOGLE_SIGN_IN');
   const notice = useSession((state) => state.notice);
-  const passwordRef = useRef<TextInput>(null);
+  const passwordRef = useRef<TextInputInstance>(null);
   const {
     control,
     handleSubmit,
@@ -53,7 +53,7 @@ export function LoginScreen() {
   );
 
   return (
-    <AuthLayout title="Chào mừng trở lại" subtitle="Đăng nhập để quản lý ví và chuyển tiền an toàn.">
+    <AuthLayout title="Chào mừng trở lại" compact>
       {notice && <Notice tone="info" message={notice} />}
       {error && <Notice tone="danger" message={error} />}
       <Controller
@@ -90,7 +90,7 @@ export function LoginScreen() {
             autoComplete="current-password"
             textContentType="password"
             returnKeyType="go"
-            onSubmitEditing={submit}
+            onSubmitEditing={() => void submit()}
             value={field.value}
             onChangeText={field.onChange}
             onBlur={field.onBlur}
@@ -137,14 +137,13 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-end',
     minHeight: minTouch,
     justifyContent: 'center',
-    marginTop: -6,
-    marginBottom: 6,
+    marginTop: -8,
   },
   switchRow: {
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
-    marginTop: 16,
+    marginTop: 4,
     gap: 2,
   },
   switchAction: {

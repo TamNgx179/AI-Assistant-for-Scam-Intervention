@@ -1,0 +1,107 @@
+# CI (P22, docs/ci-cd.md): tests only, never touches the server.
+#
+# Runs on every push to a feat/** branch and every pull request to main. Any failing job makes the
+# run red: merge a PR only when it is green, because CD (cd.yml) deploys main without re-testing.
+name: CI
+
+on:
+  push:
+    branches: ['feat/**']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch or PR replaces an older run.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend (Spring Boot, Testcontainers, AI contract)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          # "basic" is free for private repositories; the enhanced provider is a preview there.
+          cache-provider: basic
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: stubs/ai-stub/package-lock.json
+      # AiStubContractTest starts the real stub; without node_modules it would be skipped.
+      - name: Install the AI stub for the contract test
+        working-directory: stubs/ai-stub
+        run: npm ci
+      - name: Test
+        working-directory: apps/platform
+        run: ./gradlew test --console=plain
+      - name: Contract test was not skipped
+        working-directory: apps/platform
+        run: |
+          grep -q 'skipped="0"' build/test-results/test/TEST-com.scamintervention.platform.features.ai.AiStubContractTest.xml
+      - name: Failed tests
+        if: failure()
+        working-directory: apps/platform
+        run: grep -l '<failure' build/test-results/test/*.xml | xargs -r grep -h -A3 '<failure' | head -80
+
+  stub:
+    name: AI stub (node --test)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: stubs/ai-stub/package-lock.json
+      - working-directory: stubs/ai-stub
+        run: |
+          npm ci
+          npm test
+
+  mobile:
+    name: Mobile (tsc, jest)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+      - working-directory: apps/mobile
+        run: |
+          npm ci
+          npx tsc --noEmit
+          npx jest --runInBand --forceExit
+
+  review-web:
+    name: Review web (tsc, vitest, build)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: apps/review-web/package-lock.json
+      - working-directory: apps/review-web
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+          npm run build

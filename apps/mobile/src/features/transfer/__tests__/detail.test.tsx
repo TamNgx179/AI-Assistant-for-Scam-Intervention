@@ -29,8 +29,6 @@ const held = (overrides: Partial<Transfer> = {}): Transfer => ({
   ...overrides,
 });
 
-const enterPin = async (pin: string) => fireEvent.changeText(screen.getByLabelText('Nhập mã PIN để xác nhận'), pin);
-
 beforeEach(() => {
   jest.restoreAllMocks();
   for (const key of Object.keys(params)) delete params[key];
@@ -39,73 +37,25 @@ beforeEach(() => {
 });
 
 describe('held transfer', () => {
-  // AC-7
-  it('shows the current question and sends a bounded answer for that turn', async () => {
-    const api = fakeServer().install();
-    api.on('GET', PATH, { status: 200, body: held() }).on('POST', PATH + '/answers', {
-      status: 200,
-      body: held({ version: 4, intervention: { status: 'ACTIVE', mode: 'AI', turn: { seq: 2, question: 'Bạn đã gặp người nhận chưa?' }, canRelease: false } }),
-    });
+  // P21 AC-5: the form is gone; the chat with the assistant continues the verification
+  // P23c AC-5 / D-4 (b): the receipt explains the hold; the chat opens only from the button.
+  it('explains the hold and opens the verification chat only from its button', async () => {
+    (Router.router.push as jest.Mock).mockClear();
+    fakeServer().install().on('GET', PATH, { status: 200, body: held() });
     await renderScreen(<TransferDetailScreen />);
 
-    expect(await screen.findByText('Ai yêu cầu bạn chuyển khoản này?')).toBeTruthy();
-    expect(screen.getByText('Tiền chưa bị trừ. Bạn có thể kiểm tra lại với trợ lý hoặc huỷ lệnh này.')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Gửi câu trả lời' })).toBeDisabled();
-    const field = screen.getByLabelText('Câu trả lời của bạn');
-    expect(field.props.maxLength).toBe(500);
-    await fireEvent.changeText(field, '  Người bán trên mạng  ');
-    expect(screen.getByText('19/500 ký tự')).toBeTruthy();
-    await fireEvent.press(screen.getByRole('button', { name: 'Gửi câu trả lời' }));
+    expect(await screen.findByText('Đang tạm giữ để kiểm tra')).toBeTruthy();
+    expect(screen.getByText('Tiền chưa bị trừ khỏi ví')).toBeTruthy();
+    expect(screen.getByText(/Secure Shark tạm giữ lệnh này để kiểm tra an toàn\. .*Nếu không làm gì, lệnh tự huỷ lúc/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Huỷ lệnh' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Về ví' })).toBeTruthy();
+    expect(Router.router.push).not.toHaveBeenCalledWith(expect.objectContaining({ pathname: '/verify/[id]' }));
+    expect(screen.queryByLabelText('Câu trả lời của bạn')).toBeNull();
+    expect(screen.queryByText('Ai yêu cầu bạn chuyển khoản này?')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Xác nhận lại bằng PIN' })).toBeNull();
 
-    expect(await screen.findByText('Bạn đã gặp người nhận chưa?')).toBeTruthy();
-    expect(api.calls('POST', PATH + '/answers')[0].body).toEqual({ turnSeq: 1, answer: 'Người bán trên mạng' });
-    expect(screen.getByLabelText('Câu trả lời của bạn').props.value).toBe('');
-  });
-
-  // EC-5
-  it('reports a turn conflict and reloads instead of resending', async () => {
-    const api = fakeServer().install();
-    api.on('GET', PATH, { status: 200, body: held() }).on('POST', PATH + '/answers', { status: 409, body: { code: 'TURN_CONFLICT' } });
-    await renderScreen(<TransferDetailScreen />);
-    await fireEvent.changeText(await screen.findByLabelText('Câu trả lời của bạn'), 'Tôi tự chuyển');
-    const loads = api.calls('GET', PATH).length;
-    await fireEvent.press(screen.getByRole('button', { name: 'Gửi câu trả lời' }));
-
-    expect(await screen.findByText('Câu hỏi đã thay đổi. Hãy tải lại trước khi trả lời.')).toBeTruthy();
-    expect(api.calls('POST', PATH + '/answers')).toHaveLength(1);
-    await waitFor(() => expect(api.calls('GET', PATH).length).toBeGreaterThan(loads));
-  });
-
-  // AC-8
-  it('releases with the PIN and the version it saw, once', async () => {
-    const api = fakeServer().install();
-    api
-      .on('GET', PATH, { status: 200, body: held({ intervention: { status: 'DONE', mode: 'AI', canRelease: true } }) })
-      .on('POST', PATH + '/release', { status: 200, body: held({ status: 'RELEASED', version: 4, hold: undefined, intervention: undefined }) });
-    await renderScreen(<TransferDetailScreen />);
-
-    await fireEvent.press(await screen.findByRole('button', { name: 'Xác nhận lại bằng PIN' }));
-    expect(screen.getByRole('button', { name: 'Xác nhận chuyển tiền' })).toBeDisabled();
-    await enterPin('135792');
-
-    expect(await screen.findByText('Giao dịch đã hoàn tất.')).toBeTruthy();
-    expect(api.calls('POST', PATH + '/release').map((call) => call.body)).toEqual([{ expectedVersion: 3, pin: '135792' }]);
-    expect(screen.queryByRole('button', { name: 'Huỷ lệnh chuyển' })).toBeNull();
-  });
-
-  // EC-5
-  it('does not retry a release that hit a version conflict', async () => {
-    const api = fakeServer().install();
-    api
-      .on('GET', PATH, { status: 200, body: held({ intervention: { status: 'DONE', mode: 'AI', canRelease: true } }) })
-      .on('POST', PATH + '/release', { status: 409, body: { code: 'VERSION_CONFLICT' } });
-    await renderScreen(<TransferDetailScreen />);
-
-    await fireEvent.press(await screen.findByRole('button', { name: 'Xác nhận lại bằng PIN' }));
-    await enterPin('135792');
-
-    expect(await screen.findByText('Lệnh vừa được cập nhật. Vui lòng tải lại.')).toBeTruthy();
-    expect(api.calls('POST', PATH + '/release')).toHaveLength(1);
+    await fireEvent.press(screen.getByRole('button', { name: 'Tiếp tục xác minh với trợ lý' }));
+    expect(Router.router.push).toHaveBeenCalledWith({ pathname: '/verify/[id]', params: { id: ID } });
   });
 
   // AC-8
@@ -117,7 +67,7 @@ describe('held transfer', () => {
     api.on('GET', PATH, { status: 200, body: held() }).on('POST', PATH + '/cancel', { status: 200, body: held({ status: 'CANCELLED', version: 4 }) });
     await renderScreen(<TransferDetailScreen />);
 
-    await fireEvent.press(await screen.findByRole('button', { name: 'Huỷ lệnh chuyển' }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Huỷ lệnh' }));
 
     expect(await screen.findByText('Lệnh đã kết thúc, không thể xác nhận chuyển tiền từ lệnh này.')).toBeTruthy();
     expect(api.calls('POST', PATH + '/cancel')[0].body).toEqual({ expectedVersion: 3 });
@@ -130,8 +80,9 @@ describe('held transfer', () => {
       .on('GET', PATH, { status: 200, body: held({ hold: { reason: 'BEHAVIOUR_RISK', mode: 'AI', firstQuestion: 'q', expiresAt: '2026-01-01T00:00:00Z' } }) });
     await renderScreen(<TransferDetailScreen />);
 
-    expect(await screen.findByText('Hạn xác minh đã qua. Hệ thống đang cập nhật trạng thái; lệnh không thể chuyển tiếp.')).toBeTruthy();
-    expect(screen.queryByLabelText('Câu trả lời của bạn')).toBeNull();
+    expect(await screen.findByText('Lệnh đã hết thời gian tạm giữ nên không thể chuyển tiếp. Hệ thống đang cập nhật trạng thái.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Về ví' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Tiếp tục xác minh với trợ lý' })).toBeNull();
   });
 });
 
@@ -166,7 +117,7 @@ describe('receipt', () => {
 
     expect(await screen.findByText('5.000.000 ₫')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Tải lại' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Huỷ lệnh chuyển' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Huỷ lệnh' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Chuyển thêm' })).toBeNull();
   });
 });

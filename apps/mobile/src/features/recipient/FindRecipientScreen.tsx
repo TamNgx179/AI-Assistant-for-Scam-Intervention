@@ -3,7 +3,6 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { ChevronRight, ScanLine, Search, UserSearch } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import Animated from 'react-native-reanimated';
 
 import { ApiError } from '@/api/errors';
 import { messageFor } from '@/api/messages';
@@ -15,13 +14,13 @@ import { usePayees } from '@/features/wallet/queries';
 import { Avatar } from '@/ui/Avatar';
 import { Button } from '@/ui/Button';
 import { groupAccount } from '@/ui/format';
-import { enter } from '@/ui/motion';
 import { Screen } from '@/ui/Screen';
 import { EmptyState, Notice } from '@/ui/States';
 import { Text } from '@/ui/Text';
 import { TextField } from '@/ui/TextField';
 import { colors, elevation, radius } from '@/ui/theme';
 
+import { openChat } from '../chat/chatUi';
 import { RecipientCard } from './RecipientCard';
 
 const DEBOUNCE_MS = 300;
@@ -33,10 +32,14 @@ const isComplete = (value: string) => /^\d{10}$/.test(value) || /^[a-z][a-z0-9._
 /** What the server will search for: no spaces, no leading @. */
 const searchTerm = (value: string) => value.trim().replace(/^@/, '').trim();
 
-function ResultRow({ result, index, onPress }: { result: SearchResult; index: number; onPress: () => void }) {
+/**
+ * One search result. P23c: no entering animation. The list is replaced on every debounced keystroke,
+ * and an animating row could sit away from where it is drawn when the finger lands on it.
+ */
+function ResultRow({ result, onPress }: { result: SearchResult; onPress: () => void }) {
   const name = result.username ? `@${result.username}` : 'Chưa đặt username';
   return (
-    <Animated.View entering={enter(Math.min(index, 6))}>
+    <View>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${name}, số tài khoản ${result.accountNumber}`}
@@ -55,7 +58,7 @@ function ResultRow({ result, index, onPress }: { result: SearchResult; index: nu
         </View>
         <ChevronRight size={20} color={colors.subtle} />
       </Pressable>
-    </Animated.View>
+    </View>
   );
 }
 
@@ -68,8 +71,10 @@ interface Person {
 
 const openAmount = (accountNumber: string) => router.push({ pathname: '/transfer/amount', params: { account: accountNumber } });
 
-/** MoMo-style row of round avatars; a tap goes straight to the amount screen. */
-function PeopleRow({ title, people }: { title: string; people: Person[] }) {
+/** MoMo-style row of round avatars; a tap goes straight to the amount screen (or the chat). */
+function PeopleRow({ title, people, verb = 'Chuyển tiền cho', onPick = openAmount }: {
+  title: string; people: Person[]; verb?: string; onPick?: (accountNumber: string) => void;
+}) {
   if (people.length === 0) return null;
   return (
     <View style={styles.section}>
@@ -82,8 +87,8 @@ function PeopleRow({ title, people }: { title: string; people: Person[] }) {
           <Pressable
             key={person.accountNumber}
             accessibilityRole="button"
-            accessibilityLabel={`Chuyển tiền cho ${person.label}, số tài khoản ${person.accountNumber}`}
-            onPress={() => openAmount(person.accountNumber)}
+            accessibilityLabel={`${verb} ${person.label}, số tài khoản ${person.accountNumber}`}
+            onPress={() => onPick(person.accountNumber)}
             style={styles.person}
           >
             <Avatar name={person.username ?? person.accountNumber} uri={person.avatarUrl} size={60} />
@@ -124,11 +129,27 @@ function useRecentRecipients(): Person[] {
  * Find who to pay: type a part of a username or the first digits of an account number and the
  * matching people appear while typing. A scanned QR (param `q`) opens that person directly. When
  * an admin switches the live search off, a whole username or account number is still looked up
- * exactly.
+ * exactly. Opened from the Tin nhắn tab (`purpose=chat`), the same search starts a 1-1 chat with
+ * the chosen person instead of a transfer, and the QR (pay) shortcut is hidden.
  */
 export function FindRecipientScreen() {
-  const params = useLocalSearchParams<{ q?: string }>();
-  const fromScan = typeof params.q === 'string' && params.q.length > 0;
+  const params = useLocalSearchParams<{ q?: string; purpose?: string }>();
+  const forChat = params.purpose === 'chat';
+  const fromScan = !forChat && typeof params.q === 'string' && params.q.length > 0;
+  const [opening, setOpening] = useState<string | null>(null);
+  const [chatError, setChatError] = useState<string | null>(null);
+  const startChat = async (accountNumber: string) => {
+    if (opening) return;
+    setOpening(accountNumber);
+    setChatError(null);
+    try {
+      await openChat(accountNumber);
+    } catch (cause) {
+      setChatError(messageFor(cause));
+    } finally {
+      setOpening(null);
+    }
+  };
   const [query, setQuery] = useState('');
   const [term, setTerm] = useState('');
   const [picked, setPicked] = useState<Recipient | null>(null);
@@ -171,8 +192,10 @@ export function FindRecipientScreen() {
   const notFound = lookupError instanceof ApiError && lookupError.code === 'ACCOUNT_NOT_FOUND';
   const badQr = fromScan && lookupError instanceof ApiError && lookupError.code === 'LOOKUP_QUERY_INVALID';
 
-  const choose = (result: SearchResult) =>
+  const choose = (result: SearchResult) => {
+    if (forChat) return void startChat(result.accountNumber);
     setPicked({ accountNumber: result.accountNumber, username: result.username, avatarUrl: result.avatarUrl, self: false });
+  };
 
   const reset = () => {
     setPicked(null);
@@ -198,7 +221,7 @@ export function FindRecipientScreen() {
   }
 
   return (
-    <Screen title="Chuyển tiền" back>
+    <Screen title={forChat ? 'Nhắn tin mới' : 'Chuyển tiền'} back>
       <TextField
         label="Username hoặc số tài khoản"
         icon={Search}
@@ -215,13 +238,17 @@ export function FindRecipientScreen() {
       {badQr && <Notice tone="danger" message="Mã QR này không phải mã nhận tiền của Secure Shark." />}
       {notFound && <Notice tone="danger" message="Không tìm thấy tài khoản của mã QR này." />}
       {lookupError && !notFound && !badQr && <Notice tone="danger" message={messageFor(lookupError)} />}
+      {chatError && <Notice tone="danger" message={chatError} />}
+      {opening && <ActivityIndicator color={colors.primary} style={{ marginTop: 12 }} accessibilityLabel="Đang mở cuộc trò chuyện" />}
 
       {!enabled ? (
         !fromScan && (
           <>
-          <PeopleRow title="Người nhận gần đây" people={recent} />
-          <PeopleRow title="Danh bạ" people={saved} />
-          <Pressable accessibilityRole="button" accessibilityLabel="Quét mã QR để chuyển tiền" onPress={() => router.push('/scan')} style={[styles.row, elevation(1), styles.section]}>
+          <PeopleRow title={forChat ? 'Gần đây' : 'Người nhận gần đây'} people={recent}
+            {...(forChat ? { verb: 'Nhắn tin cho', onPick: (account: string) => void startChat(account) } : {})} />
+          <PeopleRow title="Danh bạ" people={saved}
+            {...(forChat ? { verb: 'Nhắn tin cho', onPick: (account: string) => void startChat(account) } : {})} />
+          {!forChat && <Pressable accessibilityRole="button" accessibilityLabel="Quét mã QR để chuyển tiền" onPress={() => router.push('/scan')} style={[styles.row, elevation(1), styles.section]}>
             <View style={styles.scanIcon}>
               <ScanLine size={22} color={colors.accentInk} />
             </View>
@@ -232,7 +259,7 @@ export function FindRecipientScreen() {
               </Text>
             </View>
             <ChevronRight size={20} color={colors.subtle} />
-          </Pressable>
+          </Pressable>}
           {!live && (
             <View style={[styles.hint, styles.section]}>
               <UserSearch size={20} color={colors.muted} />
@@ -247,15 +274,17 @@ export function FindRecipientScreen() {
         <Notice tone="danger" message={messageFor(results.error)} />
       ) : results.data && results.data.length > 0 ? (
         <View style={{ gap: 10 }} accessibilityRole="list" accessibilityLabel="Kết quả tìm kiếm">
-          {results.data.map((result, index) => (
-            <ResultRow key={result.accountNumber} result={result} index={index} onPress={() => choose(result)} />
+          {results.data.map((result) => (
+            <ResultRow key={result.accountNumber} result={result} onPress={() => choose(result)} />
           ))}
         </View>
       ) : results.data && !typing && !results.isFetching ? (
         <EmptyState
           icon={Search}
           title="Không tìm thấy"
-          message="Kiểm tra lại username hoặc số tài khoản, hoặc nhờ người nhận gửi mã QR để quét."
+          message={forChat
+            ? 'Kiểm tra lại username hoặc số tài khoản, hoặc chọn một người trong danh bạ.'
+            : 'Kiểm tra lại username hoặc số tài khoản, hoặc nhờ người nhận gửi mã QR để quét.'}
         />
       ) : null}
     </Screen>

@@ -59,7 +59,7 @@ export function HistoryScreen() {
 
   const emptyView = query.isPending ? (
     <Text center color={colors.muted}>Đang tải giao dịch…</Text>
-  ) : query.isError && !query.data ? null : query.hasNextPage ? (
+  ) : query.isError && !query.data ? undefined : query.hasNextPage ? (
     <Text center color={colors.muted}>Chưa có giao dịch phù hợp trong phần đã tải. Hãy tải thêm.</Text>
   ) : (
     <EmptyState
@@ -146,7 +146,7 @@ export function HistoryScreen() {
             />
           ) : query.isError ? (
             <Button title="Thử tải lại" kind="secondary" onPress={() => void query.refetch()} />
-          ) : null
+          ) : undefined
         }
       />
     </View>

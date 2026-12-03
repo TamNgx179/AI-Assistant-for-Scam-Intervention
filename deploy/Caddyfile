@@ -1,0 +1,57 @@
+# Single public entry point (P20). SITE_HOST is a public name such as 13-250-1-2.sslip.io:
+# Caddy gets and renews a Let's Encrypt certificate for it (ports 80 and 443 must be open) and
+# redirects HTTP to HTTPS. With SITE_HOST=localhost (local test) it uses its own internal CA.
+#
+# No access log on purpose: request URIs carry search terms and account numbers (personal data).
+
+{$SITE_HOST} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy no-referrer
+		-Server
+	}
+
+	# Actuator is never public (EC-49); the api serves it on its own internal port anyway.
+	handle /actuator/* {
+		respond 404
+	}
+
+	# Android download (P23, docs/mobile-release.md). The page ships with every bundle
+	# (~/secure-shark/app-page); APKs, latest.json and qr.svg are written by the CD publish step
+	# into ~/secure-shark/downloads, which a deploy never empties. Unknown files are 404 here,
+	# never the review web.
+	redir /app /app/ 308
+	handle /app/ {
+		root * /srv-app-page
+		rewrite * /index.html
+		header Cache-Control "no-cache"
+		file_server
+	}
+	handle_path /app/* {
+		root * /srv-downloads
+		@latest path /latest.json
+		header @latest Cache-Control "no-cache"
+		@apk path *.apk
+		header @apk Content-Type application/vnd.android.package-archive
+		header @apk Content-Disposition attachment
+		# Only the published files; never the bookkeeping file or half-written .tmp copies.
+		@private path /current.env /.*
+		respond @private 404
+		file_server
+	}
+	# Platform API: mobile app and review web (same origin, so the review session cookie works).
+	handle /v1/* {
+		reverse_proxy api:8080
+	}
+
+	# Review web (static SPA build).
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+}

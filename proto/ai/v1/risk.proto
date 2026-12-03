@@ -120,6 +120,10 @@ message ConverseRequest {
   // Earlier turns, oldest first.
   repeated DialogueTurn history = 3;
   string answer = 4;
+  // P21: why the platform held the transfer (enum name of the platform's HoldReason, e.g.
+  // SESSION_RISK when the behaviour session scored high, typically during a phone call; RULES,
+  // CHAT_RISK, AI). Empty when unknown. Never personal data.
+  string hold_reason = 5;
 }
 
 message Close {

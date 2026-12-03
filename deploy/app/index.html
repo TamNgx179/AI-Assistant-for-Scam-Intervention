@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Tải Secure Shark cho Android</title>
+<!--
+  Android download page (P23, docs/mobile-release.md). Served by Caddy at /app/ from
+  ~/secure-shark/app-page; it reads latest.json and qr.svg from ~/secure-shark/downloads, which
+  the CD publish step fills. No external scripts, fonts or images.
+-->
+<style>
+  :root {
+    --primary: #1F5EFF; --primary-dark: #0B2E8A; --primary-soft: #E6EEFF;
+    --bg: #F4F7FF; --surface: #FFFFFF; --ink: #0B1B3F; --muted: #56688F; --border: #E3E9F6;
+    --danger: #D92D3A; --danger-soft: #FDECEE;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; background: var(--bg); color: var(--ink);
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  .hero {
+    background: linear-gradient(135deg, #3B7BFF, #1F5EFF 55%, #0B2E8A);
+    color: #fff; padding: 40px 20px 88px; text-align: center;
+  }
+  .hero h1 { margin: 12px 0 4px; font-size: 28px; line-height: 36px; letter-spacing: -0.4px; }
+  .hero p { margin: 0; opacity: 0.9; }
+  .logo {
+    width: 72px; height: 72px; margin: 0 auto; border-radius: 24px; background: rgba(255,255,255,0.18);
+    display: grid; place-items: center; box-shadow: inset 0 2px 6px rgba(255,255,255,0.35), 0 10px 24px rgba(7,30,92,0.35);
+  }
+  main { max-width: 960px; margin: -64px auto 40px; padding: 0 20px; display: grid; gap: 20px; }
+  @media (min-width: 760px) { main { grid-template-columns: 1.3fr 1fr; align-items: start; } }
+  .card {
+    background: var(--surface); border-radius: 28px; padding: 24px;
+    box-shadow: 0 12px 28px rgba(11,46,138,0.10), inset 0 -3px 0 rgba(11,46,138,0.04);
+  }
+  .card h2 { margin: 0 0 12px; font-size: 18px; line-height: 24px; }
+  .meta { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 20px; padding: 0; list-style: none; }
+  .meta li { background: var(--primary-soft); color: var(--primary-dark); border-radius: 999px; padding: 4px 12px; font-size: 14px; }
+  .download {
+    display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 56px;
+    border-radius: 20px; background: var(--primary); color: #fff; font-weight: 600; font-size: 17px; text-decoration: none;
+    box-shadow: 0 10px 20px rgba(31,94,255,0.32), inset 0 -3px 0 rgba(7,30,92,0.25);
+  }
+  .download:focus-visible { outline: 3px solid var(--primary-dark); outline-offset: 3px; }
+  .download[aria-disabled="true"] { opacity: 0.55; pointer-events: none; }
+  .notes { background: var(--bg); border-radius: 16px; padding: 12px 16px; margin: 16px 0 0; white-space: pre-line; }
+  .notes:empty { display: none; }
+  ol { margin: 0; padding-left: 22px; color: var(--muted); }
+  ol li { margin: 6px 0; }
+  ol strong { color: var(--ink); }
+  .qr { text-align: center; }
+  .qr img { width: 220px; height: 220px; max-width: 100%; background: #fff; border-radius: 20px; padding: 12px; border: 1px solid var(--border); }
+  .qr p { color: var(--muted); margin: 12px 0 0; font-size: 14px; }
+  .warn { background: var(--danger-soft); color: var(--danger); border-radius: 16px; padding: 12px 16px; margin: 16px 0 0; font-size: 14px; }
+  .sha { margin-top: 16px; font-size: 12px; color: var(--muted); word-break: break-all; }
+  .sha code { font-family: ui-monospace, Consolas, monospace; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header class="hero">
+  <div class="logo" aria-hidden="true">
+    <svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+  </div>
+  <h1>Secure Shark</h1>
+  <p>Ví điện tử có trợ lý chống lừa đảo</p>
+</header>
+<main>
+  <section class="card" aria-labelledby="dl-title">
+    <h2 id="dl-title">Tải cho Android</h2>
+    <ul class="meta" id="meta" aria-live="polite"><li>Đang tải thông tin phiên bản…</li></ul>
+    <a class="download" id="download" href="#" aria-disabled="true">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg>
+      Tải về
+    </a>
+    <p class="warn" id="missing" hidden>Chưa có bản phát hành. Bạn quay lại sau nhé.</p>
+    <p class="notes" id="notes"></p>
+    <h2 style="margin-top:24px">Cách cài</h2>
+    <ol>
+      <li>Bấm <strong>Tải về</strong>. Trình duyệt có thể cảnh báo tệp có thể gây hại (Android cảnh báo mọi ứng dụng tải ngoài Play): chọn <strong>Vẫn tải xuống</strong>.</li>
+      <li>Mở tệp vừa tải. Nếu Android hỏi, cho phép <strong>cài ứng dụng không rõ nguồn gốc</strong> cho trình duyệt hoặc trình quản lý tệp (Cài đặt → Ứng dụng → Truy cập đặc biệt → Cài ứng dụng không rõ nguồn gốc).</li>
+      <li>Chọn <strong>Cài đặt</strong> (hoặc <strong>Cập nhật</strong> nếu đã có bản cũ). Nếu Google Play Protect đề nghị quét, bạn có thể quét hoặc chọn <strong>Cài đặt mà không quét</strong> (máy có thể hỏi mật mã khoá màn hình).</li>
+      <li>Mở Secure Shark và đăng nhập.</li>
+      <li>Đã cài bản thử nghiệm trước đây mà không cài đè được: gỡ bản cũ một lần rồi cài lại.</li>
+    </ol>
+    <p class="sha" id="sha" hidden>SHA-256: <code id="sha-value"></code></p>
+  </section>
+  <aside class="card qr" aria-labelledby="qr-title">
+    <h2 id="qr-title">Đang xem trên máy tính?</h2>
+    <img id="qr" src="qr.svg" alt="Mã QR mở trang tải Secure Shark" width="220" height="220">
+    <p>Quét mã bằng camera điện thoại Android để mở trang này.</p>
+  </aside>
+</main>
+<script>
+(function () {
+  var meta = document.getElementById('meta');
+  var link = document.getElementById('download');
+  function item(text) { var li = document.createElement('li'); li.textContent = text; return li; }
+  function size(bytes) { return bytes > 0 ? (bytes / 1048576).toFixed(1).replace('.', ',') + ' MB' : null; }
+  function date(iso) {
+    var d = new Date(iso);
+    return isNaN(d.getTime()) ? null : d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  }
+  document.getElementById('qr').addEventListener('error', function () { this.parentNode.hidden = true; });
+  fetch('latest.json', { cache: 'no-store' })
+    .then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.json(); })
+    .then(function (release) {
+      if (typeof release.apkUrl !== 'string' || typeof release.versionName !== 'string') throw new Error('bad');
+      meta.replaceChildren(item('Phiên bản ' + release.versionName + ' (' + release.versionCode + ')'));
+      var day = date(release.publishedAt);
+      if (day) meta.appendChild(item('Ngày ' + day));
+      var mb = size(release.sizeBytes);
+      if (mb) meta.appendChild(item(mb));
+      meta.appendChild(item('Android 7 trở lên'));
+      link.href = release.apkUrl;
+      link.removeAttribute('aria-disabled');
+      document.getElementById('notes').textContent = release.notes || '';
+      if (release.sha256) {
+        document.getElementById('sha-value').textContent = release.sha256;
+        document.getElementById('sha').hidden = false;
+      }
+    })
+    .catch(function () {
+      meta.replaceChildren();
+      document.getElementById('missing').hidden = false;
+    });
+})();
+</script>
+</body>
+</html>

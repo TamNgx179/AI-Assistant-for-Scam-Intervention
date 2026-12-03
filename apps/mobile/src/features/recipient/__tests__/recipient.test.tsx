@@ -85,6 +85,19 @@ describe('find recipient', () => {
     expect(await screen.findByLabelText('Username hoặc số tài khoản')).toBeTruthy();
   });
 
+  // P23c AC-4 / EC-4: one tap opens the person even while the list is being replaced by more typing.
+  it('opens the person with one tap while the user keeps typing', async () => {
+    const server = fakeServer().install();
+    server.on('GET', '/v1/accounts/search', { status: 200, body: [lan] });
+    await renderScreen(<FindRecipientScreen />);
+    await typeQuery('lan');
+    const row = await screen.findByRole('button', { name: '@lan.anh, số tài khoản 9876543210' });
+    // The next keystroke starts a new debounce; the visible row must still take the tap.
+    await fireEvent.changeText(screen.getByLabelText('Username hoặc số tài khoản'), 'lan.');
+    await fireEvent.press(row);
+    expect(await screen.findByText('STK 9876 ••• 210')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Chuyển tiền' })).toBeTruthy();
+  });
   // P5 EC-8
   it('reports a recipient already in the payee list', async () => {
     const server = fakeServer().install();
@@ -167,5 +180,52 @@ describe('recent recipients and payees', () => {
 
     await typeQuery('la');
     await waitFor(() => expect(screen.queryByText('Người nhận gần đây')).toBeNull());
+  });
+});
+
+describe('new message from the Tin nhắn tab (purpose=chat)', () => {
+  const conversation = { id: 'c-1', peer: lan, lastMessage: null, unread: 0, updatedAt: '2026-11-30T00:00:00Z' };
+
+  // P20 fix: the chat tab's search must open a chat, never the transfer amount screen
+  it('opens a chat with the chosen search result and offers no transfer or QR shortcut', async () => {
+    (Router.router.push as jest.Mock).mockClear();
+    params.purpose = 'chat';
+    const server = fakeServer().install();
+    server.on('GET', '/v1/accounts/search', { status: 200, body: [lan] });
+    server.on('POST', '/v1/conversations', { status: 201, body: conversation });
+    await renderScreen(<FindRecipientScreen />);
+
+    expect(screen.getByText('Nhắn tin mới')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Quét mã QR để chuyển tiền' })).toBeNull();
+
+    await typeQuery('lan');
+    await fireEvent.press(await screen.findByRole('button', { name: '@lan.anh, số tài khoản 9876543210' }));
+
+    await waitFor(() => expect(Router.router.push).toHaveBeenCalledWith({ pathname: '/chat/[id]', params: { id: 'c-1' } }));
+    expect(server.calls('POST', '/v1/conversations')).toHaveLength(1);
+    expect(Router.router.push).not.toHaveBeenCalledWith(expect.objectContaining({ pathname: '/transfer/amount' }));
+    expect(screen.queryByRole('button', { name: 'Chuyển tiền' })).toBeNull();
+  });
+
+  it('opens a chat from a recent person and shows why a chat cannot start', async () => {
+    (Router.router.push as jest.Mock).mockClear();
+    params.purpose = 'chat';
+    useSession.setState({ status: 'signedIn', accessToken: 'access-1', me: me() as never, notice: null });
+    const server = fakeServer()
+      .install()
+      .on('GET', '/v1/transfers', {
+        status: 200,
+        body: { items: [{ id: 't-1', direction: 'OUT', status: 'RELEASED', amountMinor: 100_000, version: 1, createdAt: '2026-11-28T03:00:00Z', counterparty: lan }], nextCursor: null },
+      })
+      .on('GET', '/v1/payees', { status: 200, body: [] })
+      .on('POST', '/v1/conversations', { status: 403, body: { code: 'FEATURE_DISABLED' } });
+    await renderScreen(<FindRecipientScreen />);
+
+    expect(await screen.findByText('Gần đây')).toBeTruthy();
+    await fireEvent.press(await screen.findByRole('button', { name: 'Nhắn tin cho @lan.anh, số tài khoản 9876543210' }));
+
+    await waitFor(() => expect(server.calls('POST', '/v1/conversations')).toHaveLength(1));
+    expect(Router.router.push).not.toHaveBeenCalled();
+    expect(await screen.findByText(/tạm tắt|tạm ngừng|không khả dụng/i)).toBeTruthy();
   });
 });

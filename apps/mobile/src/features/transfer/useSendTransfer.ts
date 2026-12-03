@@ -81,6 +81,8 @@ export function useSendTransfer(owner: string | undefined, collector: BehaviourC
         // Close the amount screen too, so Back from the receipt returns to where the transfer began
         // (wallet, recipient card or chat), not to an emptied amount form.
         if (router.canDismiss()) router.dismiss(1);
+        // P23c: every transfer, held or not, opens its receipt. The verification chat is never opened
+        // automatically; the AI team wires it in later (docs/ai-service-handoff.md, "P23c").
         router.replace({ pathname: '/transfers/[id]', params: { id: result.id } });
       }
       return true;

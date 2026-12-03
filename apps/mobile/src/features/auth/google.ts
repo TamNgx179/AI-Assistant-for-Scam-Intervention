@@ -1,5 +1,6 @@
 import { ApiError } from '@/api/errors';
 import type { TokenResponse } from '@/api/types';
+import { Platform } from 'react-native';
 import { config } from '@/config';
 import { fd } from '@/session/session';
 
@@ -33,20 +34,29 @@ export async function signInWithGoogle(): Promise<TokenResponse> {
       offlineAccess: false,
       autoSelectOnSignIn: false,
     });
-    await GoogleOneTapSignIn.checkPlayServices();
+    if (Platform.OS === 'android') await GoogleOneTapSignIn.checkPlayServices();
     const result = await GoogleOneTapSignIn.presentExplicitSignIn();
     if (result.type === 'cancelled') throw new GoogleCancelled();
-    if (result.type !== 'success' || !result.data?.idToken) throw new ApiError(401, 'GOOGLE_TOKEN_INVALID');
+    // P23c: a client-side failure has its own code, so it is never confused with the platform
+    // refusing the token (GOOGLE_TOKEN_INVALID, which now only comes from /v1/auth/google).
+    if (result.type !== 'success' || !result.data?.idToken) throw new ApiError(401, 'GOOGLE_NO_ID_TOKEN');
     return await fd.google({ challengeId: challenge.challengeId, idToken: result.data.idToken });
   } catch (cause) {
     if (cause instanceof GoogleCancelled || cause instanceof ApiError) throw cause;
     const code = (cause as { code?: string })?.code ?? '';
     if (code === 'SIGN_IN_CANCELLED') throw new GoogleCancelled();
     if (code === 'PLAY_SERVICES_NOT_AVAILABLE') throw new ApiError(503, 'GOOGLE_PLAY_SERVICES_UNAVAILABLE');
+    // Google status 10: package name or signing-key SHA-1 not registered for this app (docs/mobile-setup.md 2.3).
+    if (code === '10' || code === 'DEVELOPER_ERROR') throw new ApiError(503, 'GOOGLE_DEVELOPER_ERROR');
     // Never show or log the provider's raw message.
     throw new ApiError(503, 'GOOGLE_UNAVAILABLE');
   } finally {
-    running = false;
-    await GoogleOneTapSignIn.signOut().catch(() => undefined);
+    try {
+      await GoogleOneTapSignIn.signOut();
+    } catch {
+      // A provider cleanup failure must not replace the platform's login result.
+    } finally {
+      running = false;
+    }
   }
 }

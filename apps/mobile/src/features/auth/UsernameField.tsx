@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { AtSign, CircleCheck, CircleX } from 'lucide-react-native';
 import { forwardRef, useEffect, useState } from 'react';
-import { ActivityIndicator, View, type TextInput, type TextInputProps } from 'react-native';
+import { ActivityIndicator, View, type TextInput, type TextInputProps, type TextInputInstance } from 'react-native';
 
 import { messageForCode } from '@/api/messages';
 import { fd } from '@/session/session';
@@ -64,7 +64,7 @@ export interface UsernameFieldProps extends Omit<TextInputProps, 'style' | 'valu
 }
 
 /** Username input with the live status icon in the slot where a password field has its eye. */
-export const UsernameField = forwardRef<TextInput, UsernameFieldProps>(function UsernameField(
+export const UsernameField = forwardRef<TextInputInstance, UsernameFieldProps>(function UsernameField(
   { value, onChangeText, check, error, label = 'Username', ...props },
   ref,
 ) {

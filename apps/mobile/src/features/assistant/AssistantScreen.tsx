@@ -197,12 +197,12 @@ export function AssistantScreen() {
             onEndReached={() => void assistant.loadOlder()}
             onEndReachedThreshold={0.3}
             keyboardShouldPersistTaps="handled"
-            ListFooterComponent={assistant.loading ? null : (
+            ListFooterComponent={assistant.loading ? undefined : (
               <Intro showQuick={messages.length === 0 && assistant.pending.length === 0} onPick={ask} />
             )}
             ListHeaderComponent={assistant.error ? (
               <Text center variant="label" color={colors.danger} style={{ paddingVertical: 8 }}>{assistant.error}</Text>
-            ) : null}
+            ) : undefined}
           />
           <View style={[styles.composerWrap, { paddingBottom: insets.bottom + 8 }]}>
             <View style={styles.composer}>
