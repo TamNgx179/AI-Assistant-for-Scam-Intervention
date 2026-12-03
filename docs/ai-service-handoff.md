@@ -282,3 +282,25 @@ Từ P29 repo có một service Node chạy được: [`apps/risk-service/`](../
 **Biến môi trường:** `DEEPSEEK_API_KEY` (bí mật, chỉ container `ai`), `DEEPSEEK_MODEL` (mặc định `deepseek-flash`), `AI_SERVICE_HOST`, `AI_SERVICE_PORT`, `AI_SERVICE_PROTO`. Chạy local: tạo `apps/risk-service/.env.local` (không commit) rồi `cd apps/risk-service && npm ci && npm start`. Không có key thì service vẫn chạy, log một cảnh báo.
 
 **AI không quyết định tiền:** `AssistantChat` chỉ trò chuyện và hỏi theo kho. Giữ hay thả lệnh là luật cứng, điểm rủi ro và kết luận kiểm tra của platform (`docs/spec.md` luật 75–77).
+
+## Gộp `apps/ai-service` của đội AI vào luồng chạy (03/12/2026)
+
+Từ bản gộp này có **2 service**, chia theo RPC. Platform có 2 kênh gRPC:
+
+| RPC | Service | Thư mục | Container prod | Biến của platform |
+| --- | --- | --- | --- | --- |
+| `AnalyzeConversation` (phát hiện lừa đảo trong chat giữa 2 người, P18) | Service của đội AI (Python, Jay) | `apps/ai-service` | `chat-ai` | `AI_CHAT_TARGET` (mặc định = `AI_SERVICE_TARGET`) |
+| `ScoreSession`, `Assess`, `Converse`, `AssistantChat` (rủi ro chuyển tiền, trợ lý DeepSeek, P29) | risk-service (Node) | `apps/risk-service` | `ai` | `AI_SERVICE_TARGET` |
+
+- risk-service vẫn trả `AnalyzeConversation` bằng luật của stub để làm dự phòng: đặt `AI_CHAT_TARGET=static://ai:50051` thì chat quay về luật đó.
+- Khi `chat-ai` lỗi hoặc quá hạn (3 s), platform giữ nguyên mức rủi ro chat đã lưu, như trước (không nới luật).
+- Trên prod: `AI_SERVICE_TARGET=static://ai:50051`, `AI_CHAT_TARGET=static://chat-ai:50051`. `DEEPSEEK_*` chỉ vào container `ai`. `chat-ai` không nhận `OPENAI_API_KEY` và để `AI_ENABLE_LLM_TAGGER=false` (L4 tắt).
+
+**Phía platform đã sửa phần nối (không sửa logic Python):**
+- `AiClientConfig`: thêm kênh `chat-ai` (`spring.grpc.client.channel.chat-ai.target`); `GrpcAiRiskAdapter` gửi `AnalyzeConversation` qua kênh này, các RPC khác qua kênh `ai`. Test: `GrpcAiRiskAdapterTest.analyzeConversationUsesTheChatChannelAndTheOtherRpcsTheMainOne`.
+- `deploy/compose.prod.yaml`: service `chat-ai`, build bằng chính `apps/ai-service/Dockerfile` của đội AI với context là gốc bundle (bundle giữ cấu trúc `apps/ai-service/...` và `proto/...`). Biến: `AI_ENABLE_TACTIC_MODEL` (mặc định `true`), `AI_ENABLE_LLM_TAGGER=false`, `AI_MAX_WORKERS=2`; `mem_limit 512m` (đo local khi bật L3: khoảng 340 MB lúc rảnh).
+- `deploy/scripts/ship.sh`: chép vào bundle `Dockerfile`, `requirements.txt`, `ai_service/`, `scripts/`, `models/fast.joblib`, `models/blocklist.npy`, `models/tactics/{model.int8.onnx, tokenizer.json, thresholds.json}` và `proto/ai/v1/risk.proto`; không chép mã huấn luyện, `models/tactics/hf/` hay `.env`. Dừng nếu `model.int8.onnx` chỉ là file con trỏ Git LFS.
+- `.github/workflows/cd.yml`: job bundle checkout với `lfs: true`.
+- `deploy/scripts/apply-bundle.sh`: xoá `apps/ai-service` và `proto` cũ trên server trước khi chép bundle mới.
+- Dockerfile của đội AI build và chạy được không cần sửa: image khoảng 1 GB, healthcheck `healthy`. Thử 1 đoạn chat lừa đảo (giả công an, đòi OTP, tài khoản an toàn) → `RISK_LEVEL_HIGH` với các mã `IMPERSONATION`, `OTP_REQUEST`, `SAFE_ACCOUNT`, `TACTIC_*`; 1 đoạn chat bình thường → `RISK_LEVEL_LOW`. Bản arm64 (EC2 t4g) build được bằng wheel aarch64 có sẵn (thử qua giả lập QEMU); khi giả lập, L3 chậm quá ngân sách 1500 ms nên service tự bỏ L3 và vẫn trả `RISK_LEVEL_HIGH` nhờ L1 + L2. Tốc độ L3 thật trên t4g chỉ biết sau lần deploy đầu.
+- Proto chung `proto/ai/v1/risk.proto` có thêm các trường của P29 (chỉ thêm). Service Python sinh mã lúc build nên tự nhận bản mới; các trường đó không dùng cho `AnalyzeConversation`.

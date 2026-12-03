@@ -58,6 +58,20 @@ cp "$ROOT/apps/platform/build/libs/platform.jar" "$BUNDLE/platform/platform.jar"
 cp "$ROOT/apps/risk-service/package.json" "$ROOT/apps/risk-service/package-lock.json" "$BUNDLE/risk-service/"
 cp -r "$ROOT/apps/risk-service/src" "$BUNDLE/risk-service/src"
 cp "$ROOT/proto/ai/v1/risk.proto" "$BUNDLE/risk-service/proto/ai/v1/risk.proto"
+# P29 merge: the team's chat-detection service (apps/ai-service, container chat-ai). Its Dockerfile
+# builds from the repo root, so the bundle keeps that layout: apps/ai-service/... and proto/...
+# Runtime files only: no training code, no models/tactics/hf checkpoint, no .env.
+mkdir -p "$BUNDLE/apps/ai-service/models/tactics" "$BUNDLE/proto/ai/v1"
+cp "$ROOT/apps/ai-service/Dockerfile" "$ROOT/apps/ai-service/requirements.txt" "$BUNDLE/apps/ai-service/"
+cp -r "$ROOT/apps/ai-service/ai_service" "$ROOT/apps/ai-service/scripts" "$BUNDLE/apps/ai-service/"
+cp "$ROOT/apps/ai-service/models/fast.joblib" "$ROOT/apps/ai-service/models/blocklist.npy" "$BUNDLE/apps/ai-service/models/"
+cp "$ROOT/apps/ai-service/models/tactics/model.int8.onnx" "$ROOT/apps/ai-service/models/tactics/tokenizer.json" \
+  "$ROOT/apps/ai-service/models/tactics/thresholds.json" "$BUNDLE/apps/ai-service/models/tactics/"
+cp "$ROOT/proto/ai/v1/risk.proto" "$BUNDLE/proto/ai/v1/risk.proto"
+find "$BUNDLE/apps/ai-service" -name __pycache__ -type d -prune -exec rm -rf {} +
+# A Git LFS pointer is about 130 bytes; the model is about 128 MB. Refuse a bundle without it.
+model_size="$(wc -c < "$BUNDLE/apps/ai-service/models/tactics/model.int8.onnx")"
+[ "$model_size" -gt 1000000 ] || { echo "model.int8.onnx is a Git LFS pointer ($model_size bytes): check out with LFS" >&2; exit 1; }
 cp -r "$ROOT/apps/review-web/dist/." "$BUNDLE/site/"
 cp "$ROOT/deploy/app/index.html" "$BUNDLE/app-page/index.html"
 cp "$ROOT/deploy/scripts/smoke.sh" "$BUNDLE/smoke.sh"

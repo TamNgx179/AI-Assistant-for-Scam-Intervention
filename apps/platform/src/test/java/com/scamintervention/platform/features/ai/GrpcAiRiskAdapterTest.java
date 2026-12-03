@@ -54,6 +54,78 @@ class GrpcAiRiskAdapterTest {
     private Server server;
     private ManagedChannel channel;
 
+    /** P29 merge: AnalyzeConversation goes to the chat channel (AI_CHAT_TARGET), every other RPC to the main one. */
+    @Test
+    void analyzeConversationUsesTheChatChannelAndTheOtherRpcsTheMainOne() throws Exception {
+        AtomicInteger mainAnalyze = new AtomicInteger();
+        AtomicInteger chatAnalyze = new AtomicInteger();
+        AtomicInteger mainAssess = new AtomicInteger();
+        AtomicInteger chatAssess = new AtomicInteger();
+        String mainName = "main-" + java.util.UUID.randomUUID();
+        String chatName = "chat-" + java.util.UUID.randomUUID();
+        Server mainServer = InProcessServerBuilder.forName(mainName)
+                .addService(new RoutingFake(mainAnalyze, mainAssess, com.scamintervention.platform.features.ai.grpc.v1.RiskLevel.RISK_LEVEL_LOW))
+                .build().start();
+        Server chatServer = InProcessServerBuilder.forName(chatName)
+                .addService(new RoutingFake(chatAnalyze, chatAssess, com.scamintervention.platform.features.ai.grpc.v1.RiskLevel.RISK_LEVEL_HIGH))
+                .build().start();
+        ManagedChannel mainChannel = InProcessChannelBuilder.forName(mainName).build();
+        ManagedChannel chatChannel = InProcessChannelBuilder.forName(chatName).build();
+        try {
+            ConversationQuery chat = new ConversationQuery("conv-1", List.of(new ChatLine(false, "Doc ma OTP cho anh", 1)));
+            AssessQuery transfer = new AssessQuery("t-1", 100_000, true, null, new ConfirmSignals(20_000L, false, 0, 1), "");
+            GrpcAiRiskAdapter split = new GrpcAiRiskAdapter(mainChannel, chatChannel, new TestAiConfig().build());
+            AiResult<ConversationRisk> fromChat = split.analyzeConversation(chat);
+            assertThat(fromChat).isInstanceOf(AiResult.Ok.class);
+            assertThat(((AiResult.Ok<ConversationRisk>) fromChat).value().riskLevel()).isEqualTo(RiskLevel.HIGH);
+            assertThat(split.assess(transfer)).isInstanceOf(AiResult.Ok.class);
+            assertThat(chatAnalyze.get()).isEqualTo(1);
+            assertThat(mainAnalyze.get()).isZero();
+            assertThat(mainAssess.get()).isEqualTo(1);
+            assertThat(chatAssess.get()).isZero();
+            // Without AI_CHAT_TARGET the same channel serves everything (the two-argument constructor).
+            GrpcAiRiskAdapter single = new GrpcAiRiskAdapter(mainChannel, new TestAiConfig().build());
+            AiResult<ConversationRisk> fromMain = single.analyzeConversation(chat);
+            assertThat(((AiResult.Ok<ConversationRisk>) fromMain).value().riskLevel()).isEqualTo(RiskLevel.LOW);
+            assertThat(mainAnalyze.get()).isEqualTo(1);
+        } finally {
+            mainChannel.shutdownNow();
+            chatChannel.shutdownNow();
+            mainServer.shutdownNow();
+            chatServer.shutdownNow();
+        }
+    }
+
+    /** Answers AnalyzeConversation with a fixed level and Assess LOW, counting the calls. */
+    static final class RoutingFake extends RiskServiceGrpc.RiskServiceImplBase {
+        private final AtomicInteger analyze;
+        private final AtomicInteger assess;
+        private final com.scamintervention.platform.features.ai.grpc.v1.RiskLevel level;
+
+        RoutingFake(AtomicInteger analyze, AtomicInteger assess, com.scamintervention.platform.features.ai.grpc.v1.RiskLevel level) {
+            this.analyze = analyze;
+            this.assess = assess;
+            this.level = level;
+        }
+
+        @Override
+        public void analyzeConversation(com.scamintervention.platform.features.ai.grpc.v1.AnalyzeConversationRequest request,
+                StreamObserver<com.scamintervention.platform.features.ai.grpc.v1.AnalyzeConversationResponse> observer) {
+            analyze.incrementAndGet();
+            observer.onNext(com.scamintervention.platform.features.ai.grpc.v1.AnalyzeConversationResponse.newBuilder()
+                    .setRiskLevel(level).build());
+            observer.onCompleted();
+        }
+
+        @Override
+        public void assess(AssessRequest request, StreamObserver<AssessResponse> observer) {
+            assess.incrementAndGet();
+            observer.onNext(AssessResponse.newBuilder()
+                    .setRiskLevel(com.scamintervention.platform.features.ai.grpc.v1.RiskLevel.RISK_LEVEL_LOW).build());
+            observer.onCompleted();
+        }
+    }
+
     @AfterEach
     void stop() throws InterruptedException {
         service.release.countDown();

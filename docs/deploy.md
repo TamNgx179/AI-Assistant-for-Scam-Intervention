@@ -82,6 +82,10 @@ exit
 | `AI_SERVICE_TARGET` | Để trống = dùng risk-service đi kèm (`static://ai:50051`); khi đội AI bàn giao bản khác: `static://<host>:<port>` | Không |
 | `DEEPSEEK_API_KEY` | DeepSeek Platform → API keys (P29). Chỉ container `ai` nhận; compose xoá biến này khỏi api và worker. Để trống = trợ lý chỉ dùng câu soạn sẵn và câu dự phòng | Có |
 | `DEEPSEEK_MODEL` | Mặc định `deepseek-flash` | Không |
+| `AI_CHAT_TARGET` | Để trống = `static://chat-ai:50051` (service phát hiện lừa đảo trong chat của đội AI). Quay về luật của risk-service: `static://ai:50051` | Không |
+| `AI_ENABLE_TACTIC_MODEL` | `true` = bật L3 (mô hình ONNX, thêm khoảng 165 MB RAM) của `chat-ai`. Đặt `false` khi `free -m` còn dưới khoảng 600 MB available | Không |
+
+Container `chat-ai` (gộp 03/12/2026) build từ `apps/ai-service/Dockerfile` của đội AI và chỉ trả lời `AnalyzeConversation`; image khoảng 1 GB, lần build đầu trên server mất vài phút. Đổi `AI_ENABLE_TACTIC_MODEL` xong: `cd ~/secure-shark && docker compose -f compose.yaml --env-file .env.prod up -d chat-ai`. CD phải checkout với Git LFS (đã bật trong `cd.yml`), nếu không `ship.sh` dừng vì file mô hình chỉ là con trỏ. Sau lần deploy đầu, kiểm `docker compose -f compose.yaml --env-file .env.prod ps chat-ai` (phải `healthy`) và `docker compose -f compose.yaml --env-file .env.prod logs chat-ai | grep -c exceeded`: nếu L3 liên tục vượt ngân sách 1500 ms (`AI_MODEL_BUDGET_MS` của đội AI), service đã tự bỏ L3, khi đó đặt `AI_ENABLE_TACTIC_MODEL=false` cho đỡ RAM.
 
 Đổi `DEEPSEEK_API_KEY` trong `.env.prod` xong thì chỉ cần khởi động lại `ai`: `cd ~/secure-shark && docker compose -f compose.yaml --env-file .env.prod up -d ai`. Log `ai` chỉ ghi số token và độ trễ, không ghi nội dung hay key.
 

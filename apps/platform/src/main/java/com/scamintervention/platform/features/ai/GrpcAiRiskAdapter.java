@@ -43,6 +43,8 @@ final class GrpcAiRiskAdapter implements AiRiskPort {
     private static final Logger log = LoggerFactory.getLogger(GrpcAiRiskAdapter.class);
 
     private final RiskServiceGrpc.RiskServiceBlockingStub stub;
+    /** AnalyzeConversation only (P29 merge: the team's chat-detection service); the same channel unless split. */
+    private final RiskServiceGrpc.RiskServiceBlockingStub chatStub;
     private final AppProperties.Ai config;
     private final AppProperties.Deadlines deadlines;
     private final Bulkhead bulkhead;
@@ -54,7 +56,13 @@ final class GrpcAiRiskAdapter implements AiRiskPort {
     private final CircuitBreaker assistantBreaker;
 
     GrpcAiRiskAdapter(Channel channel, AppProperties.Ai config) {
+        this(channel, channel, config);
+    }
+
+    /** {@code chatChannel} serves AnalyzeConversation, {@code channel} every other RPC. */
+    GrpcAiRiskAdapter(Channel channel, Channel chatChannel, AppProperties.Ai config) {
         this.stub = RiskServiceGrpc.newBlockingStub(channel);
+        this.chatStub = RiskServiceGrpc.newBlockingStub(chatChannel);
         this.config = config;
         this.deadlines = config.deadlines();
         this.bulkhead = Bulkhead.of("ai", BulkheadConfig.custom()
@@ -100,7 +108,7 @@ final class GrpcAiRiskAdapter implements AiRiskPort {
     @Override
     public AiResult<ConversationRisk> analyzeConversation(ConversationQuery query) {
         return call("AnalyzeConversation", analyzeBreaker, () -> toConversationRisk(
-                stub.withDeadlineAfter(ANALYZE_DEADLINE.toMillis(), TimeUnit.MILLISECONDS)
+                chatStub.withDeadlineAfter(ANALYZE_DEADLINE.toMillis(), TimeUnit.MILLISECONDS)
                         .analyzeConversation(toProto(query))));
     }
 

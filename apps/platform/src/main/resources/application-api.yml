@@ -20,3 +20,6 @@ spring:
       channel:
         ai:
           target: ${AI_SERVICE_TARGET:static://127.0.0.1:50051}
+        # P29 merge: AnalyzeConversation only (the team's chat-detection service, container chat-ai).
+        chat-ai:
+          target: ${AI_CHAT_TARGET:${spring.grpc.client.channel.ai.target}}
