@@ -3,6 +3,8 @@ import { AppState, Keyboard, Pressable, StyleSheet, TextInput, View } from 'reac
 
 import { Text } from './Text';
 import { colors, radius } from './theme';
+import { SensitiveMask } from '@/features/safety/SensitiveMask';
+import { useSafetySignals } from '@/features/safety/SafetySignals';
 
 export interface PinBoxesProps {
   value: string;
@@ -30,6 +32,7 @@ export const PinBoxes = forwardRef<PinBoxesHandle, PinBoxesProps>(function PinBo
   { value, onChange, onComplete, disabled = false, label = 'Mã PIN', error = false, autoFocus = true },
   ref,
 ) {
+  const { sharing } = useSafetySignals();
   const input = useRef<TextInput>(null);
   const [focused, setFocused] = useState(false);
   const change = useRef(onChange);
@@ -53,6 +56,17 @@ export const PinBoxes = forwardRef<PinBoxesHandle, PinBoxesProps>(function PinBo
   }, [value, disabled, autoFocus]);
 
   const active = Math.min(value.length, LENGTH - 1);
+  // P28a rule 68: no PIN field while the screen is shared.
+  if (sharing) {
+    return (
+      <View style={styles.wrap}>
+        <Text variant="label" center color={colors.muted}>
+          {label}
+        </Text>
+        <SensitiveMask>{null}</SensitiveMask>
+      </View>
+    );
+  }
   return (
     <View style={styles.wrap}>
       <Text variant="label" center color={colors.muted}>

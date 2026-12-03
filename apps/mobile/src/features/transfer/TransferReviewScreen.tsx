@@ -1,9 +1,12 @@
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { ShieldCheck } from 'lucide-react-native';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { messageFor } from '@/api/messages';
+import { useFeatures } from '@/features/flags/useFeatures';
+import { signalValues, useSafetySignals, useSecureWindow } from '@/features/safety/SafetySignals';
+import { fd } from '@/session/session';
 import { sessionEpoch } from '@/session/epoch';
 import { useSession } from '@/session/store';
 import { Avatar } from '@/ui/Avatar';
@@ -45,6 +48,24 @@ export function TransferReviewScreen() {
   const [ready, setReady] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [sheet, setSheet] = useState(false);
+  const safety = useSafetySignals();
+  const { isOn } = useFeatures();
+  const [checking, setChecking] = useState(false);
+  useSecureWindow();
+  // P28a rule 68: sharing closes an open PIN sheet; confirmation stays locked until it stops.
+  useEffect(() => {
+    if (safety.sharing) setSheet(false);
+  }, [safety.sharing]);
+  // P28a: back from "Khoan đã" with "Vẫn chuyển" or "Nói chuyện với trợ lý": ask for the PIN.
+  useFocusEffect(
+    useCallback(() => {
+      const state = useTransferDraft.getState();
+      if (state.resumePin) {
+        state.set({ resumePin: false });
+        if (!safety.sharing) setSheet(true);
+      }
+    }, [safety.sharing]),
+  );
 
   useEffect(() => {
     const epoch = sessionEpoch();
@@ -81,13 +102,49 @@ export function TransferReviewScreen() {
     );
   }
 
-  const open = () => {
-    setError('');
+  const showPin = () => {
+    if (safety.call === 'active') collector?.add('sensitive_screen_in_call');
     setSheet(true);
   };
-
+  const open = async () => {
+    setError('');
+    if (safety.sharing || checking) return;
+    // A pending intent is re-sent with its own key; a pause already answered is not asked again.
+    if (intent || draft.pauseAnswer || !isOn('PAUSE_CHECK') || !draft.recipient) {
+      showPin();
+      return;
+    }
+    // P28a rule 64: ask the platform first. Never skip the pause because the check failed (EC-4).
+    setChecking(true);
+    const epoch = sessionEpoch();
+    try {
+      await Promise.race([collector?.flush(), new Promise((resolve) => setTimeout(resolve, 1200))]);
+      const snapshot = collector?.snapshot();
+      const result = await fd.precheckTransfer({
+        recipient: draft.recipient.accountNumber,
+        amountMinor: Number(draft.amount),
+        signals: { ...(snapshot?.signals ?? draft.signals ?? { msFromOpenToConfirm: 0, accountPasted: false, backgroundCount: 0, confirmAttempts: 1 }), ...signalValues(safety) },
+        sessionId: snapshot?.sessionId ?? draft.sessionId,
+      });
+      if (epoch !== sessionEpoch()) return;
+      if (result.pause) {
+        draft.set({ pause: { reasons: result.reasons, question: result.question } });
+        router.push('/transfer/pause');
+      } else {
+        showPin();
+      }
+    } catch (e) {
+      if (epoch === sessionEpoch()) setError(messageFor(e));
+    } finally {
+      setChecking(false);
+    }
+  };
   return (
-    <Screen title="Xác nhận giao dịch" back footer={<Button title="Chuyển tiền" onPress={open} />}>
+    <Screen
+      title="Xác nhận giao dịch"
+      back
+      footer={<Button title="Chuyển tiền" loading={checking} disabled={safety.sharing} onPress={() => void open()} />}
+    >
       <View style={styles.who}>
         <Avatar name={shown?.username ?? account} uri={shown?.avatarUrl} size={72} />
         <Text variant="caption" color={colors.muted}>
@@ -105,6 +162,10 @@ export function TransferReviewScreen() {
           <Button title="Xem lịch sử trước" kind="secondary" onPress={() => router.push('/history')} style={{ marginBottom: 16 }} />
         </>
       )}
+      {safety.sharing && (
+        <Notice tone="danger" message="Tạm khoá chuyển tiền khi màn hình đang được chia sẻ. Hãy dừng chia sẻ để tiếp tục." />
+      )}
+      {!sheet && error ? <Notice tone="danger" message={error} /> : null}
       {call.state === 'active' && <Notice message="Bạn đang có cuộc gọi. Hãy xác minh độc lập trước khi tiếp tục." />}
 
       <Card raised={1} style={styles.card}>

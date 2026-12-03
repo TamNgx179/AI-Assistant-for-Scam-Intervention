@@ -15,9 +15,18 @@ const CALL_FOLLOW_UP = 'Người đang nói chuyện với bạn có bảo bạn
 // Answers that suggest the user is being coached by someone else.
 const COACHING_SIGNALS = ['otp', 'công an', 'bảo mật', 'nhận thưởng', 'đang trên điện thoại'];
 const RELEASE_AFTER_TURNS = 2;
+// P28a: the screen is shared or recorded (strong signal, interrupt right away).
+const SCREEN_QUESTION = 'Có ai đang yêu cầu bạn chia sẻ màn hình hoặc đọc mã OTP không?';
 
 function scoreSession(request) {
   const types = new Set((request.events || []).map((event) => event.type));
+  if (types.has('screen_captured_on')) {
+    const signals = ['screen_captured_on', 'call_active', 'sensitive_screen_in_call'].filter((type) => types.has(type));
+    return { riskLevel: 'RISK_LEVEL_HIGH', pressureSignals: signals, interrupt: true, firstQuestion: SCREEN_QUESTION };
+  }
+  if (types.has('call_active') && types.has('sensitive_screen_in_call')) {
+    return { riskLevel: 'RISK_LEVEL_HIGH', pressureSignals: ['call_active', 'sensitive_screen_in_call'], interrupt: true, firstQuestion: CALL_QUESTION };
+  }
   if (types.has('call_active') && (types.has('field_paste') || types.has('app_background'))) {
     const signals = ['call_active', 'field_paste', 'app_background'].filter((type) => types.has(type));
     return { riskLevel: 'RISK_LEVEL_HIGH', pressureSignals: signals, interrupt: true, firstQuestion: CALL_QUESTION };
@@ -124,5 +133,5 @@ function assistantChat(request) {
 }
 
 module.exports = {
-  scoreSession, assess, converse, analyzeConversation, assistantChat, QUESTIONS, CALL_QUESTION, NEW_PAYEE_QUESTION, CALL_FOLLOW_UP,
+  scoreSession, assess, converse, analyzeConversation, assistantChat, QUESTIONS, CALL_QUESTION, NEW_PAYEE_QUESTION, CALL_FOLLOW_UP, SCREEN_QUESTION,
 };

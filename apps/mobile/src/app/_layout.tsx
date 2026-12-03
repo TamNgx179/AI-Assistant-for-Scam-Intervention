@@ -15,6 +15,8 @@ import { AppState, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { SafetyFrame } from '@/features/safety/SafetyBanner';
+import { SafetySignalsProvider } from '@/features/safety/SafetySignals';
 import { OfflineScreen } from '@/features/session/OfflineScreen';
 import { AppUpdate } from '@/features/update/AppUpdate';
 import { queryClient } from '@/session/queryClient';
@@ -48,6 +50,9 @@ export default function RootLayout() {
       <SafeAreaProvider>
         <QueryClientProvider client={queryClient}>
           <StatusBar style="dark" />
+          {/* P28a: session-wide call / screen-share signals and the Mức 1 warning above every screen. */}
+          <SafetySignalsProvider>
+          <SafetyFrame>
           {status === 'offline' ? (
             <OfflineScreen />
           ) : (
@@ -66,6 +71,8 @@ export default function RootLayout() {
               </Stack.Protected>
             </Stack>
           )}
+          </SafetyFrame>
+          </SafetySignalsProvider>
           <TransferNotifications />
           <AppUpdate />
           <ToastHost />

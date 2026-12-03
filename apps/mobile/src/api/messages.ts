@@ -10,6 +10,7 @@ const MESSAGES: Record<string, string> = {
   PIN_UNCHANGED: 'Mã PIN mới phải khác mã hiện tại.',
   PIN_RESET_USE_PASSWORD: 'Tài khoản này cần dùng mật khẩu để đặt lại PIN.',
   INSUFFICIENT_BALANCE: 'Số dư không đủ để chuyển tiền.',
+  SCREEN_SHARED_AT_CONFIRM: 'Tạm khoá chuyển tiền khi màn hình đang được chia sẻ. Hãy dừng chia sẻ rồi thử lại.',
   AMOUNT_OUT_OF_RANGE: 'Số tiền nằm ngoài hạn mức cho phép.',
   IDEMPOTENCY_KEY_REUSED: 'Thông tin lệnh không khớp. Kiểm tra lịch sử trước khi tạo lệnh mới.',
   IDEMPOTENCY_KEY_IN_PROGRESS: 'Lệnh đang được xử lý. Kiểm tra lại kết quả trước khi gửi tiếp.',

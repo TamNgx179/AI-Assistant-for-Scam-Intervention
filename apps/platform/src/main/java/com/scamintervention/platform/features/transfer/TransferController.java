@@ -73,6 +73,14 @@ class TransferController {
         return held.cancel(user.id(), id, request.expectedVersion());
     }
 
+    /** P28a, docs/spec.md rule 64: would this transfer pause before the PIN? Writes nothing. */
+    @PostMapping("/precheck")
+    com.scamintervention.platform.features.transfer.dto.PrecheckDtos.PrecheckResponse precheck(
+            @Valid @RequestBody com.scamintervention.platform.features.transfer.dto.PrecheckDtos.PrecheckRequest request,
+            CurrentUser user) {
+        return transfers.precheck(user.id(), request);
+    }
+
     @PostMapping
     ResponseEntity<TransferResponse> create(@RequestHeader(name = IDEMPOTENCY_HEADER, required = false) String key,
             @Valid @RequestBody CreateTransferRequest request, CurrentUser user) {

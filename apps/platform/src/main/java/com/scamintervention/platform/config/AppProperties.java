@@ -64,7 +64,9 @@ public record AppProperties(@Valid @NotNull Ai ai, @Valid @NotNull Auth auth, @V
             @Min(1) int backgroundCountHold,
             @Min(1) int confirmAttemptsHold,
             @jakarta.validation.constraints.DecimalMin("1.0") double amountVsBaselineHold,
-            @jakarta.validation.constraints.DecimalMin("0.1") double greenAmountRatio) {
+            @jakarta.validation.constraints.DecimalMin("0.1") double greenAmountRatio,
+            // P28a, docs/spec.md rule 63: a transfer of at least this share of the balance before it is held.
+            @jakarta.validation.constraints.DecimalMin("0.1") @jakarta.validation.constraints.DecimalMax("1.0") double drainsBalanceRatio) {
     }
 
     /**

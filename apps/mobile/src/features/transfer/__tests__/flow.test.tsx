@@ -9,6 +9,7 @@ import { useSession } from '@/session/store';
 import { fakeServer, me } from '@/test/fakeServer';
 import { renderScreen } from '@/test/render';
 
+import { SafetySignalsContext } from '@/features/safety/SafetySignals';
 import { useTransferDraft } from '../draft';
 import { clearFlow } from '../flow';
 import { TransferAmountScreen } from '../TransferAmountScreen';
@@ -33,13 +34,19 @@ const held: Transfer = {
 const enterPin = async (pin: string) => fireEvent.changeText(screen.getByLabelText('Nhập mã PIN để xác nhận'), pin);
 const confirm = async () => undefined;
 /** The confirm screen's "Chuyển tiền" opens the PIN popup on the same screen. */
-const openSheet = async () => fireEvent.press(await screen.findByRole('button', { name: 'Chuyển tiền' }));
+const openSheet = async () => {
+  fireEvent.press(await screen.findByRole('button', { name: 'Chuyển tiền' }));
+  // P28a: the precheck runs first; the sheet opens when it answers.
+  await screen.findByLabelText('Nhập mã PIN để xác nhận');
+};
 
 function server() {
   return fakeServer()
     .install()
     .on('POST', '/v1/sessions', { status: 201, body: { sessionId: 's-1', expiresAt: new Date(Date.now() + 600_000).toISOString() } })
-    .on('POST', '/v1/sessions/s-1/signals', { status: 202, body: { accepted: true, risk: { level: 'LOW', interrupt: false } } });
+    .on('POST', '/v1/sessions/s-1/signals', { status: 202, body: { accepted: true, risk: { level: 'LOW', interrupt: false } } })
+    // P28a: the platform finds nothing that would hold, so the PIN sheet opens directly.
+    .on('POST', '/v1/transfers/precheck', { status: 200, body: { pause: false, reasons: [], question: null } });
 }
 
 const readyDraft = () =>
@@ -162,6 +169,45 @@ describe('PIN confirmation', () => {
     await waitFor(() => expect(Router.router.replace).toHaveBeenCalledWith({ pathname: '/transfers/[id]', params: { id: held.id } }));
     expect(Router.router.replace).not.toHaveBeenCalledWith(expect.objectContaining({ pathname: '/verify/[id]' }));
     expect(Router.router.push).not.toHaveBeenCalledWith(expect.objectContaining({ pathname: '/verify/[id]' }));
+  });
+
+  // P28a AC-5: after "Nói chuyện với trợ lý" on the pause, the PIN opens by itself, the transfer
+  // carries the answer and the live call state, and the held transfer opens its verification chat.
+  it('sends the pause answer and opens the verification chat the user asked for', async () => {
+    (Router.router.replace as jest.Mock).mockClear();
+    const api = server();
+    api.on('POST', '/v1/transfers', { status: 201, body: { ...held, status: 'HELD' } });
+    readyDraft();
+    useTransferDraft.getState().set({ pauseAnswer: 'NO', resumePin: true, afterSend: 'verify' });
+    const signalsNow = { call: 'active' as const, capture: 'off' as const, sharing: false, callHintShown: true, markCallHint: () => undefined };
+    await renderScreen(
+      <SafetySignalsContext.Provider value={signalsNow}>
+        <TransferReviewScreen />
+      </SafetySignalsContext.Provider>,
+    );
+    await screen.findByLabelText('Nhập mã PIN để xác nhận');
+    await enterPin('135792');
+    // In a call the sixth digit does not send by itself: the user confirms explicitly.
+    await fireEvent.press(screen.getByRole('button', { name: 'Xác nhận chuyển tiền' }));
+    await waitFor(() => expect(Router.router.replace).toHaveBeenCalledWith({ pathname: '/verify/[id]', params: { id: held.id } }));
+    const [call] = api.calls('POST', '/v1/transfers');
+    expect(call.body).toMatchObject({ pauseAnswer: 'NO', signals: { callActive: true, screenCaptured: false } });
+    // The answered pause is not asked again: no precheck for this send.
+    expect(api.calls('POST', '/v1/transfers/precheck')).toHaveLength(0);
+  });
+
+  // P28a EC-8 / AC-6: unknown states are sent as null and no pause answer is added.
+  it('sends unknown signals as null and no pause answer for an ordinary transfer', async () => {
+    const api = server();
+    api.on('POST', '/v1/transfers', { status: 201, body: held });
+    readyDraft();
+    await renderScreen(<TransferReviewScreen />);
+    await openSheet();
+    await enterPin('135792');
+    await waitFor(() => expect(api.calls('POST', '/v1/transfers')).toHaveLength(1));
+    const [call] = api.calls('POST', '/v1/transfers');
+    expect(call.body).toMatchObject({ signals: { callActive: null, screenCaptured: null } });
+    expect(call.body).not.toHaveProperty('pauseAnswer');
   });
 
   // EC-1

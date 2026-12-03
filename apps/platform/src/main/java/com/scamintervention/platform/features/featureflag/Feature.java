@@ -19,7 +19,10 @@ public enum Feature {
     PUSH_NOTIFICATIONS("Thông báo đẩy", "Worker gửi thông báo tới điện thoại. Khi tắt, thông báo bị bỏ và không gửi bù."),
     CHAT("Nhắn tin", "Chat 1-1 giữa hai người dùng. Khi tắt, không mở hay gửi tin được; lịch sử giữ nguyên."),
     CHAT_SCAN("Quét tin nhắn lừa đảo", "Gửi đoạn tin gần nhất (đã che số tài khoản, email) cho AI phân tích khi cả hai người đã bật quét. Khi tắt, không tin nào được gửi."),
-    ASSISTANT("Trợ lý AI", "Hỏi đáp với trợ lý về lừa đảo. Câu hỏi được che số tài khoản, email trước khi gửi AI. Khi tắt, không hỏi được; lịch sử giữ nguyên và vẫn xoá được.");
+    ASSISTANT("Trợ lý AI", "Hỏi đáp với trợ lý về lừa đảo. Câu hỏi được che số tài khoản, email trước khi gửi AI. Khi tắt, không hỏi được; lịch sử giữ nguyên và vẫn xoá được."),
+    SIGNAL_CALL("Nhận biết cuộc gọi", "Dùng trạng thái đang có cuộc gọi (chỉ trạng thái, không số máy) để gợi ý và giữ lệnh chuyển tới người nhận mới. Khi tắt, platform bỏ qua tín hiệu này."),
+    SIGNAL_SCREEN_CAPTURE("Nhận biết chia sẻ màn hình", "Khi màn hình đang bị chia sẻ hoặc quay: hiện cảnh báo, che dữ liệu nhạy cảm và chặn xác nhận chuyển tiền. Khi tắt, không cảnh báo và không chặn."),
+    PAUSE_CHECK("Màn Khoan đã trước khi chuyển", "Hỏi nhanh trước bước nhập PIN khi platform sẽ giữ lệnh. Khi tắt, app đi thẳng tới PIN như trước; luật giữ lệnh vẫn chạy.");
 
     private final String title;
     private final String description;

@@ -59,6 +59,9 @@ message UserContext {
 message SessionEvent {
   // screen_view, field_paste, amount_edit, payee_change, app_background, app_foreground,
   // call_active, confirm_tap, idle
+  // P28a (docs/ai-service-handoff.md, P28a): screen_captured_on / screen_captured_off (the screen
+  // is shared, recorded or mirrored, or stopped being so), sensitive_screen_in_call (a PIN or OTP
+  // screen opened while a call was active). No values; unknown states are simply not sent.
   string type = 1;
   // Milliseconds since the session started.
   int64 at_ms = 2;

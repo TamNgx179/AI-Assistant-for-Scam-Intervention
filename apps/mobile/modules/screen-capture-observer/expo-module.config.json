@@ -1,0 +1,16 @@
+{
+  "platforms": [
+    "android",
+    "apple"
+  ],
+  "android": {
+    "modules": [
+      "com.secureshark.screencapture.ScreenCaptureModule"
+    ]
+  },
+  "apple": {
+    "modules": [
+      "ScreenCaptureModule"
+    ]
+  }
+}

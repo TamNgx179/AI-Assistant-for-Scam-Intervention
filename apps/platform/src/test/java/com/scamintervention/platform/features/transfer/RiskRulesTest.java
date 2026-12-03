@@ -16,14 +16,14 @@ import org.junit.jupiter.api.Test;
 class RiskRulesTest {
 
     static final AppProperties.Transfer CONFIG = new AppProperties.Transfer(1_000, 50_000_000, Duration.ofMinutes(15), 10,
-            Duration.ofHours(24), 30, Duration.ofHours(1), 5_000, 2, 3, 3.0, 1.5);
-    static final SignalsDto CALM = new SignalsDto(20_000L, false, 0, 1);
+            Duration.ofHours(24), 30, Duration.ofHours(1), 5_000, 2, 3, 3.0, 1.5, 0.8);
+    static final SignalsDto CALM = new SignalsDto(20_000L, false, 0, 1, null, null);
 
     @Test
     void aNewRecipientUnderPressureIsRedButWithoutPressureIsGrey() {
-        assertThat(RiskRules.evaluate(true, 100_000, null, new SignalsDto(20_000L, true, 0, 1), CONFIG).lane()).isEqualTo(Lane.RED);
-        assertThat(RiskRules.evaluate(true, 100_000, null, new SignalsDto(4_999L, false, 0, 1), CONFIG).lane()).isEqualTo(Lane.RED);
-        assertThat(RiskRules.evaluate(true, 100_000, null, new SignalsDto(20_000L, false, 2, 1), CONFIG).lane()).isEqualTo(Lane.RED);
+        assertThat(RiskRules.evaluate(true, 100_000, null, new SignalsDto(20_000L, true, 0, 1, null, null), CONFIG).lane()).isEqualTo(Lane.RED);
+        assertThat(RiskRules.evaluate(true, 100_000, null, new SignalsDto(4_999L, false, 0, 1, null, null), CONFIG).lane()).isEqualTo(Lane.RED);
+        assertThat(RiskRules.evaluate(true, 100_000, null, new SignalsDto(20_000L, false, 2, 1, null, null), CONFIG).lane()).isEqualTo(Lane.RED);
         assertThat(RiskRules.evaluate(true, 100_000, null, CALM, CONFIG).lane()).isEqualTo(Lane.GREY);
     }
 
@@ -33,11 +33,11 @@ class RiskRulesTest {
         assertThat(RiskRules.evaluate(false, 150_001, 100_000.0, CALM, CONFIG).lane()).isEqualTo(Lane.GREY);
         assertThat(RiskRules.evaluate(false, 100_000, null, CALM, CONFIG).lane()).as("no baseline yet").isEqualTo(Lane.GREY);
         // Pressure signals alone do not hold a familiar recipient...
-        assertThat(RiskRules.evaluate(false, 100_000, 100_000.0, new SignalsDto(1_000L, true, 5, 1), CONFIG).lane())
+        assertThat(RiskRules.evaluate(false, 100_000, 100_000.0, new SignalsDto(1_000L, true, 5, 1, null, null), CONFIG).lane())
                 .isEqualTo(Lane.GREEN);
         // ... but an amount far above the baseline or repeated confirms do.
         assertThat(RiskRules.evaluate(false, 300_001, 100_000.0, CALM, CONFIG).fired()).containsExactly("AMOUNT_ABOVE_BASELINE");
-        assertThat(RiskRules.evaluate(false, 100_000, 100_000.0, new SignalsDto(20_000L, false, 0, 3), CONFIG).fired())
+        assertThat(RiskRules.evaluate(false, 100_000, 100_000.0, new SignalsDto(20_000L, false, 0, 3, null, null), CONFIG).fired())
                 .containsExactly("REPEATED_CONFIRM");
     }
 

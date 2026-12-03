@@ -29,6 +29,7 @@ const SECTIONS: Section[] = [
       'Khi đăng nhập bằng Google: email và mã định danh tài khoản Google. Chúng tôi không lấy tên, ảnh hay danh bạ Google của bạn.',
       'Hành vi khi chuyển tiền: thời gian thao tác, số lần sửa, dán bằng nút của ứng dụng và chuyển ứng dụng. Tín hiệu chỉ gồm loại sự kiện và số đếm, không chứa nội dung bạn gõ hay mã PIN.',
       'Nếu thiết bị hỗ trợ và bạn cho phép, ứng dụng nhận biết trạng thái đang gọi điện để hỗ trợ cảnh báo. Không thu âm, không đọc số người gọi, danh bạ hay nội dung cuộc gọi. Không nhận biết được cuộc gọi không có nghĩa giao dịch an toàn.',
+      'Nhận biết chia sẻ màn hình: trên iPhone và Android 15 trở lên, ứng dụng biết màn hình đang bị chia sẻ, quay hoặc chiếu để cảnh báo, che số dư, mã PIN, mã OTP, mã QR và tạm khoá chuyển tiền. Ứng dụng không xem, không lưu nội dung màn hình và không đọc danh sách ứng dụng. Trên Android cũ hơn, các màn nhạy cảm được chặn chụp và quay màn hình. Tín hiệu không đọc được không bị coi là rủi ro.',
       'Thiết bị: mã nhận thông báo đẩy (FCM) để gửi cảnh báo bảo mật và thông báo giao dịch.',
       'Giao dịch và hội thoại kiểm tra: khi một lệnh chuyển bị giữ lại, nội dung trả lời của bạn với trợ lý AI được lưu để xem xét.',
       'Nhật ký kỹ thuật (thời gian, địa chỉ IP, lỗi) để chống lạm dụng và sửa lỗi. Nhật ký không chứa mật khẩu hay mã OTP.',

@@ -23,12 +23,15 @@ import com.scamintervention.platform.features.ai.RiskLevel;
 import com.scamintervention.platform.features.auth.AccountDirectory;
 import com.scamintervention.platform.features.auth.Wallets;
 import com.scamintervention.platform.features.chat.ChatRisks;
+import com.scamintervention.platform.features.featureflag.Feature;
+import com.scamintervention.platform.features.featureflag.FeatureFlags;
 import com.scamintervention.platform.features.session.SessionScores;
 import com.scamintervention.platform.features.transfer.TransferTypes.HoldMode;
 import com.scamintervention.platform.features.transfer.TransferTypes.HoldReason;
 import com.scamintervention.platform.features.transfer.TransferTypes.Lane;
 import com.scamintervention.platform.features.transfer.TransferTypes.Status;
 import com.scamintervention.platform.features.transfer.dto.CreateTransferRequest;
+import com.scamintervention.platform.features.transfer.dto.PrecheckDtos;
 import com.scamintervention.platform.features.transfer.dto.SignalsDto;
 import com.scamintervention.platform.features.transfer.dto.TransferResponse;
 import com.scamintervention.platform.features.transfer.schema.LedgerEntryEntity;
@@ -106,13 +109,14 @@ class TransferService {
     private final java.time.Duration chatMediumFreshFor;
     private final TransferPins pins;
     private final InterventionRepository interventions;
+    private final FeatureFlags features;
 
     @Autowired
     TransferService(TransferRepository transfers, LedgerEntryRepository ledger, Wallets wallets, AccountDirectory accounts,
             AiRiskPort ai, TransferCaches caches, TransferEvents events, TransferViews views, RedisRateLimiter rateLimiter,
             SessionScores sessionScores, TransactionTemplate transaction, JsonMapper json, AppProperties properties, MeterRegistry meters,
             TransferPins pins,
-            InterventionRepository interventions, ChatRisks chatRisks) {
+            InterventionRepository interventions, ChatRisks chatRisks, FeatureFlags features) {
         this.transfers = transfers;
         this.ledger = ledger;
         this.wallets = wallets;
@@ -132,18 +136,16 @@ class TransferService {
         this.chatMediumFreshFor = properties.chat().mediumFreshFor();
         this.pins = pins;
         this.interventions = interventions;
+        this.features = features;
     }
 
     Created create(UUID userId, String rawKey, CreateTransferRequest request) {
+        // P28a rule 62: nothing is confirmed while the screen is shared, before the PIN is even checked.
+        refuseWhileShared(request.signals());
         pins.verify(userId, request.pin());
         UUID key = parseKey(rawKey);
         long amount = request.amountMinor();
-        if (amount < config.minAmountMinor() || amount > config.maxAmountMinor()) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "AMOUNT_OUT_OF_RANGE",
-                    "The amount must be between " + config.minAmountMinor() + " and " + config.maxAmountMinor() + " dong.")
-                    .withProperty("minAmountMinor", config.minAmountMinor())
-                    .withProperty("maxAmountMinor", config.maxAmountMinor());
-        }
+        checkAmount(amount);
         String note = request.note() == null || request.note().isBlank() ? null : request.note().strip();
         String hash = requestHash(request, note);
 
@@ -170,6 +172,58 @@ class TransferService {
         }
     }
 
+    /**
+     * P28a (docs/spec.md rule 64): would this transfer be held? Same recipient, balance, baseline,
+     * session and chat inputs as {@link #create}, but nothing is written, the AI is not asked and no
+     * PIN is needed. Pause when the lane is red, or a session or chat signal would hold a grey one.
+     */
+    PrecheckDtos.PrecheckResponse precheck(UUID userId, PrecheckDtos.PrecheckRequest request) {
+        refuseWhileShared(request.signals());
+        long amount = request.amountMinor();
+        checkAmount(amount);
+        rateLimiter.hit("transfer-precheck-user", userId.toString(), config.createPerUser() * 3, RATE_WINDOW).ifPresent(wait -> {
+            log.info("rate_limited bucket=transfer-precheck-user");
+            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMITED", "Too many requests. Try again later.", wait);
+        });
+        SessionScores.Score session = sessionScore(userId, request.sessionId(), false);
+        AccountDirectory.Account recipient = resolveRecipient(userId, request.recipient());
+        long balance = wallets.balanceOf(userId).orElseThrow(TransferService::unauthorized);
+        if (balance < amount) {
+            throw insufficient();
+        }
+        if (!features.isEnabled(Feature.PAUSE_CHECK)) {
+            return PrecheckDtos.PrecheckResponse.none();
+        }
+        boolean newRecipient = !transfers.hasReleasedTo(userId, recipient.id());
+        Double baseline = caches.baseline(userId).orElse(null);
+        boolean callSignal = features.isEnabled(Feature.SIGNAL_CALL);
+        RiskRules.ChatEffect chat = chatEffect(userId, recipient.id());
+        RiskRules.Verdict verdict = RiskRules.withChat(RiskRules.evaluate(newRecipient, amount, baseline, balance,
+                request.signals(), config, session, callSignal), chat);
+        boolean pause = verdict.lane() == Lane.RED || verdict.session() == RiskRules.SessionEffect.HOLD || verdict.chatHold();
+        log.info("transfer_precheck lane={} pause={} rules={}", verdict.lane(), pause, verdict.fired());
+        return pause ? PauseQuestions.pause(verdict, newRecipient, request.signals(), callSignal, chat)
+                : PrecheckDtos.PrecheckResponse.none();
+    }
+
+    /** docs/spec.md rule 62 (P28a): 409 while the app reports a shared or recorded screen. */
+    private void refuseWhileShared(SignalsDto signals) {
+        if (Boolean.TRUE.equals(signals.screenCaptured()) && features.isEnabled(Feature.SIGNAL_SCREEN_CAPTURE)) {
+            log.info("transfer_refused reason=SCREEN_SHARED_AT_CONFIRM");
+            throw new ApiException(HttpStatus.CONFLICT, "SCREEN_SHARED_AT_CONFIRM",
+                    "Transfers are paused while the screen is being shared or recorded.");
+        }
+    }
+
+    private void checkAmount(long amount) {
+        if (amount < config.minAmountMinor() || amount > config.maxAmountMinor()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "AMOUNT_OUT_OF_RANGE",
+                    "The amount must be between " + config.minAmountMinor() + " and " + config.maxAmountMinor() + " dong.")
+                    .withProperty("minAmountMinor", config.minAmountMinor())
+                    .withProperty("maxAmountMinor", config.maxAmountMinor());
+        }
+    }
+
     private Created createNew(UUID userId, UUID key, String hash, CreateTransferRequest request, long amount, String note,
             boolean redisDown) {
         rateLimiter.hit("transfer-create-user", userId.toString(), config.createPerUser(), RATE_WINDOW).ifPresent(wait -> {
@@ -185,8 +239,9 @@ class TransferService {
         boolean newRecipient = !transfers.hasReleasedTo(userId, recipient.id());
         Double baseline = caches.baseline(userId).orElse(null);
         SignalsDto signals = request.signals();
-        RiskRules.Verdict verdict = RiskRules.withChat(
-                RiskRules.evaluate(newRecipient, amount, baseline, signals, config, session), chatEffect(userId, recipient.id()));
+        RiskRules.Verdict verdict = RiskRules.withPause(RiskRules.withChat(
+                RiskRules.evaluate(newRecipient, amount, baseline, balance, signals, config, session,
+                        features.isEnabled(Feature.SIGNAL_CALL)), chatEffect(userId, recipient.id())), request.pauseAnswer());
         String signalsJson = json.writeValueAsString(signals);
         Timer.Sample timing = Timer.start(meters);
         TransferEntity draft = new TransferEntity(userId, recipient.id(), recipient.accountNumber(), amount, note,
@@ -402,7 +457,11 @@ class TransferService {
         String canonical = String.join("\n", request.recipient().strip().toLowerCase(Locale.ROOT),
                 Long.toString(request.amountMinor()), note == null ? "" : note, Long.toString(s.msFromOpenToConfirm()),
                 Boolean.toString(s.accountPasted()), Integer.toString(s.backgroundCount()),
-                Integer.toString(s.confirmAttempts()));
+                Integer.toString(s.confirmAttempts()))
+                // P28a fields join the hash only when sent, so requests from older apps keep their hash.
+                + (s.callActive() == null ? "" : "\ncall=" + s.callActive())
+                + (s.screenCaptured() == null ? "" : "\nscreen=" + s.screenCaptured())
+                + (request.pauseAnswer() == null ? "" : "\npause=" + request.pauseAnswer());
         try {
             return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
                     .digest(canonical.getBytes(StandardCharsets.UTF_8)));

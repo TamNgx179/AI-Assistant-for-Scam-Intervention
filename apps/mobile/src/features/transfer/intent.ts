@@ -27,6 +27,9 @@ export async function pendingIntent(owner:string):Promise<TransferIntent|null>{
     if(!Number.isInteger(s.msFromOpenToConfirm)||s.msFromOpenToConfirm<0||s.msFromOpenToConfirm>3600000
       ||typeof s.accountPasted!=='boolean'||!Number.isInteger(s.backgroundCount)||s.backgroundCount<0||s.backgroundCount>100
       ||!Number.isInteger(s.confirmAttempts)||s.confirmAttempts<0||s.confirmAttempts>20)throw new Error();
+    const optionalFlag=(v:unknown)=>v===undefined||v===null||typeof v==='boolean';
+    if(!optionalFlag(s.callActive)||!optionalFlag(s.screenCaptured)
+      ||(item.pauseAnswer!==undefined&&!['YES','NO','SKIPPED'].includes(item.pauseAnswer)))throw new Error();
     return item;
   }catch{throw new ApiError(0,'RECOVERY_UNAVAILABLE');}
 }

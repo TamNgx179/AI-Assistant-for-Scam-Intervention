@@ -225,3 +225,28 @@ Quyết định của chủ dự án: chat xác minh với trợ lý do đội A
 2. Hoặc giữ màn chi tiết và chỉ đổi nội dung khối "LỆNH ĐANG TẠM GIỮ".
 
 Test đang khẳng định hành vi hiện tại: `apps/mobile/src/features/transfer/__tests__/flow.test.tsx` ("opens the receipt, not the verification chat, when the transfer is held") và `detail.test.tsx` ("explains the hold and opens the verification chat only from its button").
+
+## P28a — tín hiệu mới gửi tới ScoreSession và Assess (02/12/2026)
+
+App gửi thêm ba loại `SessionEvent.type`. Cả ba chỉ là metadata, không có `values`:
+
+| `type` | Khi nào | Gợi ý cho model |
+| --- | --- | --- |
+| `screen_captured_on` | Màn hình bắt đầu bị chia sẻ, quay hoặc chiếu (iOS, Android 15+) | Tín hiệu mạnh. Kẻ gian "hỗ trợ từ xa" để xem OTP, số dư |
+| `screen_captured_off` | Dừng chia sẻ | Chỉ để biết thời gian |
+| `sensitive_screen_in_call` | Mở PIN để xác nhận khi đang có cuộc gọi | Tín hiệu mạnh, nhất là khi có thêm `call_active` |
+
+Ví dụ một lô:
+
+```json
+{"seq": 4, "events": [
+  {"type": "call_active", "atMs": 1200, "values": {"active": 1}},
+  {"type": "screen_captured_on", "atMs": 5400},
+  {"type": "sensitive_screen_in_call", "atMs": 9100}
+]}
+```
+
+- Không biết trạng thái (từ chối quyền, iOS cũ, Android 14 trở xuống) thì app **không gửi** sự kiện. Không có sự kiện không có nghĩa là an toàn.
+- `ConfirmSignals` trong `Assess` **chưa** có `call_active` hay `screen_captured`. Platform tự áp luật `CALL_ACTIVE_NEW_RECIPIENT` và chặn lệnh khi đang chia sẻ màn hình (409), nên lệnh như vậy không tới `Assess`. Nếu đội AI cần hai trường này trong `Assess`, báo để thêm vào `risk.proto` (thêm trường, tương thích ngược).
+- Stub (`stubs/ai-stub/src/rules.js`): `screen_captured_on` trả HIGH, `interrupt` và câu hỏi về chia sẻ màn hình; `call_active` kèm `sensitive_screen_in_call` trả HIGH, `interrupt` và câu hỏi về cuộc gọi.
+- **Chỗ nối hội thoại:** màn "Khoan đã" có nút "Nói chuyện với trợ lý". Bấm nút thì lệnh được tạo, platform giữ lệnh, rồi app mở `/verify/[id]`. Đây là luồng `Converse` hiện có (P21). App không tự mở chat ở bất kỳ chỗ nào khác (P23c).

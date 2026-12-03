@@ -207,6 +207,41 @@ Xây phần platform giúp tạm giữ lệnh chuyển tiền có dấu hiệu b
 60. **App với flag:**
     - đọc flag khi mở màn, giữ 30 giây, tải lại khi quay về foreground hoặc khi gặp `FEATURE_DISABLED`; chưa đọc được thì coi như bật (server vẫn chặn);
     - tính năng bị tắt thì ẩn hoặc khoá phần đó và nói rõ đang tạm tắt.
+61. **Tín hiệu lúc xác nhận (P28a):**
+    - `signals.callActive` và `signals.screenCaptured` nhận `true`, `false` hoặc `null`;
+    - `null` hoặc không gửi nghĩa là không biết (từ chối quyền, hệ điều hành không hỗ trợ, app cũ). Không biết thì không bao giờ tính là rủi ro;
+    - app chỉ gửi trạng thái, không gửi số máy, nội dung màn hình hay danh sách ứng dụng.
+62. **Chia sẻ màn hình lúc xác nhận:**
+    - `screenCaptured=true` ở `POST /v1/transfers/precheck` hoặc `POST /v1/transfers` trả 409 `SCREEN_SHARED_AT_CONFIRM`, trước khi kiểm PIN;
+    - không tạo lệnh nào, số dư không đổi;
+    - flag `SIGNAL_SCREEN_CAPTURE` tắt thì bỏ qua trường này.
+63. **Luật giữ thêm (P28a), chỉ đẩy lệnh sang làn đỏ:**
+    - `CALL_ACTIVE_NEW_RECIPIENT`: `callActive=true` và người nhận mới (luật 52). Flag `SIGNAL_CALL` tắt thì bỏ qua;
+    - `DRAINS_BALANCE`: số tiền từ `app.transfer.drains-balance-ratio` (0,8) lần số dư trước khi chuyển trở lên, với mọi người nhận.
+64. **Kiểm trước PIN** (`POST /v1/transfers/precheck`, USER):
+    - nhận `recipient`, `amountMinor`, `signals`, `sessionId`; không cần PIN; không ghi gì, không gọi AI; rate limit 30/phút/user;
+    - lỗi giống lệnh tạo (số tiền ngoài khoảng, người nhận không có, tự chuyển cho mình, số dư không đủ, phiên không thuộc user);
+    - `pause=true` khi lệnh sẽ ở làn đỏ, khi điểm phiên giữ lệnh xám, hoặc khi chat giữ lệnh. Flag `PAUSE_CHECK` tắt thì luôn `pause=false`;
+    - kèm tối đa 2 mã lý do người dùng tự nhận ra được (`CALL_ACTIVE`, `NEW_RECIPIENT`, `DRAINS_BALANCE`, `LARGE_AMOUNT`, `ACCOUNT_PASTED`, `CHAT_RISK`, `UNUSUAL_ACTIVITY`) và 1 câu hỏi lấy từ bảng tĩnh;
+    - không bao giờ trả ngưỡng, trọng số hay tên luật.
+65. **Lệnh sau màn "Khoan đã":**
+    - lệnh tạo có `pauseAnswer` (`YES`, `NO`, `SKIPPED`) thì không bao giờ `RELEASED` lúc tạo;
+    - làn xanh hoặc xám thành đỏ với mã `PAUSE_<answer>` và `hold_reason=RULES`; làn đỏ giữ lý do của nó;
+    - sau đó đi luồng xác minh hoặc huỷ như luật 9–10.
+66. **Màn "Khoan đã, kiểm tra nhanh"** (app, trước PIN sheet):
+    - lý do, một câu hỏi Có/Không, ba lựa chọn: "Nói chuyện với trợ lý", "Huỷ lệnh", "Vẫn chuyển";
+    - trả lời "Có" thì hiện hướng dẫn (với cuộc gọi: cúp máy) và "Huỷ lệnh" thành nút chính;
+    - "Huỷ lệnh" không gọi API tạo lệnh;
+    - "Nói chuyện với trợ lý" và "Vẫn chuyển" quay về PIN; sau khi tạo, lệnh bị giữ mở `/verify/[id]` (người dùng đã chọn) hoặc biên nhận;
+    - lỗi khi kiểm trước (mất mạng) thì báo và cho thử lại, không bao giờ bỏ qua bước này.
+67. **Khoá "Vẫn chuyển":** 15 giây tính từ lúc mở màn, không reset khi cuộc gọi kết thúc hay chia sẻ đổi. Khoá thêm trong lúc màn hình đang bị chia sẻ.
+68. **Khi màn hình đang bị chia sẻ, quay hoặc chiếu** (iOS `UIScreen.isCaptured`, Android 15+ `addScreenRecordingCallback`):
+    - dải cảnh báo `role=alert` ở đầu mọi màn; "Tôi hiểu" chỉ thu gọn, không tắt;
+    - không hiển thị số dư, số tài khoản đầy đủ, mã QR nhận tiền, ô PIN và ô OTP;
+    - nút "Chuyển tiền" bị khoá kèm lý do; dừng chia sẻ thì mở lại ngay;
+    - Android 14 trở xuống không biết được, nên các màn số dư, mã QR, xác nhận chuyển, PIN và OTP đặt `FLAG_SECURE` khi đang mở.
+69. **Gợi ý khi đang gọi (Mức 2):** màn nhập số tiền hiện một dòng "Bạn đang trong cuộc gọi…", tối đa 1 lần mỗi phiên app. Ngoài ra chỉ cộng điểm, không hiện gì.
+70. **Sự kiện phiên mới:** `screen_captured_on`, `screen_captured_off`, `sensitive_screen_in_call` (mở PIN khi đang gọi). `screen_captured_on` và `sensitive_screen_in_call` là tín hiệu mạnh (luật 36). Mỗi tín hiệu có flag: `SIGNAL_CALL`, `SIGNAL_SCREEN_CAPTURE`, `PAUSE_CHECK`.
 
 ## Edge cases
 
@@ -411,3 +446,14 @@ Xem [mobile-chat](mobile-chat.md): bảng `conversation`, `chat_message`, `chat_
 
 ## Part19 trợ lý AI
 Xem [mobile-assistant](mobile-assistant.md): bảng `assistant_message` (V16), feature `assistant` (api), RPC `AssistantChat` (deadline 8 s, bulkhead riêng). Trợ lý chỉ nhận câu hỏi đã che và vài tin gần nhất với chính nó; không bao giờ nhận dữ liệu tài khoản, giao dịch hay cách hệ thống phát hiện lừa đảo. AI lỗi → platform trả lời bằng lời khuyên chung theo chủ đề (`fallback`). Trợ lý không giữ hay thả lệnh chuyển tiền nào.
+
+## P28a — Cảnh báo dấu hiệu lừa đảo theo 3 mức
+
+Luật 61–70. Task `.harness/tasks/p28a-scam-signals` (spec, matrix).
+
+Nguồn: handoff `kiro-p28-scam-signals-2026-12-02.md`, Android 15 `addScreenRecordingCallback`, iOS `UIScreen.isCaptured`, `FLAG_SECURE`. Đây là các bằng chứng về can thiệp có cấu trúc đúng lúc: Akesson và cộng sự, SSRN 4532757; PSR.
+
+- **Mức 1 (tức thì):** chia sẻ màn hình → cảnh báo, che dữ liệu, khoá xác nhận, server trả 409.
+- **Mức 2 (âm thầm):** cuộc gọi, chuyển nền, dán số tài khoản, người nhận mới và số tiền đi vào `RiskRules` và `ScoreSession`. Chỉ có một dòng gợi ý khi đang gọi.
+- **Mức 3 (lúc bấm chuyển):** màn "Khoan đã" khi platform sẽ giữ lệnh. Platform quyết định giữ lệnh; AI chỉ hỏi và giải thích. App không tự mở chat AI.
+- **Ngoài P28a (để P28b):** tín hiệu trợ năng hoặc điều khiển từ xa, do dự, sửa số tiền, chụp màn hình; luật nhiều lệnh tăng dần; baseline theo người dùng; miễn hỏi lại 24 giờ; hiện tín hiệu trên web review.

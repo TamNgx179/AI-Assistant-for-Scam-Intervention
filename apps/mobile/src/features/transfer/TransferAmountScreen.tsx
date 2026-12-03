@@ -18,6 +18,7 @@ import { BehaviourCollector } from './BehaviourCollector';
 import { RecipientSummary } from './transferUi';
 import { pendingIntent } from './intent';
 import { useTransferBehaviour } from './useTransferBehaviour';
+import { useSafetySignals } from '../safety/SafetySignals';
 import { clearFlow } from './flow';
 
 const QUICK_AMOUNTS=[100_000,200_000,500_000];
@@ -35,6 +36,10 @@ export function TransferAmountScreen(){
  const {account,pasted}=useLocalSearchParams<{account?:string;pasted?:string}>();
  const owner=useSession(s=>s.me?.id);const draft=useTransferDraft();const {data:me}=useMe();
  const {call,collector:flow}=useTransferBehaviour(owner);
+ // P28a rule 69 (Mức 2): one quiet line while in a call, at most once per app session.
+ const safety=useSafetySignals();
+ const [hint,setHint]=useState(false);
+ useEffect(()=>{if(!hint&&call.state==='active'&&!safety.callHintShown){setHint(true);safety.markCallHint();}},[call.state,hint,safety]);
  const collector=useRef<BehaviourCollector|null>(flow);collector.current=flow;
  const [error,setError]=useState(''),[busy,setBusy]=useState(false);
  const risk=flow?.risk;
@@ -75,6 +80,7 @@ export function TransferAmountScreen(){
  const setAmount=(digits:string)=>{draft.set({amount:digits.replace(/\D/g,'').replace(/^0+/,'').slice(0,8)});collector.current?.add('amount_edit',{count:1});};
  return <Screen title="Chuyển tiền tới" back footer={<Button title="Tiếp tục" loading={busy} disabled={!valid||!ready} onPress={()=>void next()}/>}>
   {error&&<Notice tone="danger" message={error}/>}
+  {hint&&<Notice message="Bạn đang trong cuộc gọi. Nếu ai đó đang hướng dẫn bạn chuyển tiền, hãy dừng lại."/>}
   {ready&&draft.recipient&&<RecipientSummary recipient={draft.recipient}/>}
   <Card raised={1} style={styles.amountCard}>
    <View style={styles.amountRow}>
@@ -94,7 +100,6 @@ export function TransferAmountScreen(){
     {QUICK_NOTES.map(note=><Chip key={note} label={note} selected={draft.note===note} disabled={!recipientReady} onPress={()=>draft.set({note})}/>)}
    </View>
   </Card>
-  {call.state==='active'&&<Notice message="Bạn đang có cuộc gọi. Hãy dừng lại nếu có người hướng dẫn hoặc hối thúc chuyển tiền."/>}
   {risk?.interrupt&&<Notice message={risk.firstQuestion||'Có dấu hiệu cần kiểm tra thêm. Hãy xác minh người nhận qua kênh độc lập.'}/>}
  </Screen>;
 }

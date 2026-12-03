@@ -8,8 +8,10 @@ import { Text } from '@/ui/Text';
 import { PinBoxes } from '@/ui/PinBoxes';
 import { Button } from '@/ui/Button';
 import { Notice } from '@/ui/States';
+import { useSecureWindow } from '@/features/safety/SafetySignals';
 
 export function PinSetupScreen() {
+  useSecureWindow(); // P28a rule 68: FLAG_SECURE where sharing cannot be detected
   const [pin,setPin]=useState(''); const first=useRef('');
   const [repeat,setRepeat]=useState(false); const [busy,setBusy]=useState(false); const lock=useRef(false);
   const [error,setError]=useState('');

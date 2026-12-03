@@ -15,7 +15,7 @@ import org.junit.jupiter.api.Test;
 class RiskRulesSessionTest {
 
     static final SignalsDto CALM = RiskRulesTest.CALM;
-    static final SignalsDto PASTED = new SignalsDto(20_000L, true, 0, 1);
+    static final SignalsDto PASTED = new SignalsDto(20_000L, true, 0, 1, null, null);
 
     static Score score(RiskLevel level, boolean interrupt, boolean fresh) {
         return new Score(level, interrupt, interrupt ? Optional.of("q?") : Optional.empty(), fresh);

@@ -4,6 +4,8 @@ import { StyleSheet, TextInput, View } from 'react-native';
 import { useFormKeyboard } from './formKeyboard';
 import { Text } from './Text';
 import { colors, fonts, radius } from './theme';
+import { SensitiveMask } from '@/features/safety/SensitiveMask';
+import { useSafetySignals } from '@/features/safety/SafetySignals';
 
 export interface OtpInputProps {
   value: string;
@@ -33,6 +35,10 @@ export const OtpInput = forwardRef<TextInput, OtpInputProps>(function OtpInput(
 
   const digits = value.split('');
   const active = Math.min(value.length, length - 1);
+  const { sharing } = useSafetySignals();
+
+  // P28a rule 68: no OTP digits and no focusable field while the screen is shared.
+  if (sharing) return <SensitiveMask>{null}</SensitiveMask>;
 
   return (
     <View style={styles.wrap} onLayout={form?.fieldLayout(id)}>

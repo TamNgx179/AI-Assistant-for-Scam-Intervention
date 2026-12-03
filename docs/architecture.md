@@ -700,3 +700,27 @@ Xem [mobile-transfer](mobile-transfer.md) cho luồng app, PIN, khôi phục cù
 
 ## Part18 chat 1-1
 Xem [mobile-chat](mobile-chat.md): bảng `conversation`, `chat_message`, `chat_image`, `chat_risk`, `chat_settings`, `chat_block`, `chat_report` (V15); feature `chat` (api), RPC `AnalyzeConversation` chạy nền, chỉ khi cả hai thành viên đồng ý quét. Rủi ro chat chỉ có thể giữ thêm lệnh chuyển tới đúng người đó (`CHAT_RISK`), không bao giờ thả lệnh.
+
+## P28a — luồng tín hiệu lừa đảo
+
+```text
+module native (app)                     app (JS)                                  platform
+-------------------                     --------                                  --------
+SecureSharkCallObserver --2 s poll-->   SafetySignalsProvider (cả phiên app)
+SecureSharkScreenCapture --onChange-->    | call, capture, sharing
+  Android 15+: addScreenRecordingCallback |-- SafetyBanner / SensitiveMask / khoá nút (Mức 1)
+  iOS: UIScreen.isCaptured                |-- dòng gợi ý khi đang gọi (Mức 2)
+  Android ≤14: FLAG_SECURE (useSecureWindow)
+                                          |-- sự kiện vào BehaviourCollector --> POST /v1/sessions/{id}/signals --> ScoreSession (AI)
+                                          |
+TransferReview "Chuyển tiền" -----------> POST /v1/transfers/precheck ---------------> RiskRules + session + chat (không ghi, không AI)
+   pause=true  --> PauseCheckScreen (Mức 3): Huỷ (không gọi API) | Trợ lý / Vẫn chuyển (15 s) --> PIN
+   pause=false --> PIN
+PIN -------------------------------------> POST /v1/transfers {signals.callActive, screenCaptured, pauseAnswer}
+                                            screenCaptured=true --> 409 SCREEN_SHARED_AT_CONFIRM
+                                            pauseAnswer --> không bao giờ RELEASED lúc tạo (RiskRules.withPause)
+```
+
+- Platform quyết định giữ lệnh. App chỉ hiển thị và gửi trạng thái. Chỗ nào không đọc được tín hiệu thì gửi `null`, platform coi là không biết.
+- Ba flag độc lập: `SIGNAL_CALL`, `SIGNAL_SCREEN_CAPTURE`, `PAUSE_CHECK`. Flag tắt thì cả app và platform bỏ qua phần đó.
+- Code: `apps/mobile/modules/screen-capture-observer`, `apps/mobile/src/features/safety/`, `TransferService.precheck`, `RiskRules` (luật 61–70 trong `docs/spec.md`).

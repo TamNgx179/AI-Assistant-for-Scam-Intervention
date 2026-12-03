@@ -20,6 +20,7 @@ import { colors, minTouch } from '@/ui/theme';
 import { AuthLayout, PrimaryAction } from './AuthLayout';
 import { applyServerErrors } from './serverErrors';
 import { newPasswordSchema, otpEmailSchema } from './validation';
+import { useSecureWindow } from '@/features/safety/SafetySignals';
 
 const RESEND_SECONDS = 60;
 const CODE_LENGTH = 6;
@@ -41,6 +42,7 @@ function useCountdown() {
  * 6-digit code checked with the server right away, and only then the new password.
  */
 export function ForgotPasswordScreen() {
+  useSecureWindow(); // P28a rule 68: FLAG_SECURE where sharing cannot be detected
   const [step, setStep] = useState<Step>('email');
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');

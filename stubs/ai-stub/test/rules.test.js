@@ -98,3 +98,21 @@ test('converse: a SESSION_RISK hold (call) gets the call follow-up question, oth
   assert.equal(rules.converse({ answer: 'mã OTP', history: [], holdReason: 'SESSION_RISK' }).close.recommendation,
     'RECOMMENDATION_CANCEL_SUGGESTED');
 });
+// P28a: the new strong session events.
+test('scoreSession: a shared screen is HIGH with the screen-share question, whatever else happened', () => {
+  const answer = rules.scoreSession({ events: [{ type: 'screen_view' }, { type: 'screen_captured_on' }, { type: 'call_active' }] });
+  assert.equal(answer.riskLevel, 'RISK_LEVEL_HIGH');
+  assert.equal(answer.interrupt, true);
+  assert.deepEqual(answer.pressureSignals, ['screen_captured_on', 'call_active']);
+  assert.equal(answer.firstQuestion, rules.SCREEN_QUESTION);
+});
+test('scoreSession: opening the PIN during a call is HIGH with the call question', () => {
+  const answer = rules.scoreSession({ events: [{ type: 'call_active' }, { type: 'sensitive_screen_in_call' }] });
+  assert.equal(answer.riskLevel, 'RISK_LEVEL_HIGH');
+  assert.deepEqual(answer.pressureSignals, ['call_active', 'sensitive_screen_in_call']);
+  assert.equal(answer.firstQuestion, rules.CALL_QUESTION);
+});
+test('scoreSession: sharing that stopped, alone, changes nothing', () => {
+  assert.deepEqual(rules.scoreSession({ events: [{ type: 'screen_captured_off' }] }),
+    { riskLevel: 'RISK_LEVEL_LOW', pressureSignals: [], interrupt: false });
+});

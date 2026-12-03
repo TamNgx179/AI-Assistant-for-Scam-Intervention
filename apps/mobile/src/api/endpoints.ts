@@ -1,4 +1,4 @@
-import type { Transfer, TransferIntent, SessionBatch, BehaviourEvent } from './transferTypes';
+import type { Transfer, TransferIntent, TransferPrecheck, TransferSignals, SessionBatch, BehaviourEvent } from './transferTypes';
 import type { AssistantExchange, AssistantPage } from './assistantTypes';
 import type { ChatMessage, Conversation, MessagePage, ScanSettings } from './chatTypes';
 import type { ApiClient } from './client';
@@ -49,8 +49,12 @@ export function endpoints(api: ApiClient) {
     openBehaviour: () => api.post<{sessionId:string;expiresAt:string}>('/v1/sessions',{}),
     signals: (id:string,seq:number,events:BehaviourEvent[]) => api.post<SessionBatch>('/v1/sessions/'+encodeURIComponent(id)+'/signals',{seq,events}),
     createTransfer: (intent:TransferIntent,pin:string) => api.post<Transfer>('/v1/transfers',{
-      recipient:intent.recipient,amountMinor:intent.amountMinor,note:intent.note,signals:intent.signals,sessionId:intent.sessionId,pin
+      recipient:intent.recipient,amountMinor:intent.amountMinor,note:intent.note,signals:intent.signals,sessionId:intent.sessionId,pin,
+      pauseAnswer:intent.pauseAnswer
     },{idempotencyKey:intent.key}),
+    // P28a: would this transfer pause before the PIN? Writes nothing on the server.
+    precheckTransfer: (body:{recipient:string;amountMinor:number;signals:TransferSignals;sessionId?:string}) =>
+      api.post<TransferPrecheck>('/v1/transfers/precheck',body),
     transfer: (id:string,signal?:AbortSignal) => api.get<Transfer>('/v1/transfers/'+encodeURIComponent(id),{signal}),
     // P18 chat
     startChat: (recipient: string) => api.post<Conversation>('/v1/conversations', { recipient }),

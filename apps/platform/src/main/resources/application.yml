@@ -151,6 +151,8 @@ app:
     confirm-attempts-hold: 3
     amount-vs-baseline-hold: 3.0
     green-amount-ratio: 1.5
+    # P28a (docs/spec.md rule 63): amount >= 80 % of the balance before the transfer -> hold.
+    drains-balance-ratio: 0.8
   # Behaviour sessions (P13): Redis state, background ScoreSession, fresh score for the lane choice.
   pin:
     max-failures: 5

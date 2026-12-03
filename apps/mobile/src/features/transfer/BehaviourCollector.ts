@@ -7,7 +7,7 @@ export class BehaviourCollector {
   private events:BehaviourEvent[]=[];private seq=0;private id?:string;private expires=0;
   private pending:{seq:number;events:BehaviourEvent[]}|null=null;
   private opening:Promise<void>|null=null;private sending:Promise<void>|null=null;private active=true;
-  private started=Date.now();private background=0;private pasted=false;private attempts=0;
+  private started=Date.now();private background=0;private pasted=false;private attempts=0;private once=new Set<string>();
   risk:SessionRisk=unknown;
   constructor(private port:Port,private changed:(risk:SessionRisk)=>void=()=>{}){this.add('screen_view');}
   add(type:string,values:Record<string,number>={}) {
@@ -19,6 +19,8 @@ export class BehaviourCollector {
     this.events.push({type,atMs:Math.min(86400000,Math.max(0,Date.now()-this.started)),values:safe});
     if(this.events.length>100)this.events.splice(0,this.events.length-100);
   }
+  /** Queues a state event at most once per flow (P28a: the state when a transfer screen opens). */
+  addOnce(type:string,values:Record<string,number>={}){if(this.once.has(type))return;this.once.add(type);this.add(type,values);}
   private async open(){
     if(this.id&&Date.now()<this.expires)return;
     this.opening??=this.port.openBehaviour().then(s=>{this.id=s.sessionId;this.expires=Date.parse(s.expiresAt);this.seq=0;this.pending=null;}).finally(()=>{this.opening=null;});
