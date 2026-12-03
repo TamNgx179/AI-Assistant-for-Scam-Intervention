@@ -85,4 +85,3 @@ def test_fast_model_cannot_cancel_a_rule_hit():
     rule_only = fuse([LineSignals(hits={"OTP_REQUEST": "action"})])
     with_benign_l2 = fuse([LineSignals(hits={"OTP_REQUEST": "action"}, p_fast=0.001)])
     assert with_benign_l2.level != LOW and with_benign_l2.probability > 0.3 * rule_only.probability
-

@@ -104,5 +104,3 @@ def tfidf_baseline(texts, y, tr, va, te):
         pv[:, j], pt[:, j] = clf.predict_proba(Xv)[:, 1], clf.predict_proba(Xt)[:, 1]
     th = best_thresholds(y[va], pv)
     return (pt >= th).astype(int)
-
-
