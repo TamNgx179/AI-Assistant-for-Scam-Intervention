@@ -6,5 +6,7 @@ __pycache__/
 .pytest_cache/
 gen/
 scratch/
-# Trained and exported artifacts: rebuild with training/train_fast.py and training/export_sentiment.py
-models/
+# Runtime model files ARE committed (the ONNX file through Git LFS, see .gitattributes).
+# The full training checkpoint (390 MB) is not: rebuild it with training/tactics/train_tactics.py.
+models/tactics/hf/
+models/**/*.fp32.onnx

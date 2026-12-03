@@ -9,13 +9,11 @@ cd apps/ai-service
 python -m venv .venv && .venv/Scripts/activate        # Linux/macOS: source .venv/bin/activate
 pip install -r requirements-dev.txt
 python scripts/gen_proto.py                            # sinh code gRPC từ proto/ai/v1/risk.proto vào gen/
-python scripts/update_blocklist.py                     # tạo models/blocklist.npy (danh sách tên miền lừa đảo)
-python training/train_fast.py                          # tạo models/fast.joblib (lớp L2)
 python -m ai_service.server                            # nghe 127.0.0.1:50051
 pytest                                                 # 146 test, gồm test gRPC đầu cuối
 ```
 
-Mô hình chiến thuật (L3) bật mặc định và cần `models/tactics/`. Tạo nó bằng môi trường GPU riêng theo `requirements-train.txt`: chạy `training/tactics/train_tactics.py` rồi `export_tactics.py` bằng `.venv-train`. Thiếu thư mục này thì service vẫn chạy, chỉ với L1 + L2 và ngưỡng cũ.
+Các file model chạy thật đã có trong repo: `models/blocklist.npy`, `models/fast.joblib` và `models/tactics/` (`model.int8.onnx` 128 MB lưu bằng **Git LFS**). Cần cài `git-lfs` trước khi clone (hoặc chạy `git lfs pull` sau khi clone); nếu không, file ONNX chỉ là con trỏ vài trăm byte và service chạy với L1 + L2. Muốn tạo lại: `python scripts/update_blocklist.py`, `python training/train_fast.py`, và mô hình chiến thuật bằng môi trường GPU theo `requirements-train.txt` (`training/tactics/train_tactics.py` rồi `export_tactics.py`).
 
 Platform trỏ tới service bằng `AI_SERVICE_TARGET=static://127.0.0.1:50051`. Biến môi trường (chỉ tên) nằm ở `apps/ai-service/.env.example`. Docker: build từ gốc repo vì cần `proto/`: `docker build -f apps/ai-service/Dockerfile -t ai-service .` (chưa chạy thử vì máy dev không có Docker).
 
